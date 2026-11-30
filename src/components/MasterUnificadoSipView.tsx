@@ -2949,7 +2949,7 @@ export function MasterUnificadoSipView({ currentUser }: { currentUser?: any }) {
     setCorreccionMessage(null);
 
     const docRef = datos.documento || String(datos.recordId);
-    const successMsg = `✓ Ítem [${docRef}] imputado a [${datos.nuevaCuenta.trim().toUpperCase()}]. Monto: $${datos.nuevoMontoUSD.toLocaleString()} (${datos.esAbonoParcial ? `Abono ${datos.porcentajeAbono}%` : '100%'}). Trasladado exitosamente a ${datos.nuevoMes.toUpperCase()}.`;
+    const successMsg = `✓ Ítem [${docRef}] imputado a [${datos.nuevaCuenta.trim().toUpperCase()}]. Monto: $${datos.nuevoMontoUSD.toLocaleString()} (${datos.esAbonoParcial ? `Abono ${datos.porcentajeAbono}%` : '100%'}). ${datos.fueRecepcionado ? '✓ Recepcionado / Finiquitado: Sumado al Monto Final Ejecutado.' : '⏳ En Tránsito: Registrado como orden pendiente.'} Trasladado exitosamente a ${datos.nuevoMes.toUpperCase()}.`;
 
     try {
       const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') || '[]' : '[]';
@@ -2985,7 +2985,13 @@ export function MasterUnificadoSipView({ currentUser }: { currentUser?: any }) {
         solicitante: datos.solicitante || (selectedMovimiento as any)?.solicitante || 'S/D',
         comprador: datos.comprador || (selectedMovimiento as any)?.comprador || 'Procura SIP',
         categoria: (selectedMovimiento as any)?.categoria || '',
-        datos_tipo_costo: determinarTipoGasto(datos.nuevaCuenta.trim().toUpperCase(), (selectedMovimiento as any)?.datos_tipo_costo)
+        datos_tipo_costo: determinarTipoGasto(datos.nuevaCuenta.trim().toUpperCase(), (selectedMovimiento as any)?.datos_tipo_costo),
+        fueRecepcionado: datos.fueRecepcionado,
+        numeroRC: datos.numeroRC,
+        fechaRecepcion: datos.fechaRecepcion,
+        cantidadRecepcionada: datos.cantidadRecepcionada,
+        recepcion: datos.fueRecepcionado ? (datos.numeroRC || 'RC-MANUAL') : '',
+        rc: datos.fueRecepcionado ? (datos.numeroRC || 'RC-MANUAL') : ''
       };
 
       const filtered = localList.filter((x: any) =>
@@ -3012,6 +3018,10 @@ export function MasterUnificadoSipView({ currentUser }: { currentUser?: any }) {
             fecha: datos.nuevaFecha || m.fecha,
             totalUSD: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : m.totalUSD,
             precio_final: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : m.precio_final,
+            recepcion: datos.fueRecepcionado ? (datos.numeroRC || 'RC-MANUAL') : '',
+            rc: datos.fueRecepcionado ? (datos.numeroRC || 'RC-MANUAL') : '',
+            fechaRecepcion: datos.fueRecepcionado ? (datos.fechaRecepcion || datos.nuevaFecha) : '',
+            cantidadRecepcionada: datos.fueRecepcionado ? (datos.cantidadRecepcionada || m.cantidad) : 0,
             esReclasificado: true,
             ajuste: datos.esAbonoParcial ? `ABONO (${datos.porcentajeAbono}%)` : 'CORREGIDO',
             infoReclasificacion: newEntry

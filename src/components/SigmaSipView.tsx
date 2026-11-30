@@ -327,10 +327,34 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
                   } else if (r.cuentaAuxiliar.includes('STOCK') || r.cuentaAuxiliar.startsWith('TT-I') || r.cuentaAuxiliar.startsWith('TTI')) {
                     r.tipoCosto = 'CAPEX';
                   }
+
+                  // Actualización del estado de recepción / ejecución
+                  const isServicio = r.pilar === 'SERVICIO_EJECUTADO' || r.pilar === 'SERVICIO_SIN_FINIQUITO' || r.categoria === 'SERVICIOS';
+                  if (corr.fueRecepcionado) {
+                    r.tieneRC = true;
+                    if (isServicio) {
+                      r.pilar = 'SERVICIO_EJECUTADO';
+                      r.recepcionRC = corr.numeroRC || 'Finiquitado / Recepcionado en SIP';
+                    } else {
+                      r.pilar = 'MATERIAL_RECEPCIONADO';
+                      r.recepcionRC = corr.numeroRC || 'Recepcionado en Almacén';
+                      r.cantidadRecepcionada = corr.cantidadRecepcionada ?? r.cantidadPedida;
+                    }
+                  } else if (corr.fueRecepcionado === false) {
+                    r.tieneRC = false;
+                    if (isServicio) {
+                      r.pilar = 'SERVICIO_SIN_FINIQUITO';
+                      r.recepcionRC = 'Sin Finiquito SIP (Aprobado)';
+                    } else {
+                      r.pilar = 'MATERIAL_SIN_RECEPCION';
+                      r.recepcionRC = 'Sin Entrada a Almacén (En Tránsito)';
+                    }
+                  }
+
                   r.estrella = true;
                   r.detalleEdicion = corr.esAbonoParcial
-                    ? `Abono de ${corr.porcentajeAbono}% ($${safeFormatUSD(corr.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(corr.saldoRestanteUSD)} - Imputado a ${r.cuentaAuxiliar}`
-                    : `Imputado a ${r.cuentaAuxiliar} - ${corr.motivo || 'Corrección aplicada'}`;
+                    ? `Abono de ${corr.porcentajeAbono}% ($${safeFormatUSD(corr.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(corr.saldoRestanteUSD)} - ${corr.fueRecepcionado ? '✓ Recepcionado (Suma al Monto Final)' : '⏳ En Tránsito'} | ${r.cuentaAuxiliar}`
+                    : `Imputado a ${r.cuentaAuxiliar} - ${corr.fueRecepcionado ? '✓ Recepcionado / Finiquitado (Suma al Monto Final)' : '⏳ En Tránsito'} | ${corr.motivo || 'Corrección aplicada'}`;
                 }
               });
             }
@@ -370,8 +394,40 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
           if (!tipoCosto) {
             tipoCosto = (nuevaCta.includes('STOCK') || nuevaCta.startsWith('TT-I') || nuevaCta.startsWith('TTI')) ? 'CAPEX' : 'Externo';
           }
+
+          const isServicio = r.pilar === 'SERVICIO_EJECUTADO' || r.pilar === 'SERVICIO_SIN_FINIQUITO' || r.categoria === 'SERVICIOS';
+          let nuevoPilar = r.pilar;
+          let estadoRC = r.recepcionRC;
+          let tieneRC = r.tieneRC;
+          let cantRec = r.cantidadRecepcionada;
+
+          if (c.fueRecepcionado) {
+            tieneRC = true;
+            if (isServicio) {
+              nuevoPilar = 'SERVICIO_EJECUTADO';
+              estadoRC = c.numeroRC || 'Finiquitado / Recepcionado en SIP';
+            } else {
+              nuevoPilar = 'MATERIAL_RECEPCIONADO';
+              estadoRC = c.numeroRC || 'Recepcionado en Almacén';
+              cantRec = c.cantidadRecepcionada ?? r.cantidadPedida;
+            }
+          } else if (c.fueRecepcionado === false) {
+            tieneRC = false;
+            if (isServicio) {
+              nuevoPilar = 'SERVICIO_SIN_FINIQUITO';
+              estadoRC = 'Sin Finiquito SIP (Aprobado)';
+            } else {
+              nuevoPilar = 'MATERIAL_SIN_RECEPCION';
+              estadoRC = 'Sin Entrada a Almacén (En Tránsito)';
+            }
+          }
+
           return {
             ...r,
+            pilar: nuevoPilar,
+            tieneRC,
+            recepcionRC: estadoRC,
+            cantidadRecepcionada: cantRec,
             cuentaAuxiliar: nuevaCta,
             proyectoNombre: nuevoProy,
             tipoCosto,
@@ -379,8 +435,8 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
             totalUSD: nuevoTotal,
             estrella: true,
             detalleEdicion: c.esAbonoParcial
-              ? `Abono del ${c.porcentajeAbono}% ($${safeFormatUSD(nuevoTotal)}), saldo rest.: $${safeFormatUSD(c.saldoRestanteUSD)} - Imputado a ${nuevaCta}`
-              : `Imputado a ${nuevaCta} - ${c.motivo || 'Corrección aplicada'}`
+              ? `Abono del ${c.porcentajeAbono}% ($${safeFormatUSD(nuevoTotal)}), saldo rest.: $${safeFormatUSD(c.saldoRestanteUSD)} - ${c.fueRecepcionado ? '✓ Recepcionado (Sumado a Monto Final)' : '⏳ En Tránsito'} | ${nuevaCta}`
+              : `Imputado a ${nuevaCta} - ${c.fueRecepcionado ? '✓ Recepcionado / Finiquitado (Sumado a Monto Final)' : '⏳ En Tránsito'} | ${c.motivo || 'Corrección aplicada'}`
           };
         }
         return r;
@@ -423,17 +479,46 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
         (datos.documento && (r.ordenCompra === datos.documento || r.solicitud === datos.documento)) ||
         (datos.solicitud && r.solicitud && r.solicitud === datos.solicitud && r.codigo === datos.codigo);
       if (match) {
+        const isServicio = r.pilar === 'SERVICIO_EJECUTADO' || r.pilar === 'SERVICIO_SIN_FINIQUITO' || r.categoria === 'SERVICIOS';
+        let nuevoPilar = r.pilar;
+        let estadoRC = r.recepcionRC;
+        let tieneRC = r.tieneRC;
+        let cantRec = r.cantidadRecepcionada;
+
+        if (datos.fueRecepcionado) {
+          tieneRC = true;
+          if (isServicio) {
+            nuevoPilar = 'SERVICIO_EJECUTADO';
+            estadoRC = datos.numeroRC || 'Finiquitado / Recepcionado en SIP';
+          } else {
+            nuevoPilar = 'MATERIAL_RECEPCIONADO';
+            estadoRC = datos.numeroRC || 'Recepcionado en Almacén';
+            cantRec = datos.cantidadRecepcionada !== undefined ? datos.cantidadRecepcionada : r.cantidadPedida;
+          }
+        } else if (datos.fueRecepcionado === false) {
+          tieneRC = false;
+          if (isServicio) {
+            nuevoPilar = 'SERVICIO_SIN_FINIQUITO';
+            estadoRC = 'Sin Finiquito SIP (Aprobado)';
+          } else {
+            nuevoPilar = 'MATERIAL_SIN_RECEPCION';
+            estadoRC = 'Sin Entrada a Almacén (En Tránsito)';
+          }
+        }
+
         return {
           ...r,
+          pilar: nuevoPilar,
+          tieneRC,
+          recepcionRC: estadoRC,
+          cantidadRecepcionada: cantRec,
           cuentaAuxiliar: datos.nuevaCuenta,
           proyectoNombre: datos.nuevoProyecto || CUENTAS_CORTAS_OFICIALES[datos.nuevaCuenta] || datos.nuevaCuenta,
           tipoCosto: datos.tipoCosto,
           fecha: datos.nuevaFecha || r.fecha,
           totalUSD: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : r.totalUSD,
           estrella: true,
-          detalleEdicion: datos.esAbonoParcial
-            ? `Abono de ${datos.porcentajeAbono}% ($${safeFormatUSD(datos.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(datos.saldoRestanteUSD)} - Imputado a ${datos.nuevaCuenta}`
-            : `Imputado a ${datos.nuevaCuenta} - ${datos.motivo || 'Corrección manual'}`
+          detalleEdicion: `${datos.esAbonoParcial ? `Abono de ${datos.porcentajeAbono}% ($${safeFormatUSD(datos.nuevoMontoUSD)})` : '100% Total'} | ${datos.fueRecepcionado ? '✓ Recepcionado / Finiquitado (Sumado a Monto Final)' : '⏳ En Tránsito (Sin RC)'} | ${datos.nuevaCuenta}`
         };
       }
       return r;
@@ -442,22 +527,51 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
     if (selectedRecord) {
       setSelectedRecord(prev => {
         if (!prev) return null;
+        const isServicio = prev.pilar === 'SERVICIO_EJECUTADO' || prev.pilar === 'SERVICIO_SIN_FINIQUITO' || prev.categoria === 'SERVICIOS';
+        let nuevoPilar = prev.pilar;
+        let estadoRC = prev.recepcionRC;
+        let tieneRC = prev.tieneRC;
+        let cantRec = prev.cantidadRecepcionada;
+
+        if (datos.fueRecepcionado) {
+          tieneRC = true;
+          if (isServicio) {
+            nuevoPilar = 'SERVICIO_EJECUTADO';
+            estadoRC = datos.numeroRC || 'Finiquitado / Recepcionado en SIP';
+          } else {
+            nuevoPilar = 'MATERIAL_RECEPCIONADO';
+            estadoRC = datos.numeroRC || 'Recepcionado en Almacén';
+            cantRec = datos.cantidadRecepcionada !== undefined ? datos.cantidadRecepcionada : prev.cantidadPedida;
+          }
+        } else if (datos.fueRecepcionado === false) {
+          tieneRC = false;
+          if (isServicio) {
+            nuevoPilar = 'SERVICIO_SIN_FINIQUITO';
+            estadoRC = 'Sin Finiquito SIP (Aprobado)';
+          } else {
+            nuevoPilar = 'MATERIAL_SIN_RECEPCION';
+            estadoRC = 'Sin Entrada a Almacén (En Tránsito)';
+          }
+        }
+
         return {
           ...prev,
+          pilar: nuevoPilar,
+          tieneRC,
+          recepcionRC: estadoRC,
+          cantidadRecepcionada: cantRec,
           cuentaAuxiliar: datos.nuevaCuenta,
           proyectoNombre: datos.nuevoProyecto || CUENTAS_CORTAS_OFICIALES[datos.nuevaCuenta] || datos.nuevaCuenta,
           tipoCosto: datos.tipoCosto,
           fecha: datos.nuevaFecha || prev.fecha,
           totalUSD: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : prev.totalUSD,
           estrella: true,
-          detalleEdicion: datos.esAbonoParcial
-            ? `Abono de ${datos.porcentajeAbono}% ($${safeFormatUSD(datos.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(datos.saldoRestanteUSD)} - Imputado a ${datos.nuevaCuenta}`
-            : `Imputado a ${datos.nuevaCuenta} - ${datos.motivo || 'Corrección manual'}`
+          detalleEdicion: `${datos.esAbonoParcial ? `Abono de ${datos.porcentajeAbono}% ($${safeFormatUSD(datos.nuevoMontoUSD)})` : '100% Total'} | ${datos.fueRecepcionado ? '✓ Recepcionado / Finiquitado (Sumado a Monto Final)' : '⏳ En Tránsito (Sin RC)'} | ${datos.nuevaCuenta}`
         };
       });
     }
 
-    setMensajeExito(`✓ Imputación aplicada a [${datos.nuevaCuenta}] por $${safeFormatUSD(datos.nuevoMontoUSD)} (${datos.esAbonoParcial ? `Abono ${datos.porcentajeAbono}%` : '100% Total'}).`);
+    setMensajeExito(`✓ Imputación aplicada a [${datos.nuevaCuenta}] por $${safeFormatUSD(datos.nuevoMontoUSD)} (${datos.esAbonoParcial ? `Abono ${datos.porcentajeAbono}%` : '100% Total'}). ${datos.fueRecepcionado ? '✓ Recepcionado / Finiquitado: Sumado al Monto Final Ejecutado.' : '⏳ En Tránsito: Registrado como orden pendiente.'}`);
     setTimeout(() => setMensajeExito(null), 5000);
     setEditingRecord(null);
   };
@@ -566,6 +680,9 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
       }
     });
 
+    const montoFinalEjecutado = p1Monto + p2Monto + pRecMonto;
+    const compromisosEnTransito = p3Monto + p4Monto;
+
     return {
       totalGeneralUSD,
       totalRegistros: baseData.length,
@@ -578,7 +695,9 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
       p4Monto,
       p4Count,
       pRecMonto,
-      pRecCount
+      pRecCount,
+      montoFinalEjecutado,
+      compromisosEnTransito
     };
   }, [baseData]);
 
@@ -733,7 +852,7 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
       {/* 2. TARJETAS KPI DE LOS 4 PILARES REALES */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
 
-        {/* TARJETA 1: TOTAL GENERAL SIP */}
+        {/* TARJETA 1: TOTAL GENERAL SIP & MONTO FINAL EJECUTADO */}
         <div
           onClick={() => setPilarFiltro('TODOS')}
           className={`rounded-2xl p-4 border transition cursor-pointer flex flex-col justify-between ${
@@ -741,7 +860,7 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
               ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-slate-900/20'
               : 'bg-white border-slate-200 hover:border-slate-400'
           }`}
-          title="Total general de todos los movimientos SIP del mes"
+          title="Total general SIP separando el Monto Final Ejecutado de las órdenes en tránsito"
         >
           <div className="flex items-center justify-between text-xs font-semibold">
             <span className={pilarFiltro === 'TODOS' ? 'text-indigo-200' : 'text-slate-500'}>
@@ -753,8 +872,13 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
             <div className={`text-lg sm:text-xl font-bold tracking-tight ${pilarFiltro === 'TODOS' ? 'text-white' : 'text-slate-900'}`}>
               {safeFormatUSD(kpis.totalGeneralUSD)}
             </div>
-            <div className={`text-[11px] mt-0.5 ${pilarFiltro === 'TODOS' ? 'text-slate-300' : 'text-slate-400'}`}>
-              {kpis.totalRegistros.toLocaleString()} movimientos
+            <div className={`text-[11px] mt-1.5 pt-1.5 border-t ${pilarFiltro === 'TODOS' ? 'border-slate-800 text-emerald-300' : 'border-slate-100 text-emerald-700 font-semibold'} flex items-center justify-between`}>
+              <span>Monto Final Ejecutado:</span>
+              <span className="font-mono font-bold">{safeFormatUSD(kpis.montoFinalEjecutado)}</span>
+            </div>
+            <div className={`text-[10px] mt-0.5 ${pilarFiltro === 'TODOS' ? 'text-slate-400' : 'text-slate-500'} flex items-center justify-between`}>
+              <span>En Tránsito (Sin RC):</span>
+              <span className="font-mono">{safeFormatUSD(kpis.compromisosEnTransito)}</span>
             </div>
           </div>
         </div>

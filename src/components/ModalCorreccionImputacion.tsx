@@ -12,7 +12,8 @@ import {
   Building2,
   Clock,
   Info,
-  Sparkles
+  Sparkles,
+  Inbox
 } from 'lucide-react';
 import { safeNumber, safeFormatUSD, safeFormatQuantity } from '../utils/numericHelpers';
 import { CUENTAS_CORTAS_OFICIALES } from '../services/sipDataService';
@@ -38,6 +39,11 @@ export interface DatosCorreccionImputacion {
   tipoCosto: 'Externo' | 'CAPEX' | 'OPEX' | 'General';
   solicitante?: string;
   comprador?: string;
+  // Estado formal de recepción / ejecución (Suma al Monto Final)
+  fueRecepcionado: boolean;
+  numeroRC?: string;
+  fechaRecepcion?: string;
+  cantidadRecepcionada?: number;
 }
 
 interface ModalCorreccionImputacionProps {
@@ -116,6 +122,33 @@ export const ModalCorreccionImputacion: React.FC<ModalCorreccionImputacionProps>
   const [motivoCorreccion, setMotivoCorreccion] = useState<string>(
     item.detalleEdicion || `Imputación y asignación contable a proyecto ${cuentaActual}`
   );
+
+  // Detección de si el registro es Servicio o Material
+  const isServicio = 
+    item.pilar === 'SERVICIO_EJECUTADO' || 
+    item.pilar === 'SERVICIO_SIN_FINIQUITO' || 
+    item.categoria === 'SERVICIOS' || 
+    (item.tipo && String(item.tipo).toUpperCase().includes('SERV')) ||
+    String(codRef).startsWith('SE-');
+
+  // Inicializar estado formal de recepción
+  const initialFueRecepcionado = Boolean(
+    item.tieneRC || 
+    item.recepcion || 
+    item.rc || 
+    item.pilar === 'MATERIAL_DESPACHADO' || 
+    item.pilar === 'SERVICIO_EJECUTADO' || 
+    item.pilar === 'MATERIAL_RECEPCIONADO' ||
+    (item.recepcionRC && !item.recepcionRC.toLowerCase().includes('sin') && !item.recepcionRC.toLowerCase().includes('tránsito'))
+  );
+
+  const [fueRecepcionado, setFueRecepcionado] = useState<boolean>(initialFueRecepcionado);
+  const [numeroRC, setNumeroRC] = useState<string>(
+    item.recepcionRC || item.recepcion || item.rc || (initialFueRecepcionado ? (isServicio ? 'FINIQUITO-SIP' : `RC-${docRef}`) : '')
+  );
+  const [fechaRecepcionISO, setFechaRecepcionISO] = useState<string>(parseFechaToISO(item.fechaRecepcion || fechaOriginal));
+  const [cantRecepcionada, setCantRecepcionada] = useState<number>(safeNumber(item.cantidadRecepcionada, cantRef));
+
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [mensajeError, setMensajeError] = useState<string | null>(null);
 
@@ -226,7 +259,11 @@ export const ModalCorreccionImputacion: React.FC<ModalCorreccionImputacionProps>
         motivo: motivoCorreccion.trim() || `Imputación ajustada a ${nuevaCuenta}`,
         tipoCosto: tipoCostoDestino,
         solicitante: solicitanteRef,
-        comprador: compradorRef
+        comprador: compradorRef,
+        fueRecepcionado,
+        numeroRC: numeroRC.trim() || (fueRecepcionado ? (isServicio ? 'FINIQUITO-SIP' : `RC-${docRef}`) : ''),
+        fechaRecepcion: formatISOToDDMMYYYY(fechaRecepcionISO),
+        cantidadRecepcionada: cantRecepcionada
       };
 
       await onAplicar(datos);
@@ -340,6 +377,18 @@ export const ModalCorreccionImputacion: React.FC<ModalCorreccionImputacionProps>
                       <span>{docRef} {scRef ? `• SC: ${scRef}` : ''}</span>
                       <span className="text-slate-400 font-normal text-[11px]">({fechaOriginal || 'S/F'})</span>
                     </div>
+                    {item.recepcionRC && (
+                      <div className="mt-1 pt-1 border-t border-slate-100 flex items-center justify-between text-[10px]">
+                        <span className="text-slate-400 uppercase font-semibold">Estado SIP Actual:</span>
+                        <span className={`px-2 py-0.5 rounded-full font-bold text-[9px] border ${
+                          initialFueRecepcionado
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}>
+                          {item.recepcionRC}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Ítem / Servicio Imputado */}
@@ -581,7 +630,132 @@ export const ModalCorreccionImputacion: React.FC<ModalCorreccionImputacionProps>
                   )}
                 </div>
 
-                {/* 5. Motivo de la Corrección */}
+                {/* 5. ESTADO DE RECEPCIÓN / SERVICIO EJECUTADO (SUMA AL MONTO FINAL) */}
+                <div className="p-3 bg-white rounded-2xl border border-indigo-200/90 shadow-2xs space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold uppercase text-slate-800 flex items-center gap-1.5">
+                      <Inbox className="w-3.5 h-3.5 text-indigo-600" />
+                      {isServicio ? 'Ejecución del Servicio / Finiquito:' : 'Recepción Física en Almacén:'}
+                    </label>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                      fueRecepcionado
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                        : 'bg-amber-100 text-amber-800 border border-amber-300'
+                    }`}>
+                      {fueRecepcionado ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          <span>Suma al Monto Final Ejecutado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3 h-3 text-amber-600" />
+                          <span>Pendiente en Tránsito</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Selector con dos opciones interactivas */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFueRecepcionado(true);
+                        if (!numeroRC) {
+                          setNumeroRC(isServicio ? 'FINIQUITO-SIP' : `RC-${docRef}`);
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                        fueRecepcionado
+                          ? 'bg-emerald-50/80 border-emerald-400 text-emerald-950 ring-2 ring-emerald-500/20 shadow-xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-emerald-900 flex items-center gap-1">
+                          {isServicio ? '✓ Servicio Ejecutado' : '✓ Material Recepcionado'}
+                        </span>
+                        {fueRecepcionado && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />}
+                      </div>
+                      <span className="text-[10px] text-slate-500 mt-1 leading-tight">
+                        {isServicio
+                          ? 'Finiquitado con recepción formal. Suma al costo final ejecutado.'
+                          : 'Ingresó formalmente al almacén. Suma al monto final ejecutado.'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFueRecepcionado(false)}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                        !fueRecepcionado
+                          ? 'bg-amber-50/80 border-amber-400 text-amber-950 ring-2 ring-amber-500/20 shadow-xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-amber-900 flex items-center gap-1">
+                          {isServicio ? '⏳ Sin Finiquito (En Curso)' : '⏳ Sin Recepción (Tránsito)'}
+                        </span>
+                        {!fueRecepcionado && <span className="w-2 h-2 rounded-full bg-amber-500" />}
+                      </div>
+                      <span className="text-[10px] text-slate-500 mt-1 leading-tight">
+                        {isServicio
+                          ? 'Servicio emitido aún sin acta de finiquito. Compromiso en curso.'
+                          : 'Material en tránsito o en procura. Queda como orden pendiente.'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Detalle si fue recepcionado */}
+                  {fueRecepcionado ? (
+                    <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2 animate-in fade-in">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">
+                            {isServicio ? 'Nº Acta / Finiquito RC:' : 'Nº Recepción Almacén (RC):'}
+                          </label>
+                          <input
+                            type="text"
+                            placeholder={isServicio ? 'Ej: RC-FINIQUITO' : 'Ej: RC-2026-001'}
+                            value={numeroRC}
+                            onChange={(e) => setNumeroRC(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">
+                            Fecha de Recepción:
+                          </label>
+                          <input
+                            type="date"
+                            value={fechaRecepcionISO}
+                            onChange={(e) => setFechaRecepcionISO(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs text-slate-900 font-bold focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-emerald-200/60 text-emerald-900 font-semibold">
+                        <span className="flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          Monto que suma al Costo Final Ejecutado:
+                        </span>
+                        <span className="font-mono text-xs font-black text-emerald-700 bg-white px-2 py-0.5 rounded border border-emerald-300">
+                          +{safeFormatUSD(nuevoMonto)}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-2 rounded-xl bg-amber-50/60 border border-amber-200 text-[10px] text-amber-900 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Permanecerá en <strong>Compromisos en Tránsito</strong> sin sumarse al monto final ejecutado hasta confirmar recepción o finiquito.</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* 6. Motivo de la Corrección */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
                     Motivo / Justificación de la Corrección:
