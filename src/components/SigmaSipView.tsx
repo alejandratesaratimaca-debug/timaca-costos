@@ -111,8 +111,21 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
           const costoUnit = safeNumber(c.costoDolar, 0);
           const total = cant * costoUnit;
 
+          const motUpper = (c.motivo || '').toUpperCase();
+          const descUpper = (c.descripcion || '').toUpperCase();
+          const isStockConsumo =
+            motUpper.includes('REPOSICION DE STOCK') ||
+            motUpper.includes('REPOSICIÓN DE STOCK') ||
+            motUpper.includes('REPOSOCION DE STOCK') ||
+            motUpper.includes('INVENTARIO DE STOCK') ||
+            /\bSTOCK\b/.test(motUpper) ||
+            /\bSTOCK\b/.test(descUpper) ||
+            cta.includes('STOCK');
+
           let tipoCosto: 'Externo' | 'CAPEX' | 'OPEX' | 'General' = 'Externo';
-          if (
+          if (isStockConsumo) {
+            tipoCosto = 'CAPEX';
+          } else if (
             cta.startsWith('TT-I') || cta.startsWith('TTI') || cta.startsWith('TT-A') ||
             cta.includes('INTERNO') || cta.includes('CAPEX') || cta.includes('INVERSION') ||
             cta.includes('OBRA CIVIL') || cta.includes('GALPON') || cta.includes('PATIO')
@@ -129,6 +142,15 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
             tipoCosto = 'Externo';
           }
 
+          let cuentaAuxiliar = cta || 'SIN ASIGNAR';
+          let proyectoNombre = CUENTAS_CORTAS_OFICIALES[cta] || c.descripcionCuenta || cta || 'General';
+          if (isStockConsumo) {
+            if (!cta || cta === 'SIN ASIGNAR' || cta.startsWith('TTE')) {
+              cuentaAuxiliar = 'STOCK-INTERNO';
+              proyectoNombre = 'Reposición de Stock (Pendiente Imputación Daniela)';
+            }
+          }
+
           records.push({
             id: `alm-${c.numero || idx}-${idx}`,
             pilar: 'MATERIAL_DESPACHADO',
@@ -137,8 +159,8 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
             ordenCompra: c.numero || `DP-${idx}`,
             recepcionRC: 'Despachado en Obra / Taller',
             tieneRC: true,
-            cuentaAuxiliar: cta || 'SIN ASIGNAR',
-            proyectoNombre: CUENTAS_CORTAS_OFICIALES[cta] || c.descripcionCuenta || cta || 'General',
+            cuentaAuxiliar,
+            proyectoNombre,
             tipoCosto,
             codigo: c.codigo || c.material || 'RP-VARIOS',
             descripcion: c.descripcion || '',
@@ -177,6 +199,17 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
           const totalUSD = safeNumber(cp.total || cp.TotalD, 0);
           const precioUnit = safeNumber(cp.precio || cp.precioBs, totalUSD);
           const rawCta = (cp.cuenta || cp.descripcionCuenta || '').trim().toUpperCase();
+          const motivoUpper = (cp.motivo || cp.justificacion || '').toUpperCase();
+          const descUpper = (cp.descripcion || '').toUpperCase();
+
+          const isStock =
+            motivoUpper.includes('REPOSICION DE STOCK') ||
+            motivoUpper.includes('REPOSICIÓN DE STOCK') ||
+            motivoUpper.includes('REPOSOCION DE STOCK') ||
+            motivoUpper.includes('INVENTARIO DE STOCK') ||
+            /\bSTOCK\b/.test(motivoUpper) ||
+            /\bSTOCK\b/.test(descUpper) ||
+            rawCta.includes('STOCK');
 
           let pilar: PilarOperativo;
           let estadoRC: string;
@@ -200,7 +233,10 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
           }
 
           let tipoCosto: 'Externo' | 'CAPEX' | 'OPEX' | 'General' = 'Externo';
-          if (
+          if (isStock) {
+            // Reposición e inventario de stock no pertenecen a proyectos externos: Se mueven a Proyectos Internos (CAPEX)
+            tipoCosto = 'CAPEX';
+          } else if (
             rawCta.startsWith('TT-I') || rawCta.startsWith('TTI') || rawCta.startsWith('TT-A') ||
             rawCta.includes('INTERNO') || rawCta.includes('CAPEX') || rawCta.includes('INVERSION') ||
             rawCta.includes('OBRA')
@@ -217,6 +253,20 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
             tipoCosto = 'Externo';
           }
 
+          let cuentaAuxiliar = rawCta || 'PROCURA';
+          let proyectoNombre = CUENTAS_CORTAS_OFICIALES[rawCta] || cp.descripcionCuenta || rawCta || 'Procura General';
+
+          if (isStock) {
+            if (!rawCta || rawCta === 'PROCURA' || rawCta.startsWith('TTE') || rawCta === 'VACIO') {
+              cuentaAuxiliar = 'STOCK-INTERNO';
+              proyectoNombre = 'Reposición de Stock (Pendiente Imputación Daniela)';
+            }
+          }
+
+          // Solicitante real en SIP (quien emite la solicitud SC, e.g. José Amundaraín) vs Comprador Procura (quien ejecuta la OC)
+          const solicitanteReal = cp.solicitante || cp.solicitado_por || cp.creadaPor || (cp.comprador !== 'Procura SIP' ? cp.comprador : 'Procura SIP');
+          const compradorReal = cp.comprador || 'Procura SIP';
+
           records.push({
             id: `proc-${cp.OC || cp.numero || idx}-${idx}`,
             pilar,
@@ -225,8 +275,8 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
             ordenCompra: cp.OC || cp.numero || `OC-${idx}`,
             recepcionRC: estadoRC,
             tieneRC: isRecepcionado,
-            cuentaAuxiliar: rawCta || 'PROCURA',
-            proyectoNombre: CUENTAS_CORTAS_OFICIALES[rawCta] || rawCta || 'Procura General',
+            cuentaAuxiliar,
+            proyectoNombre,
             tipoCosto,
             codigo: cod || (isServicio ? 'SE-VARIOS' : 'RP-VARIOS'),
             descripcion: cp.descripcion || '',
@@ -236,13 +286,13 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
             unidad: isServicio ? 'USE' : 'UND',
             precioUnitario: precioUnit,
             totalUSD: totalUSD,
-            solicitante: cp.solicitante || cp.solicitado_por || cp.comprador || 'Procura SIP',
-            comprador: cp.comprador || 'Procura SIP',
+            solicitante: solicitanteReal,
+            comprador: compradorReal,
             proveedorOAlmacen: cp.proveedor || 'Procura SIP',
             motivo: cp.motivo || cp.justificacion || (cp.condicion ? `Condición: ${cp.condicion}` : 'Orden emitida en Procura SIP'),
             condicion: cp.condicion || '',
-            estrella: Boolean(cp.estrella || cp.editado === '★'),
-            detalleEdicion: cp.detalleEdicion || (cp.estrella ? 'Auditado y ajustado por el sistema' : ''),
+            estrella: Boolean(cp.estrella || cp.editado === '★' || isStock),
+            detalleEdicion: cp.detalleEdicion || (isStock ? 'Reclasificado a Proyectos Internos (Reposición de Stock)' : (cp.estrella ? 'Auditado y ajustado por el sistema' : '')),
             mes
           });
         });

@@ -99,7 +99,8 @@ export const CUENTAS_CORTAS_OFICIALES: Record<string, string> = {
   'TTE-C-0670': 'Mtto Máquinas Briqueteras',
   'TTE-C-0695': 'Proyectos Especiales',
   'TTE-C-0662': 'Servicios Metalmecánicos',
-  'TTE-C-0646': 'Mantenimiento Mecánico'
+  'TTE-C-0646': 'Mantenimiento Mecánico',
+  'STOCK-INTERNO': 'Reposición de Stock (Proyectos Internos - Daniela)'
 };
 
 // Clasificación unificada en las 5 Macro-Categorías Oficiales TIMACA

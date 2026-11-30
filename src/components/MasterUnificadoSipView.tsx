@@ -782,8 +782,8 @@ export function determinarTipoGasto(cuenta?: string, tipoCostoExistente?: string
     return 'Socio';
   }
 
-  // 3. Proyectos Internos (Inversiones de Capital y Obras Propias TIMACA)
-  if (c.startsWith('TTI') || c.startsWith('TSI') || c.startsWith('STI') || c.startsWith('ESI')) {
+  // 3. Proyectos Internos (Inversiones de Capital, Stock y Obras Propias TIMACA)
+  if (c.startsWith('TTI') || c.startsWith('TSI') || c.startsWith('STI') || c.startsWith('ESI') || c.includes('STOCK')) {
     return 'Interno';
   }
 
