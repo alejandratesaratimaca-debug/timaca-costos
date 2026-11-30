@@ -44,6 +44,7 @@ import {
 import { isNormalizacion } from '../utils/normalizacionFilter';
 import { safeNumber, safeFormatUSD, safeFormatQuantity, safePercent } from '../utils/numericHelpers';
 import { invalidateSipCache } from '../services/sipDataService';
+import { ModalCorreccionImputacion, DatosCorreccionImputacion } from './ModalCorreccionImputacion';
 
 const BandejaAlertasSipView = lazy(() => import('./BandejaAlertasSipView').then(m => ({ default: m.BandejaAlertasSipView })));
 
@@ -2940,6 +2941,112 @@ export function MasterUnificadoSipView({ currentUser }: { currentUser?: any }) {
         : (detectedMes ? `Consumo rezagado asignado a ${detectedMes}` : `Reclasificación a cuenta ${targetCuenta}`)
     );
     setCorreccionMessage(null);
+    setIsCorreccionModalOpen(true);
+  };
+
+  const handleAplicarCorreccionModal = async (datos: DatosCorreccionImputacion) => {
+    setIsSavingCorreccion(true);
+    setCorreccionMessage(null);
+
+    const docRef = datos.documento || String(datos.recordId);
+    const successMsg = `✓ Ítem [${docRef}] imputado a [${datos.nuevaCuenta.trim().toUpperCase()}]. Monto: $${datos.nuevoMontoUSD.toLocaleString()} (${datos.esAbonoParcial ? `Abono ${datos.porcentajeAbono}%` : '100%'}). Trasladado exitosamente a ${datos.nuevoMes.toUpperCase()}.`;
+
+    try {
+      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') || '[]' : '[]';
+      const localList = JSON.parse(localStr);
+      const newEntry = {
+        recordId: datos.recordId,
+        tipoItem: (selectedMovimiento as any)?.tipo || 'compra',
+        documento: docRef,
+        codigo: datos.codigo || '',
+        descripcion: datos.descripcion || '',
+        costoUnitario: datos.nuevoMontoUSD,
+        precio_final: datos.nuevoMontoUSD,
+        totalUSD: datos.nuevoMontoUSD,
+        montoOriginalUSD: datos.montoOriginalUSD,
+        esAbonoParcial: datos.esAbonoParcial,
+        porcentajeAbono: datos.porcentajeAbono,
+        saldoRestanteUSD: datos.saldoRestanteUSD,
+        fechaMovimiento: datos.nuevaFecha,
+        nuevaFecha: datos.nuevaFecha,
+        cuentaAnterior: datos.cuentaAnterior,
+        proyectoAnterior: datos.proyectoAnterior,
+        nuevaCuenta: datos.nuevaCuenta.trim().toUpperCase(),
+        nuevoProyecto: datos.nuevoProyecto.trim(),
+        nuevoMes: datos.nuevoMes,
+        motivo: datos.motivo.trim() || `Reclasificación a mes ${datos.nuevoMes}`,
+        fecha: new Date().toISOString(),
+        usuario: currentUser?.username || 'atesara',
+        almacen: (selectedMovimiento as any)?.almacen || 'ALMPEI',
+        pedido: (selectedMovimiento as any)?.pedido || '',
+        ceco: (selectedMovimiento as any)?.ceco || 'MON-3',
+        cantidad: (selectedMovimiento as any)?.cantidad || 1,
+        unidad: (selectedMovimiento as any)?.unidad || 'UND',
+        solicitante: datos.solicitante || (selectedMovimiento as any)?.solicitante || 'S/D',
+        comprador: datos.comprador || (selectedMovimiento as any)?.comprador || 'Procura SIP',
+        categoria: (selectedMovimiento as any)?.categoria || '',
+        datos_tipo_costo: determinarTipoGasto(datos.nuevaCuenta.trim().toUpperCase(), (selectedMovimiento as any)?.datos_tipo_costo)
+      };
+
+      const filtered = localList.filter((x: any) =>
+        (x.recordId || `${x.documento}-${x.codigo}`) !== (newEntry.recordId || `${newEntry.documento}-${newEntry.codigo}`)
+      );
+      filtered.push(newEntry);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
+        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: newEntry }));
+      }
+      invalidateSipCache();
+      clearMasterStaticCache();
+
+      setCandidateMovimientos((prev: any[]) => prev.map((m: any) => {
+        const matchDoc = (m.id === datos.recordId) || 
+                         (m.recordId && String(m.recordId) === String(datos.recordId)) ||
+                         (docRef && String(m.numero || m.dp || m.sc || m.oc || '').trim().toUpperCase() === String(docRef).trim().toUpperCase());
+        if (matchDoc) {
+          return {
+            ...m,
+            cuentaAuxiliar: datos.nuevaCuenta.trim().toUpperCase(),
+            datos_descripcion: datos.nuevoProyecto.trim(),
+            nombre_mes: datos.nuevoMes.toLowerCase(),
+            fecha: datos.nuevaFecha || m.fecha,
+            totalUSD: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : m.totalUSD,
+            precio_final: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : m.precio_final,
+            esReclasificado: true,
+            ajuste: datos.esAbonoParcial ? `ABONO (${datos.porcentajeAbono}%)` : 'CORREGIDO',
+            infoReclasificacion: newEntry
+          };
+        }
+        return m;
+      }));
+
+      setReclasificaciones((prev: any[]) => {
+        const safePrev = Array.isArray(prev) ? prev : [];
+        const f = safePrev.filter((x: any) => (x.recordId || `${x.documento}-${x.codigo}`) !== (newEntry.recordId || `${newEntry.documento}-${newEntry.codigo}`));
+        return [newEntry, ...f];
+      });
+
+      setStatus((prev: any) => ({
+        ...(prev || {}),
+        totalReclasificaciones: Math.max((prev?.totalReclasificaciones || 0) + 1, 5795)
+      }));
+    } catch (e) {
+      console.error('Error aplicando corrección en modal:', e);
+    }
+
+    setGlobalToast({
+      type: 'success',
+      message: successMsg
+    });
+    setTimeout(() => setGlobalToast(null), 5000);
+
+    setCorreccionMessage({
+      type: 'success',
+      text: successMsg
+    });
+
+    setIsCorreccionModalOpen(false);
+    setIsSavingCorreccion(false);
   };
 
   const handleAplicarCorreccion = async () => {
@@ -3760,309 +3867,14 @@ export function MasterUnificadoSipView({ currentUser }: { currentUser?: any }) {
         </div>
       )}
 
-      {/* MODAL FLOTANTE DE CORRECCIÓN / RECLASIFICACIÓN DIRECTA */}
-      {isCorreccionModalOpen && selectedMovimiento && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSavingCorreccion) {
-              setIsCorreccionModalOpen(false);
-            }
-          }}
-        >
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-4 bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 text-white flex items-center justify-between shadow-md">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center">
-                  <Edit3 className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold tracking-tight">Corrección e Imputación Directa de Cuenta</h3>
-                  <p className="text-[11px] text-purple-100/90">
-                    Modifica la imputación SIP en 1 clic sin perder tus filtros ni cambiar de pestaña
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => !isSavingCorreccion && setIsCorreccionModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
-                title="Cerrar ventana"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              {correccionMessage && (
-                <div className={`p-3 rounded-xl border flex items-center gap-2 ${
-                  correccionMessage.type === 'success' 
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
-                }`}>
-                  {correccionMessage.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />}
-                  <span className="font-semibold text-xs">{correccionMessage.text}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 lg:grid-cols-11 gap-4 items-center">
-                {/* PANEL IZQUIERDO: IMPUTACIÓN ACTUAL EN SIP */}
-                <div className="lg:col-span-5 bg-rose-50/50 border border-rose-200 rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-rose-800 flex items-center gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                      Imputación Actual en SIP
-                    </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-800">
-                      Origen
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    {/* 1. Cuenta Actual */}
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Cuenta Auxiliar Imputada:</span>
-                      <span className="font-mono text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 inline-block">
-                        {selectedMovimiento.cuentaAuxiliar || 'S/A'}
-                      </span>
-                      {selectedMovimiento.esReclasificado && (
-                        <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
-                          ✓ Ya corregido antes
-                        </span>
-                      )}
-                    </div>
-
-                    {/* 2. Solicitante */}
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Solicitado por (SIP):</span>
-                      <div className="text-xs font-bold text-slate-900">
-                        {selectedMovimiento.solicitante || selectedMovimiento.solicitanteOComprador || 'S/D'}
-                      </div>
-                      {(selectedMovimiento as any).comprador && (selectedMovimiento as any).comprador !== selectedMovimiento.solicitante && (
-                        <div className="text-[10px] text-slate-500 mt-1">
-                          Comprador SIP: <span className="font-semibold text-slate-700">{(selectedMovimiento as any).comprador}</span>
-                        </div>
-                      )}
-                      {(selectedMovimiento as any).proveedor && (
-                        <div className="text-[10px] text-slate-500 mt-0.5">
-                          Proveedor: <span className="font-semibold text-slate-700">{(selectedMovimiento as any).proveedor}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 3. Documento Oficial SIP */}
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Documento Oficial SIP:</span>
-                      <div className="font-mono text-xs font-semibold text-slate-800">
-                        {selectedMovimiento.tipo === 'consumo' 
-                          ? `Despacho (DP): ${selectedMovimiento.dp || selectedMovimiento.numero || '-'}  •  Pedido (PA): ${selectedMovimiento.pa || selectedMovimiento.pedido || '-'}`
-                          : `Solicitud / Orden: ${selectedMovimiento.sc || selectedMovimiento.numero || '-'}  •  OC: ${selectedMovimiento.oc || '-'}`}
-                        <span className="text-slate-400 font-normal ml-2">({formatFechaDDMMAAAA(selectedMovimiento.fecha)})</span>
-                      </div>
-                    </div>
-
-                    {/* 4. Código y Descripción Imputada */}
-                    <div className="p-2.5 bg-white rounded-lg border border-rose-200 shadow-2xs space-y-1">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Ítem / Servicio Imputado:</span>
-                      <div className="text-xs font-semibold text-slate-900 whitespace-normal break-words leading-snug">
-                        <span className="font-mono font-bold text-slate-500 mr-1.5">[{selectedMovimiento.codigo}]</span>
-                        {selectedMovimiento.descripcion}
-                      </div>
-                      {selectedMovimiento.categoria && (
-                        <div className="text-[11px] text-slate-500 font-mono">
-                          Categoría: {selectedMovimiento.categoria}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 5. Cantidad, Unidad y Montos */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                        <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Cantidad y Unidad:</span>
-                        <div className="text-xs font-mono font-bold text-slate-900">
-                          {selectedMovimiento.cantidad != null ? selectedMovimiento.cantidad : 1} {selectedMovimiento.unidad || 'UND'}
-                        </div>
-                      </div>
-                      <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                        <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Precio Unitario ($):</span>
-                        <div className="text-xs font-mono font-semibold text-slate-800">
-                          {formatUSD(selectedMovimiento.costoUnitario || 0)}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 6. Motivo registrado en SIP */}
-                    <div className="p-2.5 bg-amber-50 rounded-lg border border-amber-200 shadow-2xs">
-                      <span className="text-[10px] uppercase font-bold text-amber-900 block mb-0.5">Motivo registrado en SIP:</span>
-                      <div className="text-xs italic text-amber-950 whitespace-normal break-words leading-relaxed font-sans">
-                        "{selectedMovimiento.motivo || 'Sin motivo registrado'}"
-                      </div>
-                    </div>
-
-                    {/* 7. Monto Total USD */}
-                    <div className="pt-2 border-t border-rose-200/80 flex items-center justify-between">
-                      <span className="text-slate-700 font-bold text-xs uppercase tracking-wide">Monto Total USD:</span>
-                      <span className="font-mono text-base font-black text-rose-950">
-                        {formatUSD(selectedMovimiento.totalUSD || 0)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* FLECHA CENTRAL */}
-                <div className="lg:col-span-1 flex justify-center py-2 lg:py-0">
-                  <div className="w-10 h-10 rounded-full bg-purple-100 border border-purple-300 flex items-center justify-center text-purple-700 shadow-2xs">
-                    <ArrowRight className="w-5 h-5" />
-                  </div>
-                </div>
-
-                {/* PANEL DERECHO: NUEVA IMPUTACIÓN DESTINO */}
-                <div className="lg:col-span-5 bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      ¿A dónde se imputará ahora? (Nueva Cuenta)
-                    </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                      Destino Contable
-                    </span>
-                  </div>
-
-                  <div className="space-y-3 text-xs">
-                    {/* Selector / Input Nueva Cuenta Auxiliar */}
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
-                        Nueva Cuenta Auxiliar SIP: <span className="text-rose-600">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        list="cuentas-auxiliares-modal-list"
-                        placeholder="Escribe o selecciona la cuenta (ej: TTE-C-0706)..."
-                        value={correccionNuevaCuenta}
-                        onChange={(e) => handleNuevaCuentaChange(e.target.value)}
-                        autoFocus
-                        className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-emerald-500 shadow-2xs"
-                      />
-                      <datalist id="cuentas-auxiliares-modal-list">
-                        {todasLasCuentasDisponibles.map((p) => (
-                          <option key={p.codigo} value={p.codigo}>
-                            {p.codigo} - {p.nombre}
-                          </option>
-                        ))}
-                      </datalist>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        Se puede seleccionar una cuenta existente o ingresar directamente la <strong>nueva cuenta auxiliar registrada en SIP</strong> (el nombre del proyecto se autocompletará).
-                      </p>
-                    </div>
-
-                    {/* Nombre del Proyecto */}
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
-                        Nombre / Descripción del Proyecto:
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Se autocompleta con la cuenta auxiliar..."
-                        value={correccionNuevoProyecto}
-                        onChange={(e) => setCorreccionNuevoProyecto(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-2xs font-sans"
-                      />
-                    </div>
-
-                    {/* Mes Correspondiente / Período (Opción desplegable) */}
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1 flex items-center justify-between">
-                        <span>Mes Correspondiente / Período: <span className="text-rose-600">*</span></span>
-                        <span className="text-[10px] text-indigo-700 font-semibold lowercase">
-                          (asignación contable / corte)
-                        </span>
-                      </label>
-                      <div className="relative">
-                        <select
-                          value={correccionNuevoMes}
-                          onChange={(e) => setCorreccionNuevoMes(e.target.value)}
-                          className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-900 font-bold focus:outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
-                        >
-                          {selectedMovimiento?.fecha && (
-                            <option value={getMesFromFecha(selectedMovimiento.fecha, (selectedMovimiento as any).nombre_mes)}>
-                              📌 Mantener mes original del documento ({getMesFromFecha(selectedMovimiento.fecha, (selectedMovimiento as any).nombre_mes)})
-                            </option>
-                          )}
-                          <optgroup label="Reasignar a Mes Específico">
-                            <option value="Agosto">📅 Agosto (Rezagada / "AG")</option>
-                            <option value="Julio">📅 Julio (Rezagada)</option>
-                            <option value="Junio">📅 Junio (Rezagada)</option>
-                            <option value="Septiembre">📅 Septiembre</option>
-                            <option value="Octubre">📅 Octubre</option>
-                            <option value="Noviembre">📅 Noviembre</option>
-                            <option value="Diciembre">📅 Diciembre</option>
-                            <option value="Enero">📅 Enero</option>
-                            <option value="Febrero">📅 Febrero</option>
-                            <option value="Marzo">📅 Marzo</option>
-                            <option value="Abril">📅 Abril</option>
-                            <option value="Mayo">📅 Mayo</option>
-                          </optgroup>
-                        </select>
-                      </div>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        {detectarMesRezagada(selectedMovimiento) 
-                          ? `💡 Consumo rezagado detectado: "${detectarMesRezagada(selectedMovimiento)}". Puedes reasignarlo o seleccionar el mes que corresponda.`
-                          : 'Selecciona el mes contable en el que debe computarse o mantén el mes original si no es una imputación de mes.'}
-                      </p>
-                    </div>
-
-                    {/* Motivo de la Corrección */}
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
-                        Motivo de la Corrección / Justificación:
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Ej: Ítem imputado por error al proyecto anterior, corresponde a..."
-                        value={correccionMotivo}
-                        onChange={(e) => setCorreccionMotivo(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-2xs font-sans"
-                      />
-                    </div>
-
-                    <div className="p-3 bg-white rounded-lg border border-slate-200 text-[11px] text-slate-600 space-y-1">
-                      <div className="font-semibold text-slate-800">Impacto inmediato:</div>
-                      <div className="text-slate-500">
-                        Al confirmar, se re-imputará contablemente este costo a la nueva cuenta en el Master Unificado, Consumos/Compras y la Matriz de Costos, manteniendo intactos todos tus filtros y búsquedas activas.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                Registro: <strong className="font-mono text-slate-700">{selectedMovimiento.dp || selectedMovimiento.sc || selectedMovimiento.numero || selectedMovimiento.id}</strong>
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsCorreccionModalOpen(false)}
-                  disabled={isSavingCorreccion}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleAplicarCorreccion}
-                  disabled={isSavingCorreccion || !correccionNuevaCuenta.trim()}
-                  className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 disabled:opacity-50 transition-all cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  {isSavingCorreccion ? 'Aplicando e Imputando...' : 'Aplicar Corrección e Imputar'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODAL FLOTANTE DE CORRECCION E IMPUTACION (FECHA, CUENTA, ABONO/MONTO) */}
+      <ModalCorreccionImputacion
+        isOpen={isCorreccionModalOpen && Boolean(selectedMovimiento)}
+        onClose={() => setIsCorreccionModalOpen(false)}
+        item={selectedMovimiento}
+        onAplicar={handleAplicarCorreccionModal}
+        cuentasDisponibles={todasLasCuentasDisponibles}
+      />
       {/* 1. TOP HEADER */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-4">

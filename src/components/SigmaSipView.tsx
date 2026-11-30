@@ -21,11 +21,13 @@ import {
   Clock,
   ArrowUpDown,
   Layers,
-  Inbox
+  Inbox,
+  Edit3
 } from 'lucide-react';
 import { safeNumber, safeFormatUSD, safeFormatQuantity } from '../utils/numericHelpers';
 import { CUENTAS_CORTAS_OFICIALES } from '../services/sipDataService';
 import { UsuarioSistema } from '../types/usuarios';
+import { ModalCorreccionImputacion, DatosCorreccionImputacion } from './ModalCorreccionImputacion';
 
 export type PilarOperativo =
   | 'MATERIAL_DESPACHADO'
@@ -72,7 +74,7 @@ interface SigmaSipViewProps {
   currentUser?: UsuarioSistema;
 }
 
-export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
+export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
   const [mesSeleccionado, setMesSeleccionado] = useState<string>('octubre');
   const [pilarFiltro, setPilarFiltro] = useState<'TODOS' | PilarOperativo>('TODOS');
   const [tipoCostoFiltro, setTipoCostoFiltro] = useState<string>('TODAS');
@@ -83,6 +85,8 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [rawData, setRawData] = useState<SigmaRecord[]>([]);
   const [selectedRecord, setSelectedRecord] = useState<SigmaRecord | null>(null);
+  const [editingRecord, setEditingRecord] = useState<SigmaRecord | null>(null);
+  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
   // Ordenamiento
   const [sortField, setSortField] = useState<'fecha' | 'totalUSD' | 'cuentaAuxiliar'>('totalUSD');
@@ -298,6 +302,44 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
         });
       }
 
+      // Aplicar correcciones locales persistidas en localStorage
+      try {
+        if (typeof window !== 'undefined') {
+          const raw = localStorage.getItem('timaca_correcciones_locales');
+          if (raw) {
+            const localCorrecciones = JSON.parse(raw);
+            if (Array.isArray(localCorrecciones) && localCorrecciones.length > 0) {
+              records.forEach(r => {
+                const corr = localCorrecciones.find((c: any) =>
+                  String(c.recordId) === String(r.id) ||
+                  (c.documento && (r.ordenCompra === c.documento || r.solicitud === c.documento)) ||
+                  (c.solicitud && r.solicitud && r.solicitud === c.solicitud && r.codigo === c.codigo)
+                );
+                if (corr) {
+                  r.cuentaAuxiliar = corr.nuevaCuenta || r.cuentaAuxiliar;
+                  r.proyectoNombre = corr.nuevoProyecto || CUENTAS_CORTAS_OFICIALES[r.cuentaAuxiliar] || r.cuentaAuxiliar;
+                  if (corr.nuevaFecha) r.fecha = corr.nuevaFecha;
+                  if (corr.nuevoMontoUSD !== undefined && corr.nuevoMontoUSD > 0) {
+                    r.totalUSD = corr.nuevoMontoUSD;
+                  }
+                  if (corr.tipoCosto) {
+                    r.tipoCosto = corr.tipoCosto;
+                  } else if (r.cuentaAuxiliar.includes('STOCK') || r.cuentaAuxiliar.startsWith('TT-I') || r.cuentaAuxiliar.startsWith('TTI')) {
+                    r.tipoCosto = 'CAPEX';
+                  }
+                  r.estrella = true;
+                  r.detalleEdicion = corr.esAbonoParcial
+                    ? `Abono de ${corr.porcentajeAbono}% ($${safeFormatUSD(corr.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(corr.saldoRestanteUSD)} - Imputado a ${r.cuentaAuxiliar}`
+                    : `Imputado a ${r.cuentaAuxiliar} - ${corr.motivo || 'Corrección aplicada'}`;
+                }
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Error leyendo timaca_correcciones_locales en SIGMA:', err);
+      }
+
       setRawData(records);
     } catch (e) {
       console.error('Error cargando SIGMA puro:', e);
@@ -309,6 +351,116 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
   useEffect(() => {
     loadSipData(mesSeleccionado);
   }, [mesSeleccionado]);
+
+  // Escuchar sincronización de correcciones entre módulos en tiempo real
+  useEffect(() => {
+    const handleSyncCorreccion = (e: any) => {
+      const c = e.detail;
+      if (!c) return;
+      setRawData(prev => prev.map(r => {
+        const match =
+          String(r.id) === String(c.recordId) ||
+          (c.documento && (r.ordenCompra === c.documento || r.solicitud === c.documento)) ||
+          (c.solicitud && r.solicitud && r.solicitud === c.solicitud && r.codigo === c.codigo);
+        if (match) {
+          const nuevaCta = c.nuevaCuenta || r.cuentaAuxiliar;
+          const nuevoProy = c.nuevoProyecto || CUENTAS_CORTAS_OFICIALES[nuevaCta] || nuevaCta;
+          const nuevoTotal = c.nuevoMontoUSD !== undefined && c.nuevoMontoUSD > 0 ? c.nuevoMontoUSD : (c.totalUSD > 0 ? c.totalUSD : r.totalUSD);
+          let tipoCosto = c.tipoCosto;
+          if (!tipoCosto) {
+            tipoCosto = (nuevaCta.includes('STOCK') || nuevaCta.startsWith('TT-I') || nuevaCta.startsWith('TTI')) ? 'CAPEX' : 'Externo';
+          }
+          return {
+            ...r,
+            cuentaAuxiliar: nuevaCta,
+            proyectoNombre: nuevoProy,
+            tipoCosto,
+            fecha: c.nuevaFecha || r.fecha,
+            totalUSD: nuevoTotal,
+            estrella: true,
+            detalleEdicion: c.esAbonoParcial
+              ? `Abono del ${c.porcentajeAbono}% ($${safeFormatUSD(nuevoTotal)}), saldo rest.: $${safeFormatUSD(c.saldoRestanteUSD)} - Imputado a ${nuevaCta}`
+              : `Imputado a ${nuevaCta} - ${c.motivo || 'Corrección aplicada'}`
+          };
+        }
+        return r;
+      }));
+    };
+
+    window.addEventListener('timaca:correccion-aplicada', handleSyncCorreccion);
+    return () => window.removeEventListener('timaca:correccion-aplicada', handleSyncCorreccion);
+  }, []);
+
+  // Guardar corrección desde el modal interactivo de Imputación / Abono
+  const handleGuardarCorreccionSigma = (datos: DatosCorreccionImputacion) => {
+    try {
+      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') || '[]' : '[]';
+      const localList = JSON.parse(localStr);
+      const newEntry = {
+        ...datos,
+        fechaMovimiento: datos.nuevaFecha,
+        costoUnitario: datos.nuevoMontoUSD,
+        totalUSD: datos.nuevoMontoUSD,
+        usuario: currentUser?.username || 'atesara',
+        timestamp: new Date().toISOString()
+      };
+      const filtered = localList.filter((x: any) =>
+        (x.recordId || x.documento) !== (datos.recordId || datos.documento)
+      );
+      filtered.push(newEntry);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
+        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: newEntry }));
+      }
+    } catch (e) {
+      console.error('Error guardando corrección en localStorage:', e);
+    }
+
+    // Actualización reactiva instantánea en memoria de rawData (0ms)
+    setRawData(prev => prev.map(r => {
+      const match =
+        String(r.id) === String(datos.recordId) ||
+        (datos.documento && (r.ordenCompra === datos.documento || r.solicitud === datos.documento)) ||
+        (datos.solicitud && r.solicitud && r.solicitud === datos.solicitud && r.codigo === datos.codigo);
+      if (match) {
+        return {
+          ...r,
+          cuentaAuxiliar: datos.nuevaCuenta,
+          proyectoNombre: datos.nuevoProyecto || CUENTAS_CORTAS_OFICIALES[datos.nuevaCuenta] || datos.nuevaCuenta,
+          tipoCosto: datos.tipoCosto,
+          fecha: datos.nuevaFecha || r.fecha,
+          totalUSD: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : r.totalUSD,
+          estrella: true,
+          detalleEdicion: datos.esAbonoParcial
+            ? `Abono de ${datos.porcentajeAbono}% ($${safeFormatUSD(datos.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(datos.saldoRestanteUSD)} - Imputado a ${datos.nuevaCuenta}`
+            : `Imputado a ${datos.nuevaCuenta} - ${datos.motivo || 'Corrección manual'}`
+        };
+      }
+      return r;
+    }));
+
+    if (selectedRecord) {
+      setSelectedRecord(prev => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          cuentaAuxiliar: datos.nuevaCuenta,
+          proyectoNombre: datos.nuevoProyecto || CUENTAS_CORTAS_OFICIALES[datos.nuevaCuenta] || datos.nuevaCuenta,
+          tipoCosto: datos.tipoCosto,
+          fecha: datos.nuevaFecha || prev.fecha,
+          totalUSD: datos.nuevoMontoUSD > 0 ? datos.nuevoMontoUSD : prev.totalUSD,
+          estrella: true,
+          detalleEdicion: datos.esAbonoParcial
+            ? `Abono de ${datos.porcentajeAbono}% ($${safeFormatUSD(datos.nuevoMontoUSD)}), saldo rest.: $${safeFormatUSD(datos.saldoRestanteUSD)} - Imputado a ${datos.nuevaCuenta}`
+            : `Imputado a ${datos.nuevaCuenta} - ${datos.motivo || 'Corrección manual'}`
+        };
+      });
+    }
+
+    setMensajeExito(`✓ Imputación aplicada a [${datos.nuevaCuenta}] por $${safeFormatUSD(datos.nuevoMontoUSD)} (${datos.esAbonoParcial ? `Abono ${datos.porcentajeAbono}%` : '100% Total'}).`);
+    setTimeout(() => setMensajeExito(null), 5000);
+    setEditingRecord(null);
+  };
 
   // Lista de cuentas auxiliares únicas para filtro
   const cuentasUnicas = useMemo(() => {
@@ -915,6 +1067,22 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
               )}
             </div>
 
+            {mensajeExito && (
+              <div className="mx-4 mt-3 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center justify-between text-xs font-semibold animate-in fade-in">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  {mensajeExito}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMensajeExito(null)}
+                  className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -968,7 +1136,7 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
                     <th className="py-3 px-3">Proveedor / Almacén</th>
                     <th className="py-3 px-3">Encargado / Comprador</th>
                     <th className="py-3 px-3 text-center">Estatus Real SIP</th>
-                    <th className="py-3 px-3 text-center">Detalle</th>
+                    <th className="py-3 px-3 text-center">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -1104,15 +1272,26 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
                         </span>
                       </td>
 
-                      {/* Detalle */}
+                      {/* Acciones: Editar Imputación/Abono y Ver Detalle */}
                       <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                        <button
-                          onClick={() => setSelectedRecord(row)}
-                          className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-indigo-600 transition cursor-pointer"
-                          title="Ver cruce de documentos y detalle completo"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingRecord(row)}
+                            className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 transition cursor-pointer border border-emerald-200 shadow-2xs"
+                            title="Editar Fecha, Cuenta Imputada y Monto / Abono"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRecord(row)}
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-indigo-600 transition cursor-pointer border border-transparent"
+                            title="Ver cruce de documentos y detalle completo"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1323,10 +1502,23 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
               </div>
             )}
 
-            <div className="flex justify-end pt-2">
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
               <button
+                type="button"
+                onClick={() => {
+                  const toEdit = selectedRecord;
+                  setEditingRecord(toEdit);
+                }}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-600/20 cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Editar Fecha, Cuenta o Abono
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setSelectedRecord(null)}
-                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
               >
                 Cerrar Detalle
               </button>
@@ -1335,6 +1527,18 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = () => {
           </div>
         </div>
       )}
+
+      {/* Modal Interactivo de Corrección e Imputación Directa (Fecha, Cuenta, Abono/Monto) */}
+      <ModalCorreccionImputacion
+        isOpen={Boolean(editingRecord)}
+        onClose={() => setEditingRecord(null)}
+        item={editingRecord}
+        onAplicar={handleGuardarCorreccionSigma}
+        cuentasDisponibles={cuentasUnicas.map(c => ({
+          codigo: c,
+          nombre: CUENTAS_CORTAS_OFICIALES[c] || c
+        }))}
+      />
 
     </div>
   );
