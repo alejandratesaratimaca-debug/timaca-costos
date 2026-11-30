@@ -197,7 +197,7 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
                              desc.includes('INSTALACION');
 
           const estatus = (cp.estatus || cp.estatusOC || cp.siglas || '').toUpperCase();
-          const isRecepcionado = estatus === 'RECEPCIONADA' || estatus === 'RECEPCION PARCIAL';
+          const isRecepcionado = estatus === 'RECEPCIONADA' || estatus === 'RECEPCION PARCIAL' || estatus === 'FINALIZADO';
           const cantPedida = safeNumber(cp.cantOC || cp.cantidad, 1);
           const cantRec = isRecepcionado ? cantPedida : 0;
           const totalUSD = safeNumber(cp.total || cp.TotalD, 0);
