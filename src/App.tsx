@@ -342,10 +342,12 @@ function AppContent() {
     localStorage.setItem(MODULO_STORAGE_KEY, chosenModulo);
 
     let chosen = entorno || entornoActivo;
-    if (user.rol === 'Analista de Costos Internos' || user.permisos?.ambitoEdicion === 'internos') {
+    if (user.permisos?.ambitoEdicion === 'internos') {
       chosen = 'internos';
     } else if (user.permisos?.ambitoEdicion === 'externos') {
       chosen = 'externos';
+    } else if (!entorno && user.rol === 'Analista de Costos Internos') {
+      chosen = 'internos';
     }
     setEntornoActivoState(chosen);
     localStorage.setItem(ENTORNO_STORAGE_KEY, chosen);
