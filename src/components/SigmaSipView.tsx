@@ -849,8 +849,8 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
         </div>
       </div>
 
-      {/* 2. TARJETAS KPI DE LOS 4 PILARES REALES */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+      {/* 2. TARJETAS KPI DE LOS PILARES REALES */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
 
         {/* TARJETA 1: TOTAL GENERAL SIP & MONTO FINAL EJECUTADO */}
         <div
@@ -931,6 +931,32 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
             </div>
             <div className={`text-[11px] mt-0.5 ${pilarFiltro === 'SERVICIO_EJECUTADO' ? 'text-emerald-100' : 'text-emerald-600'}`}>
               {kpis.p2Count.toLocaleString()} con finiquito/RC
+            </div>
+          </div>
+        </div>
+
+        {/* TARJETA ADICIONAL: COMPRAS RECEPCIONADAS EN ALMACÉN (CON RC) */}
+        <div
+          onClick={() => setPilarFiltro(pilarFiltro === 'MATERIAL_RECEPCIONADO' ? 'TODOS' : 'MATERIAL_RECEPCIONADO')}
+          className={`rounded-2xl p-4 border transition cursor-pointer flex flex-col justify-between ${
+            pilarFiltro === 'MATERIAL_RECEPCIONADO'
+              ? 'bg-teal-600 text-white border-teal-600 shadow-md ring-2 ring-teal-500/30'
+              : 'bg-white border-slate-200 hover:border-teal-300'
+          }`}
+          title="Compras de materiales con ingreso formal y Nota de Recepción en Almacén (sumadas al Monto Final Ejecutado)"
+        >
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span className={pilarFiltro === 'MATERIAL_RECEPCIONADO' ? 'text-teal-100' : 'text-teal-700 font-bold'}>
+              Mat. en Almacén (Con RC)
+            </span>
+            <Inbox className={`w-4 h-4 ${pilarFiltro === 'MATERIAL_RECEPCIONADO' ? 'text-white' : 'text-teal-600'}`} />
+          </div>
+          <div className="mt-2">
+            <div className={`text-lg sm:text-xl font-bold tracking-tight ${pilarFiltro === 'MATERIAL_RECEPCIONADO' ? 'text-white' : 'text-teal-950'}`}>
+              {safeFormatUSD(kpis.pRecMonto)}
+            </div>
+            <div className={`text-[11px] mt-0.5 ${pilarFiltro === 'MATERIAL_RECEPCIONADO' ? 'text-teal-100' : 'text-teal-600'}`}>
+              {kpis.pRecCount.toLocaleString()} compras con RC
             </div>
           </div>
         </div>
