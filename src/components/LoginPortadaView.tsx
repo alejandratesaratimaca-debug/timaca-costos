@@ -73,20 +73,6 @@ const DEPARTAMENTOS_SIGMA: DepartamentoConfig[] = [
     btnGrad: 'from-slate-800 to-slate-700 hover:from-slate-900 hover:to-slate-800 ring-1 ring-sky-400/40'
   },
   {
-    id: 'dotacion',
-    nombre: 'Dotación de Personal & EPP',
-    modulo: 'dotacion',
-    entorno: 'externos',
-    badge: 'Uniformes & Botas',
-    descripcion: 'Entregas cuatrimestrales por trabajador, stock SIP, actas digitales, deterioro y LOPCYMAT.',
-    icono: ShieldCheck,
-    colorBg: 'bg-emerald-900/30',
-    colorBorder: 'border-emerald-500/50',
-    colorText: 'text-emerald-300',
-    colorIcon: 'text-emerald-400',
-    btnGrad: 'from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700'
-  },
-  {
     id: 'herramientas',
     nombre: 'Herramientas & Trazabilidad',
     modulo: 'herramientas',
@@ -99,20 +85,6 @@ const DEPARTAMENTOS_SIGMA: DepartamentoConfig[] = [
     colorText: 'text-cyan-300',
     colorIcon: 'text-cyan-400',
     btnGrad: 'from-cyan-700 to-cyan-600 hover:from-cyan-800 hover:to-cyan-700'
-  },
-  {
-    id: 'seguridad',
-    nombre: 'Seguridad Laboral (HSE)',
-    modulo: 'seguridad',
-    entorno: 'externos',
-    badge: 'Matriz IPER & HSE',
-    descripcion: 'Matriz IPER, planes de control de riesgos, inspecciones de campo y salud ocupacional.',
-    icono: HardHat,
-    colorBg: 'bg-rose-900/30',
-    colorBorder: 'border-rose-500/50',
-    colorText: 'text-rose-300',
-    colorIcon: 'text-rose-400',
-    btnGrad: 'from-rose-700 to-rose-600 hover:from-rose-800 hover:to-rose-700'
   },
   {
     id: 'certificados',
@@ -310,7 +282,7 @@ export const LoginPortadaView: React.FC<LoginPortadaViewProps> = ({
               </h1>
 
               <p className="text-sm sm:text-base text-slate-200 font-medium max-w-2xl leading-relaxed mt-2" style={{ color: '#e2e8f0' }}>
-                Costos, dotación, herramientas y seguridad de TIMACA en un solo sistema interactivo. Una plataforma integral para controlar lo que cuesta operar TIMACA y los recursos que lo generan.
+                Costos, herramientas y operaciones de TIMACA en un solo sistema interactivo. Una plataforma integral para controlar lo que cuesta operar TIMACA y los recursos que lo generan.
               </p>
             </div>
 

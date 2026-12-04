@@ -45,8 +45,6 @@ const MasterUnificadoSipView = lazy(() => import('./components/MasterUnificadoSi
 const SigmaSipView = lazy(() => import('./components/SigmaSipView').then(m => ({ default: m.SigmaSipView })));
 const CatalogoPreciosView = lazy(() => import('./components/CatalogoPreciosView').then(m => ({ default: m.CatalogoPreciosView })));
 const HerramientasModuleView = lazy(() => import('./components/herramientas/HerramientasModuleView').then(m => ({ default: m.HerramientasModuleView })));
-const DotacionModuleView = lazy(() => import('./components/dotacion/DotacionModuleView').then(m => ({ default: m.DotacionModuleView })));
-const SeguridadModuleView = lazy(() => import('./components/seguridad/SeguridadModuleView').then(m => ({ default: m.SeguridadModuleView })));
 const CertificadosModuleView = lazy(() => import('./components/certificados/CertificadosModuleView').then(m => ({ default: m.CertificadosModuleView })));
 const SIPPmhModuleView = lazy(() => import('./components/sip-pmh/SIPPmhModuleView').then(m => ({ default: m.SIPPmhModuleView })));
 const RRHHModuleView = lazy(() => import('./components/rrhh/RRHHModuleView').then(m => ({ default: m.RRHHModuleView })));
@@ -159,10 +157,10 @@ function AppContent() {
     setSidebarCollapsed(collapsed);
   };
 
-  // Separador de Suite Macro (Costos, Herramientas, Dotación, SIP PMH, Seguridad)
+  // Separador de Suite Macro (Costos, Herramientas, SIP PMH, Certificados)
   const [moduloActivo, setModuloActivoState] = useState<SuiteModulo>(() => {
     const saved = localStorage.getItem(MODULO_STORAGE_KEY) as SuiteModulo;
-    if (saved === 'rrhh') {
+    if (saved === 'rrhh' || saved === 'dotacion' || saved === 'seguridad') {
       localStorage.setItem(MODULO_STORAGE_KEY, 'costos');
       return 'costos';
     }
@@ -486,14 +484,6 @@ function AppContent() {
           />
         )}
 
-        {/* ================= MÓDULO 2: SISTEMA DE DOTACIÓN ================= */}
-        {moduloActivo === 'dotacion' && (
-          <DotacionModuleView
-            currentUser={currentUser}
-            onVolver={() => handleCambiarModulo('costos')}
-          />
-        )}
-
         {/* ================= MÓDULO 3: SIP DE PMH EN CAMPO ================= */}
         {moduloActivo === 'sip-pmh' && (
           <SIPPmhModuleView
@@ -508,21 +498,11 @@ function AppContent() {
           />
         )}
 
-        {/* ================= MÓDULO 5: SEGURIDAD INDUSTRIAL & HSE ================= */}
-        {moduloActivo === 'seguridad' && (
-          <SeguridadModuleView
-            currentUser={currentUser}
-            onVolver={() => handleCambiarModulo('costos')}
-            onGoToCertificados={() => handleCambiarModulo('certificados')}
-          />
-        )}
-
         {/* ================= MÓDULO 6: CERTIFICADOS & CURSOS TÉCNICOS ================= */}
         {moduloActivo === 'certificados' && (
           <CertificadosModuleView
             currentUser={currentUser}
             onVolver={() => handleCambiarModulo('costos')}
-            onGoToSeguridad={() => handleCambiarModulo('seguridad')}
             onGoToGruas={() => {
               handleCambiarModulo('costos');
               handleCambiarEntorno('internos');

@@ -5,7 +5,6 @@ import {
   Building2, 
   Wrench, 
   ShieldCheck, 
-  HardHat, 
   Award, 
   ChevronRight, 
   ChevronLeft,
@@ -136,17 +135,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/80',
       isActive: moduloActivo === 'costos' && activeTab === 'internos-infra',
       onClick: () => handleNav('internos-infra', 'costos', 'internos')
-    },
-    {
-      id: 'seguridad-dotacion',
-      label: 'Dotación EPP & Seguridad',
-      sublabel: 'LOPCYMAT, HSE y Certificados',
-      icon: HardHat,
-      color: '#0284c7',
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-sky-500/30',
-      bgInactive: 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80',
-      isActive: moduloActivo === 'dotacion' || moduloActivo === 'seguridad' || moduloActivo === 'certificados',
-      onClick: () => handleNav('dotacion', 'dotacion')
     },
     {
       id: 'sigma-sip',
