@@ -270,6 +270,29 @@ function extractCookies(resp) {
     .join('; ');
 }
 
+async function fetchWithRetry(url, init, attempts = 3) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const resp = await fetch(url, init);
+      if ((resp.status === 502 || resp.status === 530) && i < attempts - 1) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      return resp;
+    } catch (err) {
+      lastErr = err;
+      if (i < attempts - 1) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      const code = err?.cause?.code || err?.code || '';
+      throw new Error(`${err?.message || 'fetch failed'}${code ? ` (${code})` : ''}`);
+    }
+  }
+  throw lastErr || new Error('Error de red consultando túnel SIP');
+}
+
 export async function syncLiveFromSip({
   inicio,
   hasta,
@@ -310,13 +333,22 @@ export async function syncLiveFromSip({
   const desdeIso = normalizeDateInput(inicio, defaultDesde);
   const hastaIso = normalizeDateInput(hasta, defaultHasta);
 
-  // 1. Login en SIP a través del túnel Cloudflare
-  const loginResp = await fetch(`${tunnel.tunnelUrl}/api/acceso/entrar`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ login: sipUser, clave: sipPass }),
-    signal: AbortSignal.timeout(12000)
-  });
+  // 1. Login en SIP a través del túnel activo
+  let loginResp;
+  try {
+    loginResp = await fetchWithRetry(`${tunnel.tunnelUrl}/api/acceso/entrar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ login: sipUser, clave: sipPass }),
+      signal: AbortSignal.timeout(12000)
+    }, 3);
+  } catch (netErr) {
+    return {
+      success: false,
+      tunnelOffline: true,
+      error: `No se pudo alcanzar el túnel activo (${tunnel.tunnelUrl}): ${netErr.message}`
+    };
+  }
 
   const loginText = await loginResp.text();
   if (!loginResp.ok) {
@@ -348,9 +380,9 @@ export async function syncLiveFromSip({
   const cuentasUrl = `${tunnel.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
 
   const [salRes, compRes, ctaRes] = await Promise.all([
-    fetch(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }),
-    fetch(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }),
-    fetch(cuentasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(15000) }).catch(() => null)
+    fetchWithRetry(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
+    fetchWithRetry(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
+    fetchWithRetry(cuentasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(15000) }, 1).catch(() => null)
   ]);
 
   if (!salRes.ok || !compRes.ok) {

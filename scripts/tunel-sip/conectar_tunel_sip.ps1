@@ -285,6 +285,33 @@ function Send-SupabaseTunnelStatus {
     Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -Body $jsonBody -TimeoutSec 10 | Out-Null
 }
 
+function Wait-TunnelReachable {
+    param(
+        [string]$Url,
+        [int]$MaxSeconds = 18
+    )
+    $deadline = (Get-Date).AddSeconds($MaxSeconds)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $r = Invoke-WebRequest -Uri "$Url/" -TimeoutSec 4 -UseBasicParsing
+            if ([int]$r.StatusCode -ge 200 -and [int]$r.StatusCode -lt 500) {
+                Start-Sleep -Seconds 2
+                return $true
+            }
+        } catch [System.Net.WebException] {
+            if ($_.Exception.Response) {
+                $code = [int]$_.Exception.Response.StatusCode
+                if ($code -ge 200 -and $code -lt 500) {
+                    Start-Sleep -Seconds 2
+                    return $true
+                }
+            }
+        } catch {}
+        Start-Sleep -Milliseconds 1200
+    }
+    return $false
+}
+
 function Start-CloudflareTunnel {
     param([string]$Origin)
     $cfExe = Find-Or-Download-Cloudflared
@@ -298,15 +325,17 @@ function Start-CloudflareTunnel {
     $cfArgs = @("tunnel", "--url", $Origin, "--http-host-header", "sip.timaca.com", "--no-autoupdate")
     $proc = Start-Process -FilePath $cfExe -ArgumentList $cfArgs -NoNewWindow -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
 
-    $deadline = (Get-Date).AddSeconds(18)
+    $deadline = (Get-Date).AddSeconds(22)
     while ((Get-Date) -lt $deadline) {
         if ($proc.HasExited) { return $null }
         foreach ($lf in @($logErr, $logOut)) {
             if (Test-Path $lf) {
                 $txt = Get-Content $lf -Raw -ErrorAction SilentlyContinue
                 if ($txt -match '(https://[a-z0-9-]+\.trycloudflare\.com)') {
-                    Start-Sleep -Seconds 2
-                    return @{ Process = $proc; Url = $Matches[1]; Kind = "Cloudflare Tunnel" }
+                    $cfUrl = $Matches[1]
+                    Write-Host "      Esperando propagacion Cloudflare DNS/TLS..." -ForegroundColor DarkGray
+                    $null = Wait-TunnelReachable -Url $cfUrl -MaxSeconds 18
+                    return @{ Process = $proc; Url = $cfUrl; Kind = "Cloudflare Tunnel" }
                 }
                 if ($txt -match '429|Tunnelstore request failed|failed to request quick Tunnel') {
                     Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
@@ -332,8 +361,7 @@ function Start-SshFallbackTunnel {
 
     $sshArgs = @(
         "-o", "StrictHostKeyChecking=no",
-        "-o", "UserKnownHostsFile=/dev/null",
-        "-o", "ServerAliveInterval=25",
+        "-o", "UserKnownHostsFile=NUL",
         "-o", "ExitOnForwardFailure=yes",
         "-o", "BatchMode=yes",
         "-R", "80:127.0.0.1:$LocalPort",
