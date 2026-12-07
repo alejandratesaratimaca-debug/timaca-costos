@@ -24,7 +24,10 @@ import {
   DollarSign,
   PieChart,
   FolderKanban,
-  HardHat
+  HardHat,
+  Boxes,
+  ShoppingBag,
+  ArrowRightLeft
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -57,6 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setMobileOpen
 }) => {
   const esInternos = entornoActivo === 'internos';
+  const [sipBaseMenuOpen, setSipBaseMenuOpen] = useState<boolean>(true);
   const [externosMenuOpen, setExternosMenuOpen] = useState<boolean>(true);
   const [internosMenuOpen, setInternosMenuOpen] = useState<boolean>(true);
 
@@ -69,6 +73,70 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setActiveTab(tabId);
     setMobileOpen(false);
   };
+
+  // 0. MENÚ BASE SIP DE DANIELA (ARRIBA DE PROYECTOS EXTERNOS: ALIMENTA EXTERNOS E INTERNOS)
+  const DANIELA_SIP_BASE_ITEMS = [
+    {
+      id: 'cuentas-auxiliares',
+      label: 'Cuentas Auxiliares',
+      sublabel: '472 activas · I / X / E / O',
+      icon: BookOpen,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-teal-500/30',
+      bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'cuentas-auxiliares',
+      onClick: () => handleNav('cuentas-auxiliares', 'costos')
+    },
+    {
+      id: 'unificada-consumos',
+      label: 'Monitor SIP: Consumos',
+      sublabel: '121,500 salidas de almacén',
+      icon: Boxes,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-blue-500/30',
+      bgInactive: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'unificada-consumos',
+      onClick: () => handleNav('unificada-consumos', 'costos')
+    },
+    {
+      id: 'unificada-compras',
+      label: 'Solicitud contra Compras SIP',
+      sublabel: '23,542 SC vs OC y Recepción',
+      icon: ShoppingBag,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-indigo-500/30',
+      bgInactive: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'unificada-compras',
+      onClick: () => handleNav('unificada-compras', 'costos')
+    },
+    {
+      id: 'unificada-correcciones',
+      label: 'Correcciones',
+      sublabel: '1,710 reclasificaciones SIP',
+      icon: ArrowRightLeft,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-purple-500/30',
+      bgInactive: 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'unificada-correcciones',
+      onClick: () => handleNav('unificada-correcciones', 'costos')
+    },
+    {
+      id: 'internos-mdo-tabla',
+      label: 'MDO & Horas Máquina (Al Cierre)',
+      sublabel: 'Tabla ECO, Tarifas y MOD',
+      icon: HardHat,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-cyan-500/30',
+      bgInactive: 'bg-cyan-50 text-cyan-800 hover:bg-cyan-100 border border-cyan-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'internos-mdo-tabla',
+      onClick: () => handleNav('internos-mdo-tabla', 'costos')
+    },
+    {
+      id: 'catalogo-precios',
+      label: 'Catálogo de Precios SIP',
+      sublabel: 'Auditoría OC vs Despachos',
+      icon: DollarSign,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-sky-500/30',
+      bgInactive: 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'catalogo-precios',
+      onClick: () => handleNav('catalogo-precios', 'costos')
+    }
+  ];
 
   // 1. PROYECTOS EXTERNOS (SIGMA: Obras, MOD, Horas Máquina, Costos Indirectos, PPT)
   const PROYECTOS_EXTERNOS_ITEMS = [
@@ -131,26 +199,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/80',
       isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'costos-indirectos',
       onClick: () => handleNav('costos-indirectos', 'costos', 'externos')
-    },
-    {
-      id: 'catalogo-precios',
-      label: 'Catálogo de Precios SIP',
-      sublabel: 'Auditoría OC vs Despachos',
-      icon: DollarSign,
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-sky-500/30',
-      bgInactive: 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80',
-      isActive: moduloActivo === 'costos' && activeTab === 'catalogo-precios',
-      onClick: () => handleNav('catalogo-precios', 'costos')
-    },
-    {
-      id: 'cuentas-auxiliares',
-      label: 'Cuentas Auxiliares SIP',
-      sublabel: 'Clasificación Oficial I / X / E / O',
-      icon: BookOpen,
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-teal-500/30',
-      bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
-      isActive: moduloActivo === 'costos' && activeTab === 'cuentas-auxiliares',
-      onClick: () => handleNav('cuentas-auxiliares', 'costos')
     }
   ];
 
@@ -295,9 +343,75 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* ================= LISTADO DE MÓDULOS SQUIRCLE PASTEL ================= */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden p-2.5 space-y-2 scrollbar-thin scrollbar-thumb-slate-200">
-          {/* ================= 1. PROYECTOS EXTERNOS (ARRIBA) ================= */}
+          {/* ================= 0. MENÚ BASE SIP DE DANIELA (ARRIBA DE TODO) ================= */}
+          <div className="space-y-1.5">
+            {!isCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setSipBaseMenuOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer text-left"
+              >
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+                    Núcleo SIP · Daniela
+                  </div>
+                  <div className="text-xs font-bold text-[#0f2952]">
+                    Base SIP, MDO &amp; Precios
+                  </div>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${sipBaseMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+            ) : (
+              <div className="text-center text-[9px] font-extrabold uppercase tracking-wider text-indigo-600 py-1">
+                SIP
+              </div>
+            )}
+
+            {(sipBaseMenuOpen || isCollapsed) && (
+              <div className="space-y-1.5">
+                {DANIELA_SIP_BASE_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = item.isActive;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={item.onClick}
+                      className={`w-full flex items-center rounded-2xl transition-all cursor-pointer group ${
+                        isCollapsed ? 'justify-center p-1' : 'gap-2.5 p-2 text-left'
+                      } ${
+                        active
+                          ? item.bgActive
+                          : `${item.bgInactive} hover:scale-[1.01]`
+                      }`}
+                      title={item.label}
+                    >
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform ${
+                          active ? 'bg-white/10 text-white' : ''
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      {!isCollapsed && (
+                        <div className="min-w-0 flex-1">
+                          <span className={`font-bold text-xs block truncate ${active ? 'text-white' : 'text-slate-900'}`}>
+                            {item.label}
+                          </span>
+                          <span className={`text-[10px] block truncate ${active ? 'text-slate-300' : 'text-slate-500'}`}>
+                            {item.sublabel}
+                          </span>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* ================= 1. PROYECTOS EXTERNOS ================= */}
           {currentUser?.permisos?.ambitoEdicion !== 'internos' && (
-            <div className="space-y-1.5">
+            <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-1.5">
               {!isCollapsed ? (
                 <button
                   type="button"

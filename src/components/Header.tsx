@@ -46,12 +46,12 @@ interface HeaderProps {
 }
 
 const MENU_DANIELA_TOP = [
-  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro & SIP en Vivo (Externos e Internos)', badge: '156.0k filas' },
   { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación', badge: '472 activas', badgeTone: 'emerald' as const },
   { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP (Externos e Internos)', badge: '121,500' },
   { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP', badge: '23,542' },
   { id: 'unificada-correcciones', label: 'Correcciones', icon: ArrowRightLeft, title: 'Auditoría y Reclasificaciones', badge: '1,710', badgeTone: 'purple' as const },
-  { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & Horas Máquina al Cierre' }
+  { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & Horas Máquina al Cierre' },
+  { id: 'catalogo-precios', label: 'Catálogo de Precios SIP', icon: DollarSign, title: 'Auditoría OC vs Despachos', badge: 'Precios' }
 ];
 
 export const Header: React.FC<HeaderProps> = ({
