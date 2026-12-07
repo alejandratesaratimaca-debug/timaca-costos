@@ -86,8 +86,10 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
   const almacenList = splitCsvParam(params.get('almacen'), true);
   const tipoList = splitCsvParam(params.get('tipo'));
   const catList = splitCsvParam(params.get('categoria'));
-  const tcList = splitCsvParam(params.get('tipo_costo'));
-  const ctaList = splitCsvParam(params.get('cuenta_aux'), true);
+  const clasifList = splitCsvParam(params.get('clasificacion') || params.get('tipo_costo'));
+  const tipoEquipoList = splitCsvParam(params.get('tipo_equipo'));
+  const proyectoFilter = (params.get('proyecto') || '').trim().toLowerCase();
+  const ctaList = splitCsvParam(params.get('cta') || params.get('cuenta_aux'), true);
   const fechaDesde = (params.get('fecha_desde') || '').trim();
   const fechaHasta = (params.get('fecha_hasta') || '').trim();
   const search = (params.get('search') || '').trim().toLowerCase();
@@ -96,13 +98,35 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
     items = items.filter((r) => almacenList.includes(String(r.almacen || '').trim().toUpperCase()));
   }
   if (tipoList.length > 0) {
-    items = items.filter((r) => tipoList.includes(String(r.tipo || '').trim()));
+    items = items.filter((r) => {
+      const t = String(r.tipo || '').trim();
+      return tipoList.some((tl) => {
+        if (tl === 'SOLO_SIP') return t === 'Consumos' || t === 'Consumos SIP' || t === 'Servicios';
+        if (tl === 'Consumos') return t === 'Consumos' || t === 'Consumos SIP';
+        return t === tl;
+      });
+    });
   }
   if (catList.length > 0) {
     items = items.filter((r) => catList.includes(String(r.categoria || '').trim()));
   }
-  if (tcList.length > 0) {
-    items = items.filter((r) => tcList.includes(String(r.datos_tipo_costo || '').trim()));
+  if (clasifList.length > 0) {
+    items = items.filter((r) => {
+      const dtc = String(r.datos_tipo_costo || '').trim();
+      return clasifList.some((c) => c.toLowerCase() === dtc.toLowerCase());
+    });
+  }
+  if (tipoEquipoList.length > 0) {
+    items = items.filter((r) => {
+      const dte = String(r.datos_tipo_equipo || r.tipo_equipo || '').trim().toLowerCase();
+      return tipoEquipoList.some((te) => te.toLowerCase() === dte);
+    });
+  }
+  if (proyectoFilter) {
+    items = items.filter((r) => {
+      const hay = `${r.datos_descripcion || ''} ${r.cuenta_aux || ''}`.toLowerCase();
+      return hay.includes(proyectoFilter);
+    });
   }
   if (ctaList.length > 0) {
     items = items.filter((r) => {
