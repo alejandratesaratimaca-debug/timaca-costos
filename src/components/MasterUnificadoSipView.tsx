@@ -965,8 +965,20 @@ export async function loadStaticMasterItems(mesKey: string, isVerAjustesHistoric
   return [...items];
 }
 
-export function MasterUnificadoSipView({ currentUser }: { currentUser?: any }) {
-  const [activeTab, setActiveTab] = useState<'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas' | 'alertas'>('unificada');
+export function MasterUnificadoSipView({
+  currentUser,
+  initialSubTab,
+}: {
+  currentUser?: any;
+  initialSubTab?: 'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas' | 'alertas';
+}) {
+  const [activeTab, setActiveTab] = useState<'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas' | 'alertas'>(initialSubTab || 'unificada');
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveTab(initialSubTab);
+    }
+  }, [initialSubTab]);
   const [status, setStatus] = useState<Status | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);

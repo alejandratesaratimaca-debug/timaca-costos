@@ -24,7 +24,10 @@ import {
   Truck, 
   Database, 
   DollarSign,
-  Presentation
+  Presentation,
+  Boxes,
+  ShoppingBag,
+  ArrowRightLeft
 } from 'lucide-react';
 import { SuiteModulo } from '../types/suite';
 
@@ -52,16 +55,12 @@ const MENU_EXTERNOS = [
 ];
 
 const MENU_INTERNOS = [
-  { id: 'internos-dashboard', label: 'Resumen CAPEX & OPEX', icon: LayoutDashboard, title: 'Resumen Ejecutivo CAPEX & OPEX' },
-  { id: 'internos-capex', label: 'CAPEX', icon: Building2, title: 'Proyectos Internos & Activos Productivos CAPEX' },
-  { id: 'internos-activos', label: 'Mantto Activos', icon: Wrench, title: 'Mantenimiento de Activos Productivos (OPEX)' },
-  { id: 'internos-gruas', label: 'Control Grúas', icon: Truck, title: 'Control y Mantenimiento de Grúas (26 Activas)', badge: '26' },
-  { id: 'internos-infra', label: 'Infraestructura', icon: Layers, title: 'Mantenimiento de Infraestructura (OPEX)' },
-  { id: 'internos-admon', label: 'Gastos Admon', icon: Briefcase, title: 'Gastos de Administración (OPEX)' },
-  { id: 'internos-mod', label: 'Horas Hombre / MDO', icon: HardHat, title: 'Horas Hombre (MOD) y Tabla ECO' },
-  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones Oficiales SIP' },
-  { id: 'internos-ppt', label: 'Informes PPT', icon: Presentation, title: 'Generador de Presentaciones .pptx', badge: 'PPTX' },
-  { id: 'unificada-sip', label: 'Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo' }
+  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' },
+  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación' },
+  { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP' },
+  { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP' },
+  { id: 'unificada-correcciones', label: 'Correcciones', icon: ArrowRightLeft, title: 'Auditoría y Reclasificaciones' },
+  { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & ECO al Cierre' }
 ];
 
 export const Header: React.FC<HeaderProps> = ({

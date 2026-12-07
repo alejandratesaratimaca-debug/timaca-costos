@@ -143,10 +143,12 @@ const ENTORNO_STORAGE_KEY = 'TIMACA_ENTORNO_ACTIVO';
 const MODULO_STORAGE_KEY = 'TIMACA_MODULO_SUITE_ACTIVO';
 
 function AppContent() {
-  // Estado del Menú Lateral (Sidebar): Inicia comprimido por defecto al entrar al sistema
+  // Estado del Menú Lateral (Sidebar): Expandido por defecto en Internos para mostrar Proyectos Internos
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('TIMACA_SIDEBAR_COLLAPSED');
-    return saved !== null ? saved === 'true' : true;
+    if (saved !== null) return saved === 'true';
+    const savedEntorno = localStorage.getItem(ENTORNO_STORAGE_KEY);
+    return savedEntorno !== 'internos';
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -348,9 +350,14 @@ function AppContent() {
     setEntornoActivoState(chosen);
     localStorage.setItem(ENTORNO_STORAGE_KEY, chosen);
 
-    // Iniciar con el menú comprimido según requerimiento
-    setSidebarCollapsed(true);
-    localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', 'true');
+    // Si entra a Proyectos Internos, mostrar el menú lateral expandido con los módulos gerenciales
+    if (chosen === 'internos') {
+      setSidebarCollapsed(false);
+      localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', 'false');
+    } else {
+      setSidebarCollapsed(true);
+      localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', 'true');
+    }
 
     if (targetTab) {
       setActiveTab(targetTab);
@@ -519,8 +526,15 @@ function AppContent() {
 
         {/* ================= MÓDULO PRINCIPAL: DEPARTAMENTO DE COSTOS ================= */}
         {moduloActivo === 'costos' && (
-          activeTab === 'unificada-sip' ? (
-            <MasterUnificadoSipView currentUser={currentUser} />
+          activeTab === 'unificada-sip' || activeTab === 'unificada-consumos' || activeTab === 'unificada-compras' || activeTab === 'unificada-correcciones' ? (
+            <MasterUnificadoSipView
+              currentUser={currentUser}
+              initialSubTab={
+                activeTab === 'unificada-consumos' ? 'consumos' :
+                activeTab === 'unificada-compras' ? 'compras' :
+                activeTab === 'unificada-correcciones' ? 'correcciones' : 'unificada'
+              }
+            />
           ) : activeTab === 'cuentas-auxiliares' ? (
             <InternosDanielaSuiteView
               activeSubTab="cuentas_auxiliares"

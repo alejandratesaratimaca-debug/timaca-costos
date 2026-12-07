@@ -23,7 +23,10 @@ import {
   Presentation,
   Tv,
   CheckCircle2,
-  DollarSign
+  DollarSign,
+  PieChart,
+  FolderKanban,
+  HardHat
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -56,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setMobileOpen
 }) => {
   const esInternos = entornoActivo === 'internos';
+  const [internosMenuOpen, setInternosMenuOpen] = useState<boolean>(true);
 
   // Manejador centralizado de navegación
   const handleNav = (tabId: string, modulo: SuiteModulo = 'costos', entorno?: 'externos' | 'internos') => {
@@ -67,19 +71,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setMobileOpen(false);
   };
 
-  // Ítems de navegación estilo portal Daniela Riveros
-  // Cada ítem tiene su paleta de color pastel exacta, ícono squircle y badge
+  // Ítems principales de SIGMA (Proyectos Externos, Herramientas y Master SIP)
   const NAV_ITEMS = [
     {
       id: 'dashboard',
       label: 'Tablero Ejecutivo',
-      sublabel: 'Resumen CAPEX, OPEX y Obras',
+      sublabel: 'Resumen de Obras y Costos',
       icon: LayoutDashboard,
       color: '#0f1e36',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-slate-900/10',
       bgInactive: 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/80',
-      isActive: moduloActivo === 'costos' && (activeTab === 'dashboard' || activeTab === 'internos-dashboard'),
-      onClick: () => handleNav(esInternos ? 'internos-dashboard' : 'dashboard', 'costos')
+      isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'dashboard',
+      onClick: () => handleNav('dashboard', 'costos', 'externos')
     },
     {
       id: 'informe',
@@ -89,8 +92,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       color: '#06b6d4',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-cyan-500/30',
       bgInactive: 'bg-cyan-50 text-cyan-700 hover:bg-cyan-100 border border-cyan-200/80',
-      isActive: moduloActivo === 'costos' && (activeTab === 'informe' || activeTab === 'internos-ppt'),
-      onClick: () => handleNav(esInternos ? 'internos-ppt' : 'informe', 'costos')
+      isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'informe',
+      onClick: () => handleNav('informe', 'costos', 'externos')
     },
     {
       id: 'proyectos',
@@ -104,17 +107,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onClick: () => handleNav('proyectos', 'costos', 'externos')
     },
     {
-      id: 'internos-flota',
-      label: 'Control Flota Pesada & Grúas',
-      sublabel: '26 Grúas, Activos OPEX y NIC 16',
-      icon: Truck,
-      color: '#d97706',
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-amber-500/30',
-      bgInactive: 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/80',
-      isActive: moduloActivo === 'costos' && (activeTab === 'internos-flota' || activeTab === 'internos-gruas' || activeTab === 'internos-activos'),
-      onClick: () => handleNav('internos-gruas', 'costos', 'internos')
-    },
-    {
       id: 'herramientas',
       label: 'Herramientas & Taller',
       sublabel: 'Control de 40 Cajas Calibradas',
@@ -124,17 +116,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80',
       isActive: moduloActivo === 'herramientas',
       onClick: () => handleNav('herramientas', 'herramientas')
-    },
-    {
-      id: 'internos-infra',
-      label: 'Infraestructura & Planta',
-      sublabel: 'Mantenimiento Mecánico y Civil',
-      icon: Building2,
-      color: '#059669',
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-emerald-500/30',
-      bgInactive: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/80',
-      isActive: moduloActivo === 'costos' && activeTab === 'internos-infra',
-      onClick: () => handleNav('internos-infra', 'costos', 'internos')
     },
     {
       id: 'cuentas-auxiliares',
@@ -155,8 +136,101 @@ export const Sidebar: React.FC<SidebarProps> = ({
       color: '#4f46e5',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-indigo-500/30',
       bgInactive: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80',
-      isActive: moduloActivo === 'costos' && activeTab === 'unificada-sip',
+      isActive: moduloActivo === 'costos' && (activeTab === 'unificada-sip' || activeTab === 'unificada-consumos' || activeTab === 'unificada-compras' || activeTab === 'unificada-correcciones'),
       onClick: () => handleNav('unificada-sip', 'costos')
+    }
+  ];
+
+  // Menú completo de Daniela insertado en SIGMA bajo "Proyectos Internos"
+  const PROYECTOS_INTERNOS_ITEMS = [
+    {
+      id: 'internos-dashboard',
+      label: 'Resumen Ejecutivo',
+      sublabel: 'CAPEX / OPEX • Variación',
+      icon: PieChart,
+      activeClass: 'bg-[#0f2952] text-white shadow-sm shadow-[#0f2952]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-[#0f2952]/10 text-[#0f2952]',
+      isActive: moduloActivo === 'costos' && esInternos && (activeTab === 'internos-dashboard' || activeTab === 'dashboard'),
+      onClick: () => handleNav('internos-dashboard', 'costos', 'internos')
+    },
+    {
+      id: 'internos-ppt',
+      label: 'Informes PPT',
+      sublabel: 'Generador Mensual .pptx',
+      badge: 'PPTX',
+      icon: Presentation,
+      activeClass: 'bg-gradient-to-r from-[#0f2952] to-[#1e4976] text-white shadow-sm shadow-[#0f2952]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-cyan-50 text-cyan-700 border border-cyan-100',
+      isActive: moduloActivo === 'costos' && esInternos && (activeTab === 'internos-ppt' || activeTab === 'informe'),
+      onClick: () => handleNav('internos-ppt', 'costos', 'internos')
+    },
+    {
+      id: 'internos-capex',
+      label: 'CAPEX',
+      sublabel: 'Proyectos Int. & Activos',
+      icon: FolderKanban,
+      activeClass: 'bg-[#0f2952] text-white shadow-sm shadow-[#0f2952]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-cyan-50 text-cyan-800 border border-cyan-100',
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-capex',
+      onClick: () => handleNav('internos-capex', 'costos', 'internos')
+    },
+    {
+      id: 'internos-activos',
+      label: 'Mantto Activos (OPEX)',
+      sublabel: 'Flota & Equipos Móviles',
+      icon: Truck,
+      activeClass: 'bg-[#0f2952] text-white shadow-sm shadow-[#0f2952]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-amber-50 text-amber-800 border border-amber-100',
+      isActive: moduloActivo === 'costos' && esInternos && (activeTab === 'internos-activos' || activeTab === 'internos-flota'),
+      onClick: () => handleNav('internos-activos', 'costos', 'internos')
+    },
+    {
+      id: 'internos-gruas',
+      label: 'Control Grúas (26)',
+      sublabel: '26 Grúas Activas · OPEX',
+      icon: Truck,
+      activeClass: 'bg-[#0b2545] text-white shadow-sm shadow-[#0b2545]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-blue-50 text-blue-900 border border-blue-200',
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-gruas',
+      onClick: () => handleNav('internos-gruas', 'costos', 'internos')
+    },
+    {
+      id: 'internos-infra',
+      label: 'Mantto Infraestructura',
+      sublabel: 'Galpones, HH & MOD',
+      icon: Building2,
+      activeClass: 'bg-[#0f2952] text-white shadow-sm shadow-[#0f2952]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-emerald-50 text-emerald-800 border border-emerald-100',
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-infra',
+      onClick: () => handleNav('internos-infra', 'costos', 'internos')
+    },
+    {
+      id: 'internos-mod',
+      label: 'Horas Hombre (MOD)',
+      sublabel: 'HH, Categorías & Semanas',
+      icon: HardHat,
+      activeClass: 'bg-[#0f2952] text-white shadow-sm shadow-[#0f2952]/20',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-sky-50 text-sky-800 border border-sky-100',
+      isActive: moduloActivo === 'costos' && esInternos && (activeTab === 'internos-mod' || activeTab === 'internos-mdo-tabla'),
+      onClick: () => handleNav('internos-mod', 'costos', 'internos')
+    },
+    {
+      id: 'internos-admon',
+      label: 'Gastos Admon (OPEX)',
+      sublabel: 'Cuentas & Evolutivo',
+      icon: Briefcase,
+      activeClass: 'bg-[#4338ca] text-white shadow-sm shadow-[#4338ca]/25',
+      iconActiveClass: 'bg-white/15 text-white',
+      iconInactiveClass: 'bg-indigo-50 text-indigo-800 border border-indigo-100',
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-admon',
+      onClick: () => handleNav('internos-admon', 'costos', 'internos')
     }
   ];
 
@@ -254,6 +328,88 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             );
           })}
+
+          {/* ================= SECCIÓN PROYECTOS INTERNOS (MENÚ DANIELA) ================= */}
+          {currentUser?.permisos?.ambitoEdicion !== 'externos' && (
+            <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-1.5">
+              {!isCollapsed ? (
+                <button
+                  type="button"
+                  onClick={() => setInternosMenuOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                >
+                  <div>
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                      Proyectos Internos
+                    </div>
+                    <div className="text-xs font-bold text-[#0f2952]">
+                      Módulos Gerenciales
+                    </div>
+                  </div>
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${internosMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+              ) : (
+                <div className="text-center text-[9px] font-extrabold uppercase tracking-wider text-slate-400 py-1">
+                  INT
+                </div>
+              )}
+
+              {(internosMenuOpen || isCollapsed) && (
+                <div className="space-y-1.5">
+                  {PROYECTOS_INTERNOS_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.isActive;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={item.onClick}
+                        title={item.label}
+                        className={`w-full flex items-center rounded-xl transition-all cursor-pointer ${
+                          isCollapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2 text-left'
+                        } ${
+                          active
+                            ? item.activeClass
+                            : 'text-slate-700 hover:bg-slate-100 border border-transparent hover:border-slate-200'
+                        }`}
+                      >
+                        <div
+                          className={`p-1.5 rounded-lg shrink-0 ${
+                            active ? item.iconActiveClass : item.iconInactiveClass
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        {!isCollapsed && (
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold leading-tight truncate flex items-center justify-between gap-1">
+                              <span className="truncate">{item.label}</span>
+                              {item.badge && (
+                                <span
+                                  className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold uppercase tracking-wide shrink-0 ${
+                                    active ? 'bg-white/20 text-white' : 'bg-cyan-100 text-cyan-800'
+                                  }`}
+                                >
+                                  {item.badge}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`text-[10px] leading-tight mt-0.5 truncate ${
+                                active ? 'text-blue-100' : 'text-slate-500'
+                              }`}
+                            >
+                              {item.sublabel}
+                            </div>
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ================= FOOTER DEL SIDEBAR: USUARIO / SESIÓN ================= */}
