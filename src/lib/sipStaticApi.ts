@@ -1,0 +1,462 @@
+// Adaptador estático/híbrido para ejecutar MasterUnificadoSipView en Vercel
+// con los mismos datos exactos y lógica de filtrado de sistema-costos-timaca.
+
+const MESES_ORDER = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+const memoryCache: Record<string, any> = {};
+
+async function loadStaticJson(filename: string): Promise<any> {
+  if (memoryCache[filename]) return memoryCache[filename];
+  const res = await fetch(`/data/sip/${filename}?v=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`No se pudo cargar /data/sip/${filename} (${res.status})`);
+  const data = await res.json();
+  memoryCache[filename] = data;
+  return data;
+}
+
+function jsonResponse(data: any, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+function splitCsvParam(val: string | null, upper = false): string[] {
+  if (!val) return [];
+  return val
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && !['todos', 'todas'].includes(s.toLowerCase()))
+    .map((s) => (upper ? s.toUpperCase() : s));
+}
+
+function sortRows(rows: any[], sortBy: string, order: string, defaultCol = 'fecha'): any[] {
+  const dir = order.toUpperCase() === 'ASC' ? 1 : -1;
+  const col = sortBy || defaultCol;
+  return [...rows].sort((a, b) => {
+    const va = a?.[col];
+    const vb = b?.[col];
+    if (va === vb) return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+    if (va === null || va === undefined || va === '') return 1;
+    if (vb === null || vb === undefined || vb === '') return -1;
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+    const na = Number(va);
+    const nb = Number(vb);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && String(va).trim() !== '' && String(vb).trim() !== '') {
+      return (na - nb) * dir;
+    }
+    return String(va).localeCompare(String(vb), 'es') * dir;
+  });
+}
+
+function applyPagoOverrides(items: any[]): any[] {
+  try {
+    const raw = localStorage.getItem('timaca_compras_pago_overrides');
+    if (!raw) return items;
+    const map = JSON.parse(raw) as Record<string, { condicion?: string; anticipo_porcentaje?: number }>;
+    return items.map((it) => {
+      const ov = map[String(it.id)] || (it.oc ? map[`OC:${String(it.oc).toUpperCase()}`] : undefined);
+      if (!ov) return it;
+      return {
+        ...it,
+        ...(ov.condicion !== undefined ? { condicion: ov.condicion } : {}),
+        ...(ov.anticipo_porcentaje !== undefined ? { anticipo_porcentaje: ov.anticipo_porcentaje } : {}),
+      };
+    });
+  } catch {
+    return items;
+  }
+}
+
+async function handleUnificada(params: URLSearchParams, isExport = false): Promise<Response> {
+  const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
+  const monthsToLoad = mesList.length > 0 ? mesList.filter((m) => MESES_ORDER.includes(m)) : MESES_ORDER;
+
+  const loaded = await Promise.all(
+    monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))
+  );
+  let items: any[] = [];
+  for (const d of loaded) {
+    if (Array.isArray(d?.items)) items.push(...d.items);
+  }
+
+  const almacenList = splitCsvParam(params.get('almacen'), true);
+  const tipoList = splitCsvParam(params.get('tipo'));
+  const catList = splitCsvParam(params.get('categoria'));
+  const tcList = splitCsvParam(params.get('tipo_costo'));
+  const ctaList = splitCsvParam(params.get('cuenta_aux'), true);
+  const fechaDesde = (params.get('fecha_desde') || '').trim();
+  const fechaHasta = (params.get('fecha_hasta') || '').trim();
+  const search = (params.get('search') || '').trim().toLowerCase();
+
+  if (almacenList.length > 0) {
+    items = items.filter((r) => almacenList.includes(String(r.almacen || '').trim().toUpperCase()));
+  }
+  if (tipoList.length > 0) {
+    items = items.filter((r) => tipoList.includes(String(r.tipo || '').trim()));
+  }
+  if (catList.length > 0) {
+    items = items.filter((r) => catList.includes(String(r.categoria || '').trim()));
+  }
+  if (tcList.length > 0) {
+    items = items.filter((r) => tcList.includes(String(r.datos_tipo_costo || '').trim()));
+  }
+  if (ctaList.length > 0) {
+    items = items.filter((r) => {
+      const cta = String(r.cuenta_aux || '').trim().toUpperCase();
+      const mot = String(r.motivo || '').toUpperCase();
+      for (const c of ctaList) {
+        if (c === 'STOCK_ALMACEN' && !cta && (mot.includes('REPOSIC') || mot.includes('STOCK'))) return true;
+        if ((c === 'SIN_ASIGNAR' || c === 'SIN ASIGNAR') && !cta && !mot.includes('REPOSIC') && !mot.includes('STOCK')) return true;
+        if (cta === c) return true;
+      }
+      return false;
+    });
+  }
+  if (fechaDesde) items = items.filter((r) => String(r.fecha || '') >= fechaDesde);
+  if (fechaHasta) items = items.filter((r) => String(r.fecha || '') <= fechaHasta);
+  if (search) {
+    items = items.filter((r) => {
+      const hay = [
+        r.numero, r.pedido, r.sc, r.oc, r.codigo, r.descripcion, r.motivo,
+        r.solicitante, r.cuenta_aux, r.ceco, r.apellidos_nombres, r.datos_descripcion, r.equipo,
+      ]
+        .map((v) => String(v || '').toLowerCase())
+        .join(' ');
+      return hay.includes(search);
+    });
+  }
+
+  let consumosTotal = 0;
+  let serviciosTotal = 0;
+  let mdoTotal = 0;
+  let granTotal = 0;
+  const ctaAgg: Record<string, { cuenta_aux: string; total_usd: number; count: number; datos_descripcion: string }> = {};
+
+  for (const r of items) {
+    const usd = Number(r.total_usd || 0);
+    granTotal += usd;
+    const t = String(r.tipo || '');
+    if (t === 'Consumos' || t === 'Consumos SIP') consumosTotal += usd;
+    else if (t === 'Servicios') serviciosTotal += usd;
+    else if (t.includes('Mano de Obra')) mdoTotal += usd;
+
+    const cta = String(r.cuenta_aux || '').trim().toUpperCase() || 'SIN_ASIGNAR';
+    if (!ctaAgg[cta]) {
+      ctaAgg[cta] = { cuenta_aux: cta, total_usd: 0, count: 0, datos_descripcion: r.datos_descripcion || '' };
+    }
+    ctaAgg[cta].total_usd += usd;
+    ctaAgg[cta].count += 1;
+  }
+
+  const topCuentas = Object.values(ctaAgg)
+    .sort((a, b) => b.total_usd - a.total_usd)
+    .slice(0, 15)
+    .map((x) => ({ ...x, total_usd: Math.round(x.total_usd * 100) / 100 }));
+
+  const sortBy = params.get('sort_by') || 'fecha';
+  const order = params.get('order') || 'DESC';
+  const sorted = sortRows(items, sortBy, order, 'fecha');
+
+  const page = Math.max(1, Number(params.get('page') || 1));
+  const limit = Number(params.get('limit') || 50);
+  const sliced = isExport || limit > 1000 ? sorted : sorted.slice((page - 1) * limit, page * limit);
+
+  return jsonResponse({
+    totales: {
+      total_count: sorted.length,
+      gran_total: Math.round(granTotal * 100) / 100,
+      consumos_total: Math.round(consumosTotal * 100) / 100,
+      servicios_total: Math.round(serviciosTotal * 100) / 100,
+      mdo_total: Math.round(mdoTotal * 100) / 100,
+    },
+    top_cuentas: topCuentas,
+    page,
+    limit,
+    items: sliced,
+    totalCount: sorted.length,
+    totalMontoUSD: Math.round(granTotal * 100) / 100,
+  });
+}
+
+function isComprasRec(r: any): boolean {
+  const est = String(r.estatus_oc || '').toUpperCase();
+  const rec = String(r.recepcion || '').trim().toUpperCase();
+  const cantRec = Number(r.cantidad_recibida || 0);
+  return est.includes('RECEP') || !['', '-', 'N/A', 'NULL', 'NONE'].includes(rec) || cantRec > 0;
+}
+
+function isComprasServ(r: any): boolean {
+  const cod = String(r.codigo || '').trim().toUpperCase();
+  const tip = String(r.tipo || '');
+  const cat = String(r.categoria || '').toUpperCase();
+  return cod.startsWith('SE') || tip === 'Servicios' || cat === 'SERVICIOS';
+}
+
+async function handleCompras(params: URLSearchParams): Promise<Response> {
+  const raw = await loadStaticJson('compras.json');
+  let items: any[] = applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : []);
+
+  const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
+  const fechaDesde = (params.get('fecha_desde') || '').trim();
+  const fechaHasta = (params.get('fecha_hasta') || '').trim();
+  const clasifList = splitCsvParam(params.get('clasificacion')).map((c) => c.toLowerCase());
+  const catList = splitCsvParam(params.get('categoria'));
+  const tipoList = splitCsvParam(params.get('tipo'));
+  const estOcList = splitCsvParam(params.get('estatus_oc'), true);
+  const adminList = splitCsvParam(params.get('administracion'), true);
+  const condList = splitCsvParam(params.get('condicion'), true);
+  const kpiList = splitCsvParam(params.get('estado_kpi'), true);
+  const search = (params.get('search') || '').trim().toLowerCase();
+
+  // Clasificación breakdown over base year
+  const clasifMap: Record<string, { clasificacion: string; count: number; total_usd: number }> = {};
+  for (const r of items) {
+    const cl = String(r.clasificacion || 'Sin Clasificar');
+    if (!clasifMap[cl]) clasifMap[cl] = { clasificacion: cl, count: 0, total_usd: 0 };
+    clasifMap[cl].count += 1;
+    clasifMap[cl].total_usd += Number(r.total_usd || 0);
+  }
+  const clasificacionesProyecto = Object.values(clasifMap)
+    .map((x) => ({ ...x, total_usd: Math.round(x.total_usd * 100) / 100 }))
+    .sort((a, b) => b.total_usd - a.total_usd || b.count - a.count);
+
+  if (mesList.length > 0) {
+    items = items.filter((r) => mesList.includes(String(r.nombre_mes || '').trim().toLowerCase()));
+  }
+  if (fechaDesde) items = items.filter((r) => String(r.fecha || '') >= fechaDesde);
+  if (fechaHasta) items = items.filter((r) => String(r.fecha || '') <= fechaHasta);
+  if (clasifList.length > 0) {
+    items = items.filter((r) => clasifList.includes(String(r.clasificacion || '').trim().toLowerCase()));
+  }
+  if (catList.length > 0) {
+    items = items.filter((r) => catList.includes(String(r.categoria || '').trim()));
+  }
+  if (tipoList.length > 0) {
+    items = items.filter((r) => tipoList.includes(String(r.tipo || '').trim()));
+  }
+  if (estOcList.length > 0) {
+    items = items.filter((r) => {
+      const est = String(r.estatus_oc || '').trim().toUpperCase();
+      return estOcList.includes(est === 'NO RECEPCIONADO' ? 'APROBADO' : est);
+    });
+  }
+  if (adminList.length > 0) {
+    items = items.filter((r) => adminList.includes(String(r.administracion || '').trim().toUpperCase()));
+  }
+  if (condList.length > 0) {
+    items = items.filter((r) => condList.includes(String(r.condicion || '').trim().toUpperCase()));
+  }
+  if (search) {
+    items = items.filter((r) => {
+      const hay = [
+        r.almacen, r.sc, r.oc, r.recepcion, r.codigo, r.descripcion, r.motivo,
+        r.proveedor, r.comprador, r.solicitante, r.cuenta_aux, r.estatus_oc, r.administracion, r.condicion,
+      ]
+        .map((v) => String(v || '').toLowerCase())
+        .join(' ');
+      return hay.includes(search);
+    });
+  }
+
+  // Totales before KPI filter
+  let granTotal = 0;
+  let servTotal = 0;
+  let matTotal = 0;
+  let recepCount = 0;
+  let recepTotal = 0;
+  let sinRecepCount = 0;
+  let sinRecepTotal = 0;
+  let sinRecepConOcCount = 0;
+  let sinRecepSinOcCount = 0;
+  let servEjCount = 0;
+  let servEjTotal = 0;
+  let servNoEjCount = 0;
+  let servNoEjTotal = 0;
+
+  for (const r of items) {
+    const usd = Number(r.total_usd || 0);
+    const serv = isComprasServ(r);
+    const rec = isComprasRec(r);
+    const conOc = !['', '-', 'NULL'].includes(String(r.oc || '').trim().toUpperCase());
+    granTotal += usd;
+    if (serv) {
+      servTotal += usd;
+      if (rec) {
+        servEjCount += 1;
+        servEjTotal += usd;
+      } else {
+        servNoEjCount += 1;
+        servNoEjTotal += usd;
+      }
+    } else {
+      matTotal += usd;
+      if (rec) {
+        recepCount += 1;
+        recepTotal += usd;
+      } else {
+        sinRecepCount += 1;
+        sinRecepTotal += usd;
+        if (conOc) sinRecepConOcCount += 1;
+        else sinRecepSinOcCount += 1;
+      }
+    }
+  }
+
+  let filteredItems = items;
+  if (kpiList.length > 0) {
+    filteredItems = items.filter((r) => {
+      const serv = isComprasServ(r);
+      const rec = isComprasRec(r);
+      const conOc = !['', '-', 'NULL'].includes(String(r.oc || '').trim().toUpperCase());
+      return kpiList.some((k) => {
+        if (k === 'RECEPCIONADAS') return !serv && rec;
+        if (k === 'SIN_RECEPCION') return !serv && !rec;
+        if (k === 'SIN_RECEPCION_CON_OC') return !serv && !rec && conOc;
+        if (k === 'SERVICIOS_EJECUTADOS') return serv && rec;
+        if (k === 'SERVICIOS_NO_EJECUTADOS') return serv && !rec;
+        return false;
+      });
+    });
+  }
+
+  const filteredTotal = filteredItems.reduce((acc, r) => acc + Number(r.total_usd || 0), 0);
+  const sortBy = params.get('sort_by') || 'fecha';
+  const order = params.get('order') || 'DESC';
+  const sorted = sortRows(filteredItems, sortBy, order, 'fecha');
+
+  const page = Math.max(1, Number(params.get('page') || 1));
+  const limit = Number(params.get('limit') || 50);
+  const sliced = limit > 1000 ? sorted : sorted.slice((page - 1) * limit, page * limit);
+
+  return jsonResponse({
+    totales: {
+      total_count: items.length,
+      gran_total: Math.round(granTotal * 100) / 100,
+      serv_total: Math.round(servTotal * 100) / 100,
+      mat_total: Math.round(matTotal * 100) / 100,
+      recep_count: recepCount,
+      recep_total: Math.round(recepTotal * 100) / 100,
+      sin_recep_count: sinRecepCount,
+      sin_recep_total: Math.round(sinRecepTotal * 100) / 100,
+      sin_recep_con_oc_count: sinRecepConOcCount,
+      sin_recep_sin_oc_count: sinRecepSinOcCount,
+      serv_ejecutados_count: servEjCount,
+      serv_ejecutados_total: Math.round(servEjTotal * 100) / 100,
+      serv_no_ejecutados_count: servNoEjCount,
+      serv_no_ejecutados_total: Math.round(servNoEjTotal * 100) / 100,
+      filtered_count: sorted.length,
+      filtered_total: Math.round(filteredTotal * 100) / 100,
+    },
+    clasificacionesProyecto,
+    clasificaciones_proyecto: clasificacionesProyecto,
+    cuentas_desglose: [],
+    top_cuentas: [],
+    page,
+    limit,
+    items: sliced,
+    rows: sliced,
+    totalCount: sorted.length,
+    total: sorted.length,
+    totalMontoUSD: Math.round(filteredTotal * 100) / 100,
+  });
+}
+
+export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  const u = new URL(urlStr, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const path = u.pathname;
+  const params = u.searchParams;
+
+  try {
+    if (path === '/api/unificada') return await handleUnificada(params, false);
+    if (path === '/api/unificada/export') return await handleUnificada(params, true);
+    if (path === '/api/compras') return await handleCompras(params);
+
+    if (path === '/api/compras/editar-pago' && init?.method === 'POST') {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const raw = localStorage.getItem('timaca_compras_pago_overrides');
+      const map = raw ? JSON.parse(raw) : {};
+      const patch = {
+        condicion: String(body.condicion || '').trim().toUpperCase(),
+        anticipo_porcentaje: Number(body.anticipoPorcentaje || 0),
+      };
+      if (body.aplicarATodaLaOC && body.oc) {
+        map[`OC:${String(body.oc).trim().toUpperCase()}`] = patch;
+      } else if (body.id) {
+        map[String(body.id)] = patch;
+      }
+      localStorage.setItem('timaca_compras_pago_overrides', JSON.stringify(map));
+      return jsonResponse({ success: true, ...patch, updatedRows: 1 });
+    }
+
+    if (path === '/api/filtros') return jsonResponse(await loadStaticJson('filtros_2026.json'));
+    if (path === '/api/status') return jsonResponse(await loadStaticJson('status.json'));
+    if (path === '/api/cuentas-auxiliares-definiciones') return jsonResponse(await loadStaticJson('cuentas_auxiliares.json'));
+
+    if (path === '/api/informe-correcciones') {
+      const data = await loadStaticJson('informe_correcciones.json');
+      const mes = (params.get('mes') || 'todos').toLowerCase();
+      const tipo = (params.get('tipo') || 'todos').toLowerCase();
+      let items: any[] = Array.isArray(data?.items) ? data.items : [];
+      if (mes !== 'todos') items = items.filter((x) => String(x.nombreMes || '').toLowerCase() === mes);
+      if (tipo !== 'todos') items = items.filter((x) => String(x.tipoCorreccion || '').toLowerCase() === tipo);
+      const porTipo = { cuenta_aux: 0, pago: 0, horas_hombre: 0, capex_flota: 0 } as Record<string, number>;
+      let usdTotal = 0;
+      for (const it of items) {
+        porTipo[it.tipoCorreccion] = (porTipo[it.tipoCorreccion] || 0) + 1;
+        usdTotal += Number(it.montoUSD || 0);
+      }
+      return jsonResponse({
+        success: true,
+        ano: params.get('ano') || '2026',
+        mes,
+        tipo,
+        resumen: { total: items.length, porTipo, totalUsdImpactado: Math.round(usdTotal * 100) / 100 },
+        items,
+      });
+    }
+
+    const resumenRoutes = [
+      'resumen-ejecutivo', 'capex', 'mantto-activos', 'mantto-gruas',
+      'mantto-infra', 'admon', 'horas-hombre',
+    ];
+    for (const r of resumenRoutes) {
+      if (path === `/api/${r}`) {
+        const all = await loadStaticJson('resumen_mensual.json');
+        const mes = (params.get('mes') || 'noviembre').toLowerCase();
+        const entry = all?.[mes]?.[r] || all?.['todos']?.[r] || {};
+        return jsonResponse(entry);
+      }
+    }
+
+    if (path === '/api/horas-hombre/cuentas-catalogo') {
+      const f = await loadStaticJson('filtros_2026.json');
+      return jsonResponse({
+        cuentas: (f?.cuentas || []).map((c: any) => ({
+          cuenta: c.cuenta,
+          descripcion: c.descripcion,
+          tipo_equipo: '',
+          tipo_costo: c.tipoCosto || '',
+        })),
+      });
+    }
+
+    if (path === '/api/reclasificaciones') {
+      const inf = await loadStaticJson('informe_correcciones.json');
+      return jsonResponse(Array.isArray(inf?.items) ? inf.items : []);
+    }
+
+    if (path === '/api/correcciones/buscar') {
+      return jsonResponse({ items: [], total: 0 });
+    }
+
+    // Fallback al endpoint real si existe un backend en vivo
+    return await fetch(input, init);
+  } catch (err: any) {
+    return jsonResponse({ success: false, error: err?.message || 'Error en adaptador SIP' }, 500);
+  }
+}
