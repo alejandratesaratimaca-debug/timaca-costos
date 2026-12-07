@@ -45,25 +45,13 @@ interface HeaderProps {
   onToggleMobileSidebar?: () => void;
 }
 
-const MENU_EXTERNOS = [
-  { id: 'dashboard', label: 'Tablero Ejecutivo', icon: LayoutDashboard, title: 'Resumen General, Evolución Mes a Mes y Control Semanal' },
-  { id: 'proyectos', label: 'Matriz de Costos por Proyecto', icon: TableProperties, title: 'Cuentas Auxiliares, Matriz de Proyectos y Auditoría por Categoría' },
-  { id: 'mano-obra', label: 'Mano de Obra (MOD)', icon: Clock, title: 'Mano de Obra Directa, Devengo 30/31 Días y Carga RRHH' },
-  { id: 'horas-maquina', label: 'Horas Máquina', icon: Truck, title: 'Detalle de Horas Máquina y Horómetros en Proyectos Externos' },
-  { id: 'costos-indirectos', label: 'Costos Indirectos', icon: Layers, title: 'Auditoría de Costos Indirectos y Prorrateo' },
-  { id: 'informe', label: 'Presentación PPT', icon: Presentation, title: 'Presentación Ejecutiva PPT' },
-  { id: 'catalogo-precios', label: 'Catálogo de Precios', icon: DollarSign, title: 'Auditoría de Precios SIP (OC vs Despachos)' },
-  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares SIP', icon: BookOpen, title: 'Definiciones y Clasificación Oficial SIP (I / X / E / O)' },
-  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' }
-];
-
-const MENU_INTERNOS = [
-  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' },
-  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación' },
-  { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP' },
-  { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP' },
-  { id: 'unificada-correcciones', label: 'Correcciones', icon: ArrowRightLeft, title: 'Auditoría y Reclasificaciones' },
-  { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & ECO al Cierre' }
+const MENU_DANIELA_TOP = [
+  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro & SIP en Vivo (Externos e Internos)', badge: '156.0k filas' },
+  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación', badge: '472 activas', badgeTone: 'emerald' as const },
+  { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP (Externos e Internos)', badge: '121,500' },
+  { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP', badge: '23,542' },
+  { id: 'unificada-correcciones', label: 'Correcciones', icon: ArrowRightLeft, title: 'Auditoría y Reclasificaciones', badge: '1,710', badgeTone: 'purple' as const },
+  { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & Horas Máquina al Cierre' }
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -225,18 +213,22 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* 2. FILA INFERIOR: SUBNAV TABS IDÉNTICO A DANIELA RIVEROS */}
+      {/* 2. FILA INFERIOR: SUBNAV TABS DE DANIELA COMPARTIDO (EXTERNOS E INTERNOS) */}
       {moduloActivo === 'costos' && (
         <div className="border-t border-slate-200 bg-white shadow-2xs">
           <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth">
-            {(!esInternos ? MENU_EXTERNOS : MENU_INTERNOS).map((item) => {
+            {MENU_DANIELA_TOP.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id || 
-                (item.id === 'dashboard' && (activeTab === 'semanas' || activeTab === 'meses')) ||
-                (item.id === 'proyectos' && (activeTab === 'matriz-proyectos' || activeTab === 'categorias' || activeTab === 'desglose-partida')) ||
-                (item.id === 'informe' && activeTab === 'catalogo-precios') ||
-                (item.id === 'internos-mod' && activeTab === 'internos-mdo-tabla') ||
-                (item.id === 'internos-activos' && activeTab === 'internos-flota');
+              const isActive = activeTab === item.id;
+
+              const badgeColor =
+                item.badgeTone === 'emerald'
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  : item.badgeTone === 'purple'
+                    ? 'bg-purple-100 text-purple-700 border border-purple-200'
+                    : isActive
+                      ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                      : 'bg-slate-100 text-slate-600 border border-slate-200';
 
               return (
                 <button
@@ -252,11 +244,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                   {item.badge && (
-                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full uppercase ${
-                      isActive 
-                        ? 'bg-blue-100 text-blue-800 border border-blue-200' 
-                        : 'bg-slate-100 text-slate-600 border border-slate-200'
-                    }`}>
+                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${badgeColor}`}>
                       {item.badge}
                     </span>
                   )}

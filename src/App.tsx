@@ -529,16 +529,22 @@ function AppContent() {
                 activeTab === 'unificada-correcciones' ? 'correcciones' : 'unificada'
               }
             />
-          ) : activeTab === 'cuentas-auxiliares' ? (
+          ) : activeTab === 'cuentas-auxiliares' || activeTab === 'internos-mdo-tabla' ? (
             <InternosDanielaSuiteView
-              activeSubTab="cuentas_auxiliares"
+              activeSubTab={activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' : 'cuentas_auxiliares'}
               onSelectSubTab={(sub) => {
-                if (sub === 'cuentas_auxiliares') return;
+                if (sub === 'cuentas_auxiliares') {
+                  setActiveTab('cuentas-auxiliares');
+                  return;
+                }
+                if (sub === 'mdo_tabla') {
+                  setActiveTab('internos-mdo-tabla');
+                  return;
+                }
                 handleCambiarEntorno('internos');
                 if (sub === 'resumen') setActiveTab('internos-dashboard');
                 else if (sub === 'presentacion') setActiveTab('internos-ppt');
                 else if (sub === 'horas_hombre') setActiveTab('internos-mod');
-                else if (sub === 'mdo_tabla') setActiveTab('internos-mdo-tabla');
                 else setActiveTab(`internos-${sub}`);
               }}
               currentUser={currentUser}

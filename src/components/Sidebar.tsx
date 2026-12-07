@@ -17,7 +17,6 @@ import {
   LogOut, 
   Briefcase,
   LayoutDashboard,
-  Database,
   Truck,
   Presentation,
   Tv,
@@ -152,16 +151,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
       isActive: moduloActivo === 'costos' && activeTab === 'cuentas-auxiliares',
       onClick: () => handleNav('cuentas-auxiliares', 'costos')
-    },
-    {
-      id: 'unificada-sip',
-      label: 'Master Unificado SIP',
-      sublabel: 'Sábana 147k filas y Vales en Vivo',
-      icon: Database,
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-indigo-500/30',
-      bgInactive: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80',
-      isActive: moduloActivo === 'costos' && (activeTab === 'unificada-sip' || activeTab === 'unificada-consumos' || activeTab === 'unificada-compras' || activeTab === 'unificada-correcciones'),
-      onClick: () => handleNav('unificada-sip', 'costos')
     }
   ];
 
