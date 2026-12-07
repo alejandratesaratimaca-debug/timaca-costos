@@ -161,6 +161,34 @@ export default async function handler(req, res) {
       return res.status(200).json(snap);
     }
 
+    // E3. MÓDULOS GERENCIALES (Resumen Ejecutivo, CAPEX, Mantto, Admon, Horas Hombre)
+    const resumenRoutes = new Set([
+      'resumen-ejecutivo',
+      'capex',
+      'mantto-activos',
+      'mantto-gruas',
+      'mantto-infra',
+      'admon',
+      'horas-hombre',
+    ]);
+    if (resumenRoutes.has(pathname)) {
+      const all = await readJsonFile('resumen_mensual.json', req, {});
+      const mes = String(query.mes || 'noviembre').toLowerCase().trim();
+      const entry = (all && all[mes] && all[mes][pathname]) || (all && all.todos && all.todos[pathname]) || {};
+      return res.status(200).json(entry);
+    }
+
+    if (pathname === 'horas-hombre/cuentas-catalogo') {
+      const f = await readJsonFile('filtros_2026.json', req, { cuentas: [] });
+      const cuentas = (f?.cuentas || []).map((c) => ({
+        cuenta: c.cuenta,
+        descripcion: c.descripcion,
+        tipo_equipo: '',
+        tipo_costo: c.tipoCosto || '',
+      }));
+      return res.status(200).json({ cuentas });
+    }
+
     // E. RECLASIFICACIONES / CORRECCIONES
     if (pathname === 'reclasificaciones') {
       const list = (await readJsonFile('correcciones_historicas.json', req, null)) ||
