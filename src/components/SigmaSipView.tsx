@@ -26,6 +26,12 @@ import {
 } from 'lucide-react';
 import { safeNumber, safeFormatUSD, safeFormatQuantity } from '../utils/numericHelpers';
 import { CUENTAS_CORTAS_OFICIALES } from '../services/sipDataService';
+import {
+  CUENTAS_OFICIALES_DANIELA,
+  isServicioDaniela,
+  mapDanielaTipoCostoToSigmaPilar,
+  resolveAccountAlias,
+} from '../services/danielaSipClassifier';
 import { UsuarioSistema } from '../types/usuarios';
 import { ModalCorreccionImputacion, DatosCorreccionImputacion } from './ModalCorreccionImputacion';
 
@@ -75,7 +81,7 @@ interface SigmaSipViewProps {
 }
 
 export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
-  const [mesSeleccionado, setMesSeleccionado] = useState<string>('octubre');
+  const [mesSeleccionado, setMesSeleccionado] = useState<string>('noviembre');
   const [pilarFiltro, setPilarFiltro] = useState<'TODOS' | PilarOperativo>('TODOS');
   const [tipoCostoFiltro, setTipoCostoFiltro] = useState<string>('TODAS');
   const [cuentaFiltro, setCuentaFiltro] = useState<string>('TODAS');
@@ -110,10 +116,10 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
 
         // 1. PILAR 1: Vales de Almacén (Consumos entregados físicamente a obra / taller)
         (data.consumos || []).forEach((c: any, idx: number) => {
-          const cta = (c.cuentaAuxiliar || c.ctaauxi || '').trim().toUpperCase();
+          const cta = resolveAccountAlias(c.cuentaAuxiliar || c.ctaauxi || '');
           const cant = safeNumber(c.cantidad, 0);
           const costoUnit = safeNumber(c.costoDolar, 0);
-          const total = cant * costoUnit;
+          const total = c.totalUSD !== undefined ? safeNumber(c.totalUSD, cant * costoUnit) : cant * costoUnit;
 
           const motUpper = (c.motivo || '').toUpperCase();
           const descUpper = (c.descripcion || '').toUpperCase();
@@ -126,28 +132,10 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
             /\bSTOCK\b/.test(descUpper) ||
             cta.includes('STOCK');
 
-          let tipoCosto: 'Externo' | 'CAPEX' | 'OPEX' | 'General' = 'Externo';
-          if (isStockConsumo) {
-            tipoCosto = 'CAPEX';
-          } else if (
-            cta.startsWith('TT-I') || cta.startsWith('TTI') || cta.startsWith('TT-A') ||
-            cta.includes('INTERNO') || cta.includes('CAPEX') || cta.includes('INVERSION') ||
-            cta.includes('OBRA CIVIL') || cta.includes('GALPON') || cta.includes('PATIO')
-          ) {
-            tipoCosto = 'CAPEX';
-          } else if (
-            cta.startsWith('EE') || cta.startsWith('AE') || cta.startsWith('SS-') ||
-            cta.includes('EQUIPO') || cta.includes('MOVIL') || cta.includes('MÓVIL') ||
-            cta.includes('FLOTA') || cta.includes('TALLER') || cta.includes('MANTENIMIENTO') ||
-            cta.includes('ADMIN') || cta.includes('RECURSOS') || cta.includes('SOCIO')
-          ) {
-            tipoCosto = 'OPEX';
-          } else {
-            tipoCosto = 'Externo';
-          }
+          const tipoCosto = mapDanielaTipoCostoToSigmaPilar(c.datosTipoCosto, cta, isStockConsumo);
 
           let cuentaAuxiliar = cta || 'SIN ASIGNAR';
-          let proyectoNombre = CUENTAS_CORTAS_OFICIALES[cta] || c.descripcionCuenta || cta || 'General';
+          let proyectoNombre = CUENTAS_CORTAS_OFICIALES[cta] || CUENTAS_OFICIALES_DANIELA[cta] || c.descripcionCuenta || cta || 'General';
           if (isStockConsumo) {
             if (!cta || cta === 'SIN ASIGNAR' || cta.startsWith('TTE')) {
               cuentaAuxiliar = 'STOCK-INTERNO';
@@ -187,22 +175,22 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
         // 2. Procura: Compras y Servicios (SC y OC)
         (data.compras || []).forEach((cp: any, idx: number) => {
           const cod = (cp.codigo || cp.material || '').toUpperCase();
-          const desc = (cp.descripcion || '').toUpperCase();
-          const isServicio = cod.startsWith('SE') ||
-                             desc.includes('SERVICIO') ||
-                             desc.includes('ALQUILER') ||
-                             desc.includes('FLETE') ||
-                             desc.includes('TRANSPORTE') ||
-                             desc.includes('ASESORIA') ||
-                             desc.includes('INSTALACION');
+          const isServicio = isServicioDaniela(cod, cp.tipo, cp.descripcion);
 
           const estatus = (cp.estatus || cp.estatusOC || cp.siglas || '').toUpperCase();
-          const isRecepcionado = estatus === 'RECEPCIONADA' || estatus === 'RECEPCION PARCIAL' || estatus === 'FINALIZADO';
+          const isRecepcionado =
+            estatus === 'RECEPCIONADA' ||
+            estatus === 'RECEPCION PARCIAL' ||
+            estatus === 'FINALIZADO' ||
+            estatus === 'FINALIZADA' ||
+            Boolean((cp.recepcion || '').trim());
           const cantPedida = safeNumber(cp.cantOC || cp.cantidad, 1);
-          const cantRec = isRecepcionado ? cantPedida : 0;
+          const cantRec = cp.cantidadRecibida !== undefined && isRecepcionado
+            ? safeNumber(cp.cantidadRecibida, cantPedida)
+            : (isRecepcionado ? cantPedida : 0);
           const totalUSD = safeNumber(cp.total || cp.TotalD, 0);
           const precioUnit = safeNumber(cp.precio || cp.precioBs, totalUSD);
-          const rawCta = (cp.cuenta || cp.descripcionCuenta || '').trim().toUpperCase();
+          const rawCta = resolveAccountAlias(cp.cuenta || cp.descripcionCuenta || '');
           const motivoUpper = (cp.motivo || cp.justificacion || '').toUpperCase();
           const descUpper = (cp.descripcion || '').toUpperCase();
 
@@ -221,7 +209,7 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
           if (isServicio) {
             if (isRecepcionado) {
               pilar = 'SERVICIO_EJECUTADO';
-              estadoRC = 'Finiquitado / Recepcionado en SIP';
+              estadoRC = cp.recepcion ? `RC ${cp.recepcion}` : 'Finiquitado / Recepcionado en SIP';
             } else {
               pilar = 'SERVICIO_SIN_FINIQUITO';
               estadoRC = 'Sin Finiquito SIP (Aprobado)';
@@ -229,36 +217,17 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
           } else {
             if (isRecepcionado) {
               pilar = 'MATERIAL_RECEPCIONADO';
-              estadoRC = 'Recepcionado en Almacén';
+              estadoRC = cp.recepcion ? `RC ${cp.recepcion}` : 'Recepcionado en Almacén';
             } else {
               pilar = 'MATERIAL_SIN_RECEPCION';
               estadoRC = 'Sin Entrada a Almacén (En Tránsito)';
             }
           }
 
-          let tipoCosto: 'Externo' | 'CAPEX' | 'OPEX' | 'General' = 'Externo';
-          if (isStock) {
-            // Reposición e inventario de stock no pertenecen a proyectos externos: Se mueven a Proyectos Internos (CAPEX)
-            tipoCosto = 'CAPEX';
-          } else if (
-            rawCta.startsWith('TT-I') || rawCta.startsWith('TTI') || rawCta.startsWith('TT-A') ||
-            rawCta.includes('INTERNO') || rawCta.includes('CAPEX') || rawCta.includes('INVERSION') ||
-            rawCta.includes('OBRA')
-          ) {
-            tipoCosto = 'CAPEX';
-          } else if (
-            rawCta.startsWith('EE') || rawCta.startsWith('AE') || rawCta.startsWith('SS-') ||
-            rawCta.includes('EQUIPO') || rawCta.includes('MOVIL') || rawCta.includes('MÓVIL') ||
-            rawCta.includes('FLOTA') || rawCta.includes('TALLER') || rawCta.includes('ADMIN') ||
-            rawCta.includes('RECURSOS') || rawCta.includes('SOCIO')
-          ) {
-            tipoCosto = 'OPEX';
-          } else {
-            tipoCosto = 'Externo';
-          }
+          const tipoCosto = mapDanielaTipoCostoToSigmaPilar(cp.datosTipoCosto, rawCta, isStock);
 
           let cuentaAuxiliar = rawCta || 'PROCURA';
-          let proyectoNombre = CUENTAS_CORTAS_OFICIALES[rawCta] || cp.descripcionCuenta || rawCta || 'Procura General';
+          let proyectoNombre = CUENTAS_CORTAS_OFICIALES[rawCta] || CUENTAS_OFICIALES_DANIELA[rawCta] || cp.descripcionCuenta || rawCta || 'Procura General';
 
           if (isStock) {
             if (!rawCta || rawCta === 'PROCURA' || rawCta.startsWith('TTE') || rawCta === 'VACIO') {
@@ -811,7 +780,7 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
           {/* Selector de Mes + Refrescar + Exportar */}
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center bg-slate-800/80 rounded-2xl p-1.5 border border-slate-700/80 shadow-inner">
-              {(['octubre', 'noviembre'] as const).map(mes => (
+              {(['octubre', 'noviembre', 'diciembre'] as const).map(mes => (
                 <button
                   key={mes}
                   onClick={() => setMesSeleccionado(mes)}

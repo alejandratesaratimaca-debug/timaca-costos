@@ -349,6 +349,58 @@ export default async function handler(req, res) {
       });
     }
 
+    // M. DANIELA / INTERNOS & GRÚAS (Opcional proxy a túnel vivo si DANIELA_TUNNEL_URL está configurado, o redirección a snapshot estático CDN)
+    const DANIELA_PREFIXES = [
+      'resumen-ejecutivo',
+      'capex',
+      'mantto-activos',
+      'mantto-gruas',
+      'mantto-infra',
+      'admon',
+      'horas-hombre',
+      'cuentas-auxiliares-definiciones',
+      'informe-correcciones',
+      'stats'
+    ];
+    if (DANIELA_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+      const tunnelBase = (process.env.DANIELA_TUNNEL_URL || '').replace(/\/$/, '');
+      if (tunnelBase) {
+        const qs = urlObj.search || '';
+        const target = `${tunnelBase}/api/${pathname}${qs}`;
+        const upstream = await fetch(target, {
+          method: req.method,
+          headers: { 'Content-Type': 'application/json' },
+          body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(req.body || {}) : undefined,
+          signal: AbortSignal.timeout(12000)
+        });
+        const text = await upstream.text();
+        res.status(upstream.status);
+        try {
+          return res.json(JSON.parse(text));
+        } catch {
+          return res.send(text);
+        }
+      }
+
+      if (pathname === 'resumen-ejecutivo/capex-flota' || pathname === 'capex/flota') {
+        return res.status(200).json({
+          success: true,
+          cloudLocalOverride: true,
+          message: 'Reclasificación CAPEX/OPEX aplicada en sesión cloud.'
+        });
+      }
+
+      if (req.method !== 'GET') {
+        return res.status(200).json({
+          success: false,
+          cloudReadOnly: true,
+          error: 'Modo nube Vercel (solo lectura): conecta DANIELA_TUNNEL_URL o ejecuta la sincronización local para guardar cambios permanentes.'
+        });
+      }
+
+      return res.status(200).json({ fallbackToStatic: true });
+    }
+
     // Ruta no encontrada en API
     return res.status(404).json({
       error: `Endpoint API no encontrado: /api/${pathname}`,

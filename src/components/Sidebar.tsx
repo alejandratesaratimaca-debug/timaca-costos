@@ -3,6 +3,7 @@ import { UsuarioSistema } from '../types/usuarios';
 import { SuiteModulo } from '../types/suite';
 import { 
   Building2, 
+  BookOpen,
   Wrench, 
   ShieldCheck, 
   Award, 
@@ -106,12 +107,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'internos-flota',
       label: 'Control Flota Pesada & Grúas',
-      sublabel: 'Activos OPEX y Reclasificación NIC 16',
+      sublabel: '26 Grúas, Activos OPEX y NIC 16',
       icon: Truck,
       color: '#d97706',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-amber-500/30',
       bgInactive: 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/80',
-      isActive: moduloActivo === 'costos' && (activeTab === 'internos-flota' || activeTab === 'internos-gruas'),
+      isActive: moduloActivo === 'costos' && (activeTab === 'internos-flota' || activeTab === 'internos-gruas' || activeTab === 'internos-activos'),
       onClick: () => handleNav('internos-gruas', 'costos', 'internos')
     },
     {
@@ -135,6 +136,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/80',
       isActive: moduloActivo === 'costos' && activeTab === 'internos-infra',
       onClick: () => handleNav('internos-infra', 'costos', 'internos')
+    },
+    {
+      id: 'cuentas-auxiliares',
+      label: 'Cuentas Auxiliares SIP',
+      sublabel: 'Clasificación Oficial I / X / E / O',
+      icon: BookOpen,
+      color: '#0d9488',
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-teal-500/30',
+      bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'cuentas-auxiliares',
+      onClick: () => handleNav('cuentas-auxiliares', 'costos')
     },
     {
       id: 'sigma-sip',

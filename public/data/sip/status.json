@@ -1,10 +1,1 @@
-{
-  "sipConnected": true,
-  "sipHost": "sip.timaca.com (Nuevo SIP NÚCLEO)",
-  "sipUser": "drivero",
-  "lastSync": "2026-11-26T17:22:40.415Z",
-  "totalConsumosNoviembre": 4937,
-  "totalServiciosNoviembre": 328,
-  "totalNoviembre": 5265,
-  "totalNoviembreUSD": 1041985.07
-}
+{"sipConnected":true,"sipHost":"sip.timaca.com (Sincronizado desde Daniela unificada.db)","sipUser":"drivero","lastSync":"2026-12-07T12:02:58.000Z","totalConsumosNoviembre":5633,"totalServiciosNoviembre":229,"totalNoviembre":5862,"totalNoviembreUSD":837220.63,"totalDiciembre":1616,"totalDiciembreUSD":97930.78}

@@ -30,8 +30,7 @@ import { restaurarSesion, cerrarSesion } from './lib/auth';
 
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
-const DashboardInternosView = lazy(() => import('./components/DashboardInternosView').then(m => ({ default: m.DashboardInternosView })));
-const InformeInternosPPTView = lazy(() => import('./components/InformeInternosPPTView').then(m => ({ default: m.InformeInternosPPTView })));
+const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
@@ -525,33 +524,56 @@ function AppContent() {
             <SigmaSipView currentUser={currentUser} />
           ) : activeTab === 'unificada-sip' ? (
             <MasterUnificadoSipView currentUser={currentUser} />
+          ) : activeTab === 'cuentas-auxiliares' ? (
+            <InternosDanielaSuiteView
+              activeSubTab="cuentas_auxiliares"
+              onSelectSubTab={(sub) => {
+                if (sub === 'cuentas_auxiliares') return;
+                handleCambiarEntorno('internos');
+                if (sub === 'resumen') setActiveTab('internos-dashboard');
+                else if (sub === 'presentacion') setActiveTab('internos-ppt');
+                else if (sub === 'horas_hombre') setActiveTab('internos-mod');
+                else if (sub === 'mdo_tabla') setActiveTab('internos-mdo-tabla');
+                else setActiveTab(`internos-${sub}`);
+              }}
+              currentUser={currentUser}
+              onDrillDownToMaster={() => setActiveTab('unificada-sip')}
+            />
           ) : activeTab === 'catalogo-precios' ? (
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
           ) : esInternos ? (
           <>
-            {(activeTab === 'internos-dashboard' || activeTab === 'dashboard' || activeTab === 'internos-capex' || activeTab === 'internos-flota' || activeTab === 'internos-gruas' || activeTab === 'internos-mod' || activeTab === 'internos-infra') && (
-              <DashboardInternosView 
-                onGoToPPT={() => setActiveTab('internos-ppt')}
-                currentUser={currentUser}
+            {activeTab !== 'usuarios' && (
+              <InternosDanielaSuiteView
                 activeSubTab={
                   activeTab === 'internos-capex' ? 'capex' :
-                  activeTab === 'internos-flota' ? 'flota' :
+                  activeTab === 'internos-activos' || activeTab === 'internos-flota' ? 'activos' :
                   activeTab === 'internos-gruas' ? 'gruas' :
-                  activeTab === 'internos-mod' ? 'mod' :
-                  activeTab === 'internos-infra' ? 'infra' : 'resumen'
+                  activeTab === 'internos-infra' ? 'infra' :
+                  activeTab === 'internos-admon' ? 'admon' :
+                  activeTab === 'internos-mod' ? 'horas_hombre' :
+                  activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' :
+                  activeTab === 'internos-ppt' || activeTab === 'informe' ? 'presentacion' :
+                  'resumen'
                 }
                 onSelectSubTab={(newSubTab) => {
-                  if (newSubTab === 'resumen') {
+                  if (newSubTab === 'cuentas_auxiliares') {
+                    setActiveTab('cuentas-auxiliares');
+                  } else if (newSubTab === 'resumen') {
                     setActiveTab('internos-dashboard');
+                  } else if (newSubTab === 'presentacion') {
+                    setActiveTab('internos-ppt');
+                  } else if (newSubTab === 'horas_hombre') {
+                    setActiveTab('internos-mod');
+                  } else if (newSubTab === 'mdo_tabla') {
+                    setActiveTab('internos-mdo-tabla');
                   } else {
                     setActiveTab(`internos-${newSubTab}`);
                   }
                 }}
+                currentUser={currentUser}
+                onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
-            )}
-
-            {(activeTab === 'internos-ppt' || activeTab === 'informe') && (
-              <InformeInternosPPTView onVolver={() => setActiveTab('internos-dashboard')} />
             )}
 
             {activeTab === 'usuarios' && (

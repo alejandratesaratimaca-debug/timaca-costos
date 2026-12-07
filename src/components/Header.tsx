@@ -7,6 +7,7 @@ import {
   Menu, 
   LogOut, 
   Building2, 
+  BookOpen,
   Wrench, 
   ShieldCheck, 
   HardHat, 
@@ -46,20 +47,24 @@ const MENU_EXTERNOS = [
   { id: 'dashboard', label: 'Tablero Ejecutivo', icon: LayoutDashboard, title: 'Resumen General, Evolución Mes a Mes y Control Semanal' },
   { id: 'sigma-sip', label: '⚡ SIGMA (SIP Real)', icon: Zap, title: 'Datos Puros SIP: Almacén, Servicios y Compras', badge: 'Limpio' },
   { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' },
+  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares SIP', icon: BookOpen, title: 'Definiciones y Clasificación Oficial SIP (I / X / E / O)' },
   { id: 'proyectos', label: 'Matriz de Costos por Proyecto', icon: TableProperties, title: 'Cuentas Auxiliares, Matriz de Proyectos y Auditoría por Categoría' },
   { id: 'mano-obra', label: 'Mano de Obra (MOD)', icon: Clock, title: 'Mano de Obra Directa, Devengo 30/31 Días y Carga RRHH' },
   { id: 'informe', label: 'Presentación PPT', icon: Presentation, title: 'Presentación Ejecutiva PPT' }
 ];
 
 const MENU_INTERNOS = [
-  { id: 'internos-dashboard', label: 'Resumen CAPEX & OPEX', icon: LayoutDashboard, title: 'Control CAPEX & OPEX Octubre 2026' },
+  { id: 'internos-dashboard', label: 'Resumen CAPEX & OPEX', icon: LayoutDashboard, title: 'Resumen Ejecutivo CAPEX & OPEX' },
+  { id: 'internos-capex', label: 'CAPEX', icon: Building2, title: 'Proyectos Internos & Activos Productivos CAPEX' },
+  { id: 'internos-activos', label: 'Mantto Activos', icon: Wrench, title: 'Mantenimiento de Activos Productivos (OPEX)' },
+  { id: 'internos-gruas', label: 'Control Grúas', icon: Truck, title: 'Control y Mantenimiento de Grúas (26 Activas)', badge: '26' },
+  { id: 'internos-infra', label: 'Infraestructura', icon: Layers, title: 'Mantenimiento de Infraestructura (OPEX)' },
+  { id: 'internos-admon', label: 'Gastos Admon', icon: Briefcase, title: 'Gastos de Administración (OPEX)' },
+  { id: 'internos-mod', label: 'Horas Hombre / MDO', icon: HardHat, title: 'Horas Hombre (MOD) y Tabla ECO' },
+  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones Oficiales SIP' },
+  { id: 'internos-ppt', label: 'Informes PPT', icon: Presentation, title: 'Generador de Presentaciones .pptx', badge: 'PPTX' },
   { id: 'sigma-sip', label: '⚡ SIGMA (SIP Real)', icon: Zap, title: 'Datos Puros SIP: Almacén, Servicios y Compras', badge: 'Limpio' },
-  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' },
-  { id: 'catalogo-precios', label: 'Catálogo de Precios', icon: DollarSign, title: 'Catálogo & Auditoría de Precios SIP (OC vs Despachos)', badge: 'Precios' },
-  { id: 'internos-capex', label: 'Inversiones CAPEX', icon: Building2, title: 'Inversiones CAPEX & Obras Civiles' },
-  { id: 'internos-gruas', label: 'Flota Pesada & Grúas', icon: Truck, title: 'Flota Pesada & Grúas OPEX' },
-  { id: 'internos-infra', label: 'Mantenimiento & Taller', icon: Wrench, title: 'Mantenimiento & Taller' },
-  { id: 'internos-ppt', label: 'Dossier Gerencial PPT', icon: Presentation, title: 'Dossier Gerencial PPT' }
+  { id: 'unificada-sip', label: 'Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo' }
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -230,7 +235,9 @@ export const Header: React.FC<HeaderProps> = ({
               const isActive = activeTab === item.id || 
                 (item.id === 'dashboard' && (activeTab === 'semanas' || activeTab === 'meses')) ||
                 (item.id === 'proyectos' && (activeTab === 'matriz-proyectos' || activeTab === 'categorias' || activeTab === 'desglose-partida')) ||
-                (item.id === 'informe' && activeTab === 'catalogo-precios');
+                (item.id === 'informe' && activeTab === 'catalogo-precios') ||
+                (item.id === 'internos-mod' && activeTab === 'internos-mdo-tabla') ||
+                (item.id === 'internos-activos' && activeTab === 'internos-flota');
 
               return (
                 <button
