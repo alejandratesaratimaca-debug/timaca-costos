@@ -1039,10 +1039,9 @@ export function mergeMasterWithLiveSipBatches(staticItems: any[], batches: LiveS
         return true;
       }
 
-      // Para Servicios: reemplazar si coincide clave SC|OC|codigo o si su fecha cae en el corte sincronizado
+      // Para Servicios: reemplazar únicamente si coincide clave SC|OC|codigo para conservar SCs de meses previos recepcionadas este mes
       const sk = `${String(row.sc || '').toUpperCase()}|${String(row.oc || '').toUpperCase()}|${String(row.codigo || '').toUpperCase()}`;
       if (liveServKeys.has(sk)) return false;
-      if ((!d || f >= d) && (!h || f <= h)) return false;
       return true;
     });
 
