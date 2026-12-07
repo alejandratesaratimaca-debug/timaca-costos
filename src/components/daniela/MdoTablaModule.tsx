@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import EcoImportPanel from './EcoImportPanel';
 import { fetchCuentasCatalogo } from '../../services/danielaApi';
+import { saveCloudMdoAsignacion } from '../../services/costosCloudSync';
 import {
   HorasHombreData,
   HorasHombreFechaGroup,
@@ -272,39 +273,59 @@ export default function MdoTablaModule({
     setIsSavingCuenta(true);
     setAssignFeedback(null);
     try {
-      const resp = await fetch('/api/horas-hombre/asignar-cuenta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: modalTarget.id,
-          codigo: modalTarget.codigo,
-          cuentaAux: cTrim,
-          datosDescripcion: modalDescripcionInput.trim(),
-          tipoCosto: modalTipoCostoInput,
-          tipoEquipo: modalTipoEquipoInput.trim(),
-          aplicarATodoElEquipo: modalApplyAll,
-          ano: Number(selectedAno),
-          mes: selectedMes,
-        }),
+      const cloudRes = await saveCloudMdoAsignacion({
+        id: modalTarget.id,
+        codigo: modalTarget.codigo,
+        cuentaAux: cTrim,
+        datosDescripcion: modalDescripcionInput.trim(),
+        tipoCosto: modalTipoCostoInput,
+        tipoEquipo: modalTipoEquipoInput.trim(),
+        aplicarATodoElEquipo: modalApplyAll,
+        ano: Number(selectedAno),
+        mes: selectedMes,
       });
 
-      const res = await resp.json();
-      if (!resp.ok || !res.success) {
-        throw new Error(res.error || 'No se pudo guardar la cuenta');
+      let tunnelData: any = null;
+      try {
+        const resp = await fetch('/api/horas-hombre/asignar-cuenta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: modalTarget.id,
+            codigo: modalTarget.codigo,
+            cuentaAux: cTrim,
+            datosDescripcion: modalDescripcionInput.trim(),
+            tipoCosto: modalTipoCostoInput,
+            tipoEquipo: modalTipoEquipoInput.trim(),
+            aplicarATodoElEquipo: modalApplyAll,
+            ano: Number(selectedAno),
+            mes: selectedMes,
+          }),
+        });
+        tunnelData = await resp.json();
+      } catch {
+        // Ignorar fallo de túnel si ya persistió en Supabase / local
       }
 
-      setAssignFeedback({
-        type: 'success',
-        msg: res.message || `Cuenta ${cTrim} guardada exitosamente (${modalTipoCostoInput}).`,
-      });
-
-      if (res.horasHombre && onEcoImported) {
+      if (tunnelData && tunnelData.success && tunnelData.horasHombre && onEcoImported) {
+        setAssignFeedback({
+          type: 'success',
+          msg: tunnelData.message || `Cuenta ${cTrim} guardada (${modalTipoCostoInput}).`,
+        });
         onEcoImported({
           ano: Number(selectedAno),
           mes: selectedMes,
-          horasHombre: res.horasHombre,
+          horasHombre: tunnelData.horasHombre,
         });
       } else {
+        setAssignFeedback({
+          type: 'success',
+          msg: cloudRes.cloudSaved
+            ? `✓ Cuenta ${cTrim} guardada en Supabase Cloud (${modalTipoCostoInput}).`
+            : cloudRes.schemaMissing
+              ? `Cuenta ${cTrim} guardada en tu navegador. Falta correr el SQL de sincronización en Supabase.`
+              : `Cuenta ${cTrim} guardada en sesión local (${modalTipoCostoInput}).`,
+        });
         onRefresh();
       }
 

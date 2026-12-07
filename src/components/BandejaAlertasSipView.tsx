@@ -21,6 +21,7 @@ import { ALERTAS_MONTHLY_KPIS, ALERTAS_SIP_RECORDS, AlertaItem } from '../data/a
 import { ALERTAS_MATERIALES_CONSOLIDADOS, MaterialConsolidadoItem } from '../data/alertasMaterialesData';
 import * as XLSX from 'xlsx';
 import { invalidateSipCache } from '../services/sipDataService';
+import { upsertCloudCorreccion, upsertCloudCorreccionesBatch } from '../services/costosCloudSync';
 
 const STORAGE_KEY_MATERIALES = 'TIMACA_ALERTAS_DECISIONES_MATERIALES';
 const STORAGE_KEY_RECORDS = 'TIMACA_ALERTAS_DECISIONES_RECORDS';
@@ -345,11 +346,8 @@ export const BandejaAlertasSipView: React.FC = () => {
       };
       localStorage.setItem(STORAGE_KEY_MATERIALES, JSON.stringify(matDecs));
 
-      // Sincronizar con el Master Unificado y los reportes de gastos
-      const rawLocal = localStorage.getItem('timaca_correcciones_locales') || '[]';
-      const localList = JSON.parse(rawLocal);
-      const filtered = localList.filter((x: any) => x.codigo !== modalMaterial.codigo);
-      filtered.push({
+      // Sincronizar con el Master Unificado y Supabase Cloud
+      const entry = {
         recordId: `ALERTA-PRECIO-${modalMaterial.codigo}`,
         tipoItem: 'consumo',
         codigo: modalMaterial.codigo,
@@ -359,11 +357,8 @@ export const BandejaAlertasSipView: React.FC = () => {
         motivo: `Precio validado en Bandeja de Alertas: ${newStatus}`,
         fecha: new Date().toISOString(),
         usuario: 'atesara'
-      });
-      localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: { source: 'bandeja_alertas_single' } }));
-      }
+      };
+      void upsertCloudCorreccion(entry);
       invalidateSipCache();
     } catch (e) {
       console.warn('Error saving material decision', e);
@@ -475,18 +470,14 @@ export const BandejaAlertasSipView: React.FC = () => {
       setMaterials(nextMaterials);
       setRecords(nextRecords);
 
-      // 4. Guardar permanentemente en localStorage
+      // 4. Guardar permanentemente en Supabase Cloud + localStorage
       try {
         localStorage.setItem(STORAGE_KEY_MATERIALES, JSON.stringify(matDecs));
 
-        // Sincronizar también con Master Unificado en timaca_correcciones_locales
-        const rawLocal = localStorage.getItem('timaca_correcciones_locales') || '[]';
-        const localList = JSON.parse(rawLocal);
-        const codeSet = new Set(Object.keys(acordados));
-        const filtered = localList.filter((x: any) => !codeSet.has(x.codigo));
+        const batchEntries: any[] = [];
         for (const [cod, inf] of Object.entries(acordados)) {
           if (inf.precio > 0) {
-            filtered.push({
+            batchEntries.push({
               recordId: `ALERTA-PRECIO-${cod}`,
               tipoItem: 'consumo',
               codigo: cod,
@@ -499,13 +490,10 @@ export const BandejaAlertasSipView: React.FC = () => {
             });
           }
         }
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: { source: 'bandeja_alertas_masivo' } }));
-        }
+        void upsertCloudCorreccionesBatch(batchEntries);
         invalidateSipCache();
       } catch (e) {
-        console.warn('Error guardando en localStorage', e);
+        console.warn('Error guardando en Supabase/localStorage', e);
       }
 
       const pendingCount = nextMaterials.length - countMaterialsUpdated;

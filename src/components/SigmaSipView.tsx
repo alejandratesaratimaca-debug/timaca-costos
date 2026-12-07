@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { safeNumber, safeFormatUSD, safeFormatQuantity } from '../utils/numericHelpers';
 import { CUENTAS_CORTAS_OFICIALES } from '../services/sipDataService';
+import { upsertCloudCorreccion } from '../services/costosCloudSync';
 import {
   CUENTAS_OFICIALES_DANIELA,
   isServicioDaniela,
@@ -419,8 +420,6 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
   // Guardar corrección desde el modal interactivo de Imputación / Abono
   const handleGuardarCorreccionSigma = (datos: DatosCorreccionImputacion) => {
     try {
-      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') || '[]' : '[]';
-      const localList = JSON.parse(localStr);
       const newEntry = {
         ...datos,
         fechaMovimiento: datos.nuevaFecha,
@@ -429,16 +428,9 @@ export const SigmaSipView: React.FC<SigmaSipViewProps> = ({ currentUser }) => {
         usuario: currentUser?.username || 'atesara',
         timestamp: new Date().toISOString()
       };
-      const filtered = localList.filter((x: any) =>
-        (x.recordId || x.documento) !== (datos.recordId || datos.documento)
-      );
-      filtered.push(newEntry);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: newEntry }));
-      }
+      void upsertCloudCorreccion(newEntry);
     } catch (e) {
-      console.error('Error guardando corrección en localStorage:', e);
+      console.error('Error guardando corrección en nube/localStorage:', e);
     }
 
     // Actualización reactiva instantánea en memoria de rawData (0ms)

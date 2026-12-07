@@ -1,36 +1,57 @@
 // Vercel Serverless Function: API Router Centralizado para TIMACA Costos
-// Provee endpoints seguros bajo HTTPS, elimina Mixed Content y destruye la caché estática.
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+// Sirve rutas /api/* ligeras (< 1 MB) leyendo snapshots desde Vercel CDN sin empaquetar public/data/sip en el bundle Lambda.
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const cdnJsonCache = new Map();
 
-function getSipDataPath(filename) {
-  // Buscar en public/data/sip o dist/data/sip
-  const possiblePaths = [
-    path.join(process.cwd(), 'public', 'data', 'sip', filename),
-    path.join(process.cwd(), 'dist', 'data', 'sip', filename),
-    path.join(__dirname, '..', 'public', 'data', 'sip', filename),
-    path.join(__dirname, '..', 'dist', 'data', 'sip', filename)
-  ];
+async function readJsonFile(filename, req, fallback = null) {
+  const cleanName = String(filename || '').replace(/^\/+/, '');
+  const isVolatile = cleanName === 'status.json';
 
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) return p;
+  if (!isVolatile && cdnJsonCache.has(cleanName)) {
+    return cdnJsonCache.get(cleanName);
   }
-  return null;
-}
 
-function readJsonFile(filename, fallback = null) {
-  const filePath = getSipDataPath(filename);
-  if (!filePath) return fallback;
+  // En entorno local Node sin Vercel, intentar lectura directa sin que Vercel NFT rastree public/data/**
+  if (!process.env.VERCEL) {
+    try {
+      const [{ readFile }, { resolve }] = await Promise.all([
+        import('fs/promises'),
+        import('path')
+      ]);
+      const diskPath = resolve(...[process.cwd(), 'public', 'data', 'sip', cleanName]);
+      const raw = await readFile(diskPath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (!isVolatile) cdnJsonCache.set(cleanName, parsed);
+      return parsed;
+    } catch {
+      // Continuar al fetch HTTP si está disponible
+    }
+  }
+
+  // En Vercel: obtener el snapshot estático desde el mismo CDN de la app
   try {
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    return JSON.parse(raw);
+    const rawHost = req?.headers?.['x-forwarded-host'] || req?.headers?.host || process.env.VERCEL_URL;
+    if (rawHost) {
+      const proto = String(req?.headers?.['x-forwarded-proto'] || (String(rawHost).includes('localhost') ? 'http' : 'https')).split(',')[0].trim();
+      const targetUrl = `${proto}://${rawHost}/data/sip/${encodeURIComponent(cleanName)}`;
+      const resp = await fetch(targetUrl, {
+        headers: { 'Cache-Control': 'no-cache' },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (resp.ok) {
+        const parsed = await resp.json();
+        // Cachear en memoria solo archivos históricos medianos para no saturar RAM
+        if (!isVolatile && !cleanName.startsWith('unificada_') && !cleanName.startsWith('valorizaciones')) {
+          cdnJsonCache.set(cleanName, parsed);
+        }
+        return parsed;
+      }
+    }
   } catch {
-    return fallback;
+    // Usar fallback seguro
   }
+
+  return fallback;
 }
 
 export default async function handler(req, res) {
@@ -55,28 +76,28 @@ export default async function handler(req, res) {
   try {
     // A. STATUS
     if (pathname === 'status') {
-      const statusData = readJsonFile('status.json', {
+      const statusData = await readJsonFile('status.json', req, {
         sipConnected: true,
         sipHost: 'sip.timaca.com',
         sipUser: 'drivero',
         lastSync: new Date().toISOString(),
-        totalConsumos: 3418,
-        totalCompras: 2239,
+        totalConsumos: 69713,
+        totalCompras: 23540,
         totalProyectos: 48,
-        totalReclasificaciones: 4138
+        totalReclasificaciones: 427
       });
       return res.status(200).json(statusData);
     }
 
     // B. PROYECTOS
     if (pathname === 'proyectos') {
-      const proyectos = readJsonFile('proyectos.json', []);
+      const proyectos = await readJsonFile('proyectos.json', req, []);
       return res.status(200).json(proyectos);
     }
 
     // C. MATRIZ
     if (pathname === 'matriz') {
-      const matriz = readJsonFile('matriz.json', {
+      const matriz = await readJsonFile('matriz.json', req, {
         periodo: 'Corte al 31 de Octubre de 2026',
         totalMateriales: 0,
         totalServicios: 0,
@@ -88,7 +109,7 @@ export default async function handler(req, res) {
 
     // D. FILTROS
     if (pathname === 'filtros') {
-      const filtros = readJsonFile('filtros_2026.json', {
+      const filtros = await readJsonFile('filtros_2026.json', req, {
         anos: [2026],
         meses: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre'],
         cuentas: [],
@@ -99,8 +120,8 @@ export default async function handler(req, res) {
 
     // E. RECLASIFICACIONES / CORRECCIONES
     if (pathname === 'reclasificaciones') {
-      const list = readJsonFile('correcciones_historicas.json', null) || 
-                   readJsonFile('reclasificaciones.json', []);
+      const list = (await readJsonFile('correcciones_historicas.json', req, null)) ||
+                   (await readJsonFile('reclasificaciones.json', req, []));
       return res.status(200).json(Array.isArray(list) ? list.slice(0, 1000) : []);
     }
 
@@ -109,7 +130,7 @@ export default async function handler(req, res) {
       const q = (query.q || '').trim().toLowerCase();
       if (!q || q.length < 2) return res.status(200).json([]);
 
-      const historicas = readJsonFile('correcciones_historicas.json', []) || [];
+      const historicas = (await readJsonFile('correcciones_historicas.json', req, [])) || [];
       const matches = [];
 
       for (const item of historicas) {
@@ -144,15 +165,16 @@ export default async function handler(req, res) {
 
     // SIP SYNC (POST /api/sip/sync)
     if (pathname === 'sip/sync') {
-      const statusData = readJsonFile('status.json', {});
-      const unificadaNov = readJsonFile('unificada_noviembre.json', {});
-      const totalNov = unificadaNov.totales?.total_count || 5265;
-      const totalConsumos = statusData.totalConsumosNoviembre || 4937;
-      const totalServicios = statusData.totalServiciosNoviembre || 328;
+      const statusData = await readJsonFile('status.json', req, {});
+      const unificadaNov = await readJsonFile('unificada_noviembre.json', req, {});
+      const totalNov = unificadaNov.totales?.total_count || statusData.totalNoviembre || 5862;
+      const totalConsumos = statusData.totalConsumosNoviembre || 5633;
+      const totalServicios = statusData.totalServiciosNoviembre || 229;
       return res.status(200).json({
         success: true,
-        message: 'Base de datos sincronizada con el corte SIP al 26 de Noviembre de 2026.',
-        periodo: { inicio: '01/11/2026', hasta: '26/11/2026' },
+        message: 'Base de datos sincronizada con el corte SIP más reciente.',
+        periodo: query,
+        status: statusData,
         consumos: { total: totalConsumos },
         compras: { total: totalServicios },
         totalMovimientos: totalNov,
@@ -162,7 +184,7 @@ export default async function handler(req, res) {
 
     // H. CONSUMOS
     if (pathname === 'consumos') {
-      const data = readJsonFile('consumos.json', []);
+      const data = await readJsonFile('consumos.json', req, []);
       const items = Array.isArray(data) ? data : (data.items || []);
       const page = parseInt(query.page || '1', 10);
       const limit = parseInt(query.limit || '100', 10);
@@ -180,7 +202,7 @@ export default async function handler(req, res) {
 
     // I. COMPRAS
     if (pathname === 'compras') {
-      const data = readJsonFile('compras.json', []);
+      const data = await readJsonFile('compras.json', req, []);
       const items = Array.isArray(data) ? data : (data.items || []);
       const page = parseInt(query.page || '1', 10);
       const limit = parseInt(query.limit || '100', 10);
@@ -200,7 +222,7 @@ export default async function handler(req, res) {
     if (pathname === 'unificada') {
       const mes = (query.mes || 'octubre').toLowerCase();
       const filename = `unificada_${mes}.json`;
-      const data = readJsonFile(filename, null) || readJsonFile('unificada_octubre.json', { items: [] });
+      const data = (await readJsonFile(filename, req, null)) || (await readJsonFile('unificada_octubre.json', req, { items: [] }));
       let items = data.items || [];
 
       // Filtros básicos si se pasaron
@@ -335,18 +357,6 @@ export default async function handler(req, res) {
     // K. PRECIOS MANUALES
     if (pathname === 'precios-manuales') {
       return res.status(200).json({});
-    }
-
-    // L. SIP SYNC (Sincronización y estado)
-    if (pathname === 'sip/sync') {
-      const statusData = readJsonFile('status.json', {});
-      return res.status(200).json({
-        success: true,
-        periodo: query,
-        status: statusData,
-        message: 'Base de datos sincronizada con el corte más reciente de SIP.',
-        timestamp: new Date().toISOString()
-      });
     }
 
     // M. DANIELA / INTERNOS & GRÚAS (Opcional proxy a túnel vivo si DANIELA_TUNNEL_URL está configurado, o redirección a snapshot estático CDN)

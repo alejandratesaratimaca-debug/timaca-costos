@@ -27,6 +27,12 @@ import {
   Clock
 } from 'lucide-react';
 import { restaurarSesion, cerrarSesion } from './lib/auth';
+import {
+  pullCloudCapexFlotaOverrides,
+  pullCloudCorrecciones,
+  pullCloudMdoAsignaciones,
+  pullCloudPreciosManuales,
+} from './services/costosCloudSync';
 
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
@@ -323,6 +329,17 @@ function AppContent() {
       activo = false;
     };
   }, []);
+
+  // Hidratar cambios compartidos desde Supabase (reclasificaciones, CAPEX/flota, MDO, precios)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void Promise.all([
+      pullCloudCorrecciones(true),
+      pullCloudCapexFlotaOverrides(),
+      pullCloudMdoAsignaciones(),
+      pullCloudPreciosManuales(),
+    ]);
+  }, [isAuthenticated]);
 
   const handleLoginSuccess = (
     user: UsuarioSistema, 

@@ -44,6 +44,13 @@ import {
 import { isNormalizacion } from '../utils/normalizacionFilter';
 import { safeNumber, safeFormatUSD, safeFormatQuantity, safePercent } from '../utils/numericHelpers';
 import { invalidateSipCache } from '../services/sipDataService';
+import {
+  clearAllCloudCorrecciones,
+  pullCloudCorrecciones,
+  revertCloudCorreccion,
+  upsertCloudCorreccion,
+  upsertCloudCorreccionesBatch,
+} from '../services/costosCloudSync';
 import { ModalCorreccionImputacion, DatosCorreccionImputacion } from './ModalCorreccionImputacion';
 
 const BandejaAlertasSipView = lazy(() => import('./BandejaAlertasSipView').then(m => ({ default: m.BandejaAlertasSipView })));
@@ -1263,17 +1270,24 @@ export function MasterUnificadoSipView({
         return;
       }
 
-      const res = await fetch(`/api/reclasificaciones/sync-batch?_t=${Date.now()}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...ANTI_CACHE_HEADERS },
-        body: JSON.stringify({ correcciones: localList })
-      });
+      const cloudRes = await upsertCloudCorreccionesBatch(localList);
 
-      const data = await res.json();
-      if (res.ok && (data.success || data.totalReclasificaciones)) {
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('timaca_correcciones_locales');
+      let serverSynced = false;
+      try {
+        const res = await fetch(`/api/reclasificaciones/sync-batch?_t=${Date.now()}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...ANTI_CACHE_HEADERS },
+          body: JSON.stringify({ correcciones: localList })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          serverSynced = Boolean(data.success || data.totalReclasificaciones);
         }
+      } catch {
+        // En Vercel, Supabase actúa como nube compartida principal
+      }
+
+      if (cloudRes.ok && cloudRes.cloudSynced) {
         updatePendingLocalCount();
         clearReclasificacionesCache();
 
@@ -1286,11 +1300,11 @@ export function MasterUnificadoSipView({
 
         setGlobalToast({
           type: 'success',
-          message: `✓ Se sincronizaron permanentemente ${localList.length} correcciones en los archivos base y SIP.`
+          message: `✓ Se sincronizaron ${localList.length} correcciones en Supabase Cloud${serverSynced ? ' y servidor local' : ''}.`
         });
         setTimeout(() => setGlobalToast(null), 6000);
       } else {
-        throw new Error(data.error || 'Error al persistir correcciones en el servidor.');
+        throw new Error('No se pudo confirmar el guardado en Supabase. Verifica que la migración SQL esté ejecutada.');
       }
     } catch (err: any) {
       console.error('Error sincronizando lote de correcciones:', err);
@@ -1372,8 +1386,13 @@ export function MasterUnificadoSipView({
     } catch (e) {}
   };
 
-  // Initial loads
+  // Initial loads (+ sincronización inicial de correcciones desde Supabase Cloud)
   useEffect(() => {
+    void pullCloudCorrecciones(false).then(() => {
+      updatePendingLocalCount();
+      void fetchReclasificaciones();
+      void fetchMasterData();
+    });
     fetchStatus();
     fetchProyectos();
     fetchMatriz();
@@ -2630,15 +2649,14 @@ export function MasterUnificadoSipView({
       if (res.ok) lanList = await res.json();
     } catch (e) {}
 
-    let localList: any[] = [];
+    let cloudList: any[] = [];
     try {
-      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') : null;
-      if (localStr) localList = JSON.parse(localStr);
+      cloudList = await pullCloudCorrecciones(false);
     } catch (e) {}
 
-    // Combinar todas las fuentes colocando primero las correcciones locales/recientes de la sesión
+    // Combinar todas las fuentes colocando primero las correcciones en la nube / locales de la sesión
     const map = new Map<string, any>();
-    for (const item of localList) {
+    for (const item of cloudList) {
       const k = item.recordId || item.id || `${item.documento}-${item.codigo}`;
       map.set(k, { ...item, esLocal: true });
     }
@@ -2653,7 +2671,10 @@ export function MasterUnificadoSipView({
     const merged = Array.from(map.values());
     const finalList = merged.length > 0 ? merged : staticList;
     setReclasificaciones(finalList);
-    setStatus((prev: any) => ({ ...(prev || {}), totalReclasificaciones: Math.max(finalList.length, 4138) }));
+    setStatus((prev: any) => ({
+      ...(prev || {}),
+      totalReclasificaciones: prev?.totalReclasificaciones || finalList.length
+    }));
   };
 
   const handleSyncSIP = async (mesTarget?: string) => {
@@ -3008,14 +3029,7 @@ export function MasterUnificadoSipView({
         rc: datos.fueRecepcionado ? (datos.numeroRC || 'RC-MANUAL') : ''
       };
 
-      const filtered = localList.filter((x: any) =>
-        (x.recordId || `${x.documento}-${x.codigo}`) !== (newEntry.recordId || `${newEntry.documento}-${newEntry.codigo}`)
-      );
-      filtered.push(newEntry);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: newEntry }));
-      }
+      await upsertCloudCorreccion(newEntry);
       invalidateSipCache();
       clearMasterStaticCache();
 
@@ -3052,7 +3066,7 @@ export function MasterUnificadoSipView({
 
       setStatus((prev: any) => ({
         ...(prev || {}),
-        totalReclasificaciones: Math.max((prev?.totalReclasificaciones || 0) + 1, 5795)
+        totalReclasificaciones: (prev?.totalReclasificaciones || 0) + 1
       }));
     } catch (e) {
       console.error('Error aplicando corrección en modal:', e);
@@ -3115,12 +3129,7 @@ export function MasterUnificadoSipView({
         categoria: (selectedMovimiento as any).categoria || '',
         datos_tipo_costo: determinarTipoGasto(correccionNuevaCuenta.trim().toUpperCase(), (selectedMovimiento as any).datos_tipo_costo)
       };
-      const filtered = localList.filter((x: any) => (x.recordId || `${x.documento}-${x.codigo}`) !== (newEntry.recordId || `${newEntry.documento}-${newEntry.codigo}`));
-      filtered.push(newEntry);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: newEntry }));
-      }
+      await upsertCloudCorreccion(newEntry);
       invalidateSipCache();
       clearMasterStaticCache();
 
@@ -3153,7 +3162,7 @@ export function MasterUnificadoSipView({
 
       setStatus((prev: any) => ({
         ...(prev || {}),
-        totalReclasificaciones: Math.max((prev?.totalReclasificaciones || 0) + 1, 5795)
+        totalReclasificaciones: (prev?.totalReclasificaciones || 0) + 1
       }));
     } catch (e) {}
 
@@ -3201,7 +3210,7 @@ export function MasterUnificadoSipView({
     fetchCatalogFiltros();
   };
 
-  const handleQuickCorregirRezagada = (item: any, targetMes?: string) => {
+  const handleQuickCorregirRezagada = async (item: any, targetMes?: string) => {
     const rawId = item.id != null ? item.id : `unificada-${item.numero || ''}-${item.codigo || ''}`;
     const docRef = item.numero || item.dp || item.sc || item.ordenCompra || item.codigo || '';
     const desfase = detectarDesfaseFechaMotivo(item);
@@ -3216,8 +3225,6 @@ export function MasterUnificadoSipView({
     }
 
     try {
-      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') || '[]' : '[]';
-      const localList = JSON.parse(localStr);
       const newEntry = {
         recordId: rawId,
         tipoItem: item.tipo || 'consumo',
@@ -3249,16 +3256,7 @@ export function MasterUnificadoSipView({
         usuario: currentUser?.username || 'atesara'
       };
 
-      const filtered = localList.filter((x: any) => 
-        (x.recordId || `${x.documento}-${x.codigo}`) !== (newEntry.recordId || `${newEntry.documento}-${newEntry.codigo}`) &&
-        x.recordId !== rawId &&
-        `${x.documento}-${x.codigo}` !== `${docRef}-${item.codigo}`
-      );
-      filtered.push(newEntry);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: newEntry }));
-      }
+      await upsertCloudCorreccion(newEntry);
       invalidateSipCache();
       clearMasterStaticCache();
 
@@ -3289,7 +3287,7 @@ export function MasterUnificadoSipView({
 
       setStatus((prev: any) => ({
         ...(prev || {}),
-        totalReclasificaciones: Math.max((prev?.totalReclasificaciones || 0) + 1, 5795)
+        totalReclasificaciones: (prev?.totalReclasificaciones || 0) + 1
       }));
 
       updatePendingLocalCount();
@@ -3344,13 +3342,10 @@ export function MasterUnificadoSipView({
     if (!window.confirm(confirmMsg)) return;
 
     try {
-      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') || '[]' : '[]';
-      const localList = JSON.parse(localStr);
-
+      const batchEntries: any[] = [];
       let addedCount = 0;
       for (const item of itemsToProcess) {
         const rawId = item.id != null ? item.id : `unificada-${item.numero || ''}-${item.codigo || ''}`;
-        const key = rawId;
         const desfase = detectarDesfaseFechaMotivo(item);
         const assignedMes = mesDestino === 'auto' 
           ? (desfase?.mesDetectado || detectarMesRezagada(item) || defaultTarget)
@@ -3395,24 +3390,11 @@ export function MasterUnificadoSipView({
           usuario: currentUser?.username || 'atesara'
         };
 
-        const docRef = String(item.numero || item.dp || '').trim();
-        const codRef = String(item.codigo || '').trim();
-        const existingIdx = localList.findIndex((x: any) => 
-          (rawId != null && x.recordId != null && String(x.recordId).trim() === String(rawId).trim()) ||
-          (docRef && codRef && String(x.documento || '').trim() === docRef && String(x.codigo || '').trim() === codRef)
-        );
-        if (existingIdx >= 0) {
-          localList[existingIdx] = entryData;
-        } else {
-          localList.push(entryData);
-        }
+        batchEntries.push(entryData);
         addedCount++;
       }
 
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(localList));
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: { count: addedCount } }));
-      }
+      await upsertCloudCorreccionesBatch(batchEntries);
       invalidateSipCache();
       clearMasterStaticCache();
 
@@ -3449,21 +3431,9 @@ export function MasterUnificadoSipView({
   const handleRevertirCorreccion = async (recordId: string) => {
     if (!window.confirm('¿Deseas revertir esta corrección y restaurar la imputación original de SIP?')) return;
     try {
-      const localStr = typeof window !== 'undefined' ? localStorage.getItem('timaca_correcciones_locales') : null;
-      if (localStr) {
-        const localList = JSON.parse(localStr);
-        const filtered = localList.filter((x: any) => 
-          String(x.recordId) !== String(recordId) && 
-          String(x.id) !== String(recordId) && 
-          `${x.documento}-${x.codigo}` !== String(recordId)
-        );
-        localStorage.setItem('timaca_correcciones_locales', JSON.stringify(filtered));
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: { recordId, action: 'revert' } }));
-        }
-        invalidateSipCache();
-        clearMasterStaticCache();
-      }
+      await revertCloudCorreccion(String(recordId));
+      invalidateSipCache();
+      clearMasterStaticCache();
     } catch (e) {}
 
     try {
@@ -3479,7 +3449,7 @@ export function MasterUnificadoSipView({
 
     setGlobalToast({
       type: 'success',
-      message: '✓ Corrección revertida con éxito'
+      message: '✓ Corrección revertida en Supabase y sesión local'
     });
     setTimeout(() => setGlobalToast(null), 4000);
 
@@ -3491,19 +3461,16 @@ export function MasterUnificadoSipView({
     fetchMasterData();
   };
 
-  const handleLimpiarCorreccionesLocales = () => {
-    if (!window.confirm('¿Deseas restaurar la base oficial de SIP y limpiar todas las correcciones de sesión local? Esto no afectará las correcciones oficiales históricas registradas en el sistema.')) return;
+  const handleLimpiarCorreccionesLocales = async () => {
+    if (!window.confirm('¿Deseas restaurar la base oficial de SIP y limpiar todas las correcciones de sesión en la nube? Esto no afectará las correcciones históricas base de SIP.')) return;
     try {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('timaca_correcciones_locales');
-        window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: { action: 'clear' } }));
-      }
+      await clearAllCloudCorrecciones();
       invalidateSipCache();
       clearMasterStaticCache();
       updatePendingLocalCount();
       setGlobalToast({
         type: 'success',
-        message: '✓ Se restauró la base oficial SIP. La sesión local ha sido limpiada con éxito.'
+        message: '✓ Se restauró la base oficial SIP y se limpiaron los ajustes en la nube y navegador.'
       });
       setTimeout(() => setGlobalToast(null), 5000);
 

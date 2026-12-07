@@ -220,10 +220,14 @@ export const InternosDanielaSuiteView: React.FC<InternosDanielaSuiteViewProps> =
   const handleToggleCapexFlota = async (cuentaAux: string, esCapex: boolean, motivo: string) => {
     setTogglingCuenta(cuentaAux);
     try {
-      setCapexFlotaLocalOverride(cuentaAux, esCapex);
+      setCapexFlotaLocalOverride(cuentaAux, esCapex, motivo);
       const res = await postToggleCapexFlota(cuentaAux, esCapex, selectedAno, selectedMes, motivo);
-      if (res?.cloudLocalOverride) {
-        setToastMsg(`Reclasificación de ${cuentaAux} (${esCapex ? 'CAPEX' : 'OPEX'}) aplicada en sesión cloud.`);
+      if (res?.cloudSaved) {
+        setToastMsg(`✓ Cuenta ${cuentaAux} guardada como ${esCapex ? 'CAPEX' : 'OPEX'} en Supabase (compartido en la nube).`);
+      } else if (res?.schemaMissing) {
+        setToastMsg(`Reclasificación de ${cuentaAux} guardada localmente. Ejecuta la migración SQL en Supabase para compartirla.`);
+      } else if (res?.cloudLocalOverride) {
+        setToastMsg(`Reclasificación de ${cuentaAux} (${esCapex ? 'CAPEX' : 'OPEX'}) aplicada en sesión local.`);
       } else {
         setToastMsg(`Cuenta ${cuentaAux} actualizada a ${esCapex ? 'CAPEX' : 'OPEX'}.`);
       }

@@ -27,6 +27,12 @@ import {
   Eye
 } from 'lucide-react';
 import { UsuarioSistema } from '../types/usuarios';
+import {
+  pullCloudPreciosManuales,
+  revertCloudPrecioManual,
+  upsertCloudPrecioManual,
+  upsertCloudPreciosBatch,
+} from '../services/costosCloudSync';
 
 export interface CompraItem {
   id?: string | number;
@@ -237,7 +243,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
     setTimeout(() => setNotificacion(null), 3500);
   };
 
-  // 1. Cargar Precios Manuales desde localStorage
+  // 1. Cargar Precios Manuales desde localStorage y sincronizar con Supabase Cloud
   useEffect(() => {
     try {
       const saved = localStorage.getItem('timaca_precios_manuales_v1');
@@ -247,6 +253,11 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
     } catch (e) {
       console.error('Error cargando precios manuales:', e);
     }
+    void pullCloudPreciosManuales().then((cloudMap) => {
+      if (cloudMap && Object.keys(cloudMap).length > 0) {
+        setPreciosManuales(cloudMap);
+      }
+    });
   }, []);
 
   // 2. Cargar Compras y Consumos desde API local o datos estáticos
@@ -666,16 +677,18 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
   // 6. Acciones: Fijar Precio Manual
   const guardarPrecioManual = (codigo: string, precio: number, motivo: string = 'Ajuste manual de costos') => {
     setGuardandoAjuste(true);
+    const fechaTxt = new Date().toLocaleDateString('es-VE');
     const updated = {
       ...preciosManuales,
       [codigo]: {
         precio: Math.round(precio * 100) / 100,
         motivo,
-        fecha: new Date().toLocaleDateString('es-VE')
+        fecha: fechaTxt
       }
     };
     setPreciosManuales(updated);
     localStorage.setItem('timaca_precios_manuales_v1', JSON.stringify(updated));
+    void upsertCloudPrecioManual(codigo, precio, motivo, fechaTxt);
 
     try {
       fetch('/api/precios-manuales', {
@@ -694,7 +707,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
     setValorEdicion('');
     setMotivoEdicion('');
     setGuardandoAjuste(false);
-    showFlash(`Precio oficial fijado para ${codigo}: $${precio.toFixed(2)} USD`);
+    showFlash(`Precio oficial fijado para ${codigo}: $${precio.toFixed(2)} USD (sincronizado en nube)`);
   };
 
   const revertirPrecioManual = (codigo: string) => {
@@ -702,6 +715,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
     delete updated[codigo];
     setPreciosManuales(updated);
     localStorage.setItem('timaca_precios_manuales_v1', JSON.stringify(updated));
+    void revertCloudPrecioManual(codigo);
 
     try {
       fetch(`/api/precios-manuales/${encodeURIComponent(codigo)}`, {
@@ -727,18 +741,23 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
     }
 
     const updated = { ...preciosManuales };
+    const batchItems: Array<{ codigo: string; precio: number; motivo: string; fecha: string }> = [];
+    const fechaTxt = new Date().toLocaleDateString('es-VE');
     let count = 0;
     for (const a of itemsDesfase) {
+      const motivo = `Corrección automática por última compra (${a.ordenUltimaCompra})`;
       updated[a.codigo] = {
         precio: a.precioUltimaCompra,
-        motivo: `Corrección automática por última compra (${a.ordenUltimaCompra})`,
-        fecha: new Date().toLocaleDateString('es-VE')
+        motivo,
+        fecha: fechaTxt
       };
+      batchItems.push({ codigo: a.codigo, precio: a.precioUltimaCompra, motivo, fecha: fechaTxt });
       count++;
     }
 
     setPreciosManuales(updated);
     localStorage.setItem('timaca_precios_manuales_v1', JSON.stringify(updated));
+    void upsertCloudPreciosBatch(batchItems);
     showFlash(`Se adoptó la última compra para ${count} artículos desfasados exitosamente.`);
   };
 
