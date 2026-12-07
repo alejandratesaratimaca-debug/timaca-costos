@@ -4,7 +4,8 @@ import {
   getActiveTunnel,
   getLiveBatches,
   syncLiveFromSip,
-  mergeWithLiveBatches
+  mergeWithLiveBatches,
+  fetchLiveCuentasAuxiliares
 } from './_sipLiveHelper.js';
 
 const cdnJsonCache = new Map();
@@ -136,6 +137,28 @@ export default async function handler(req, res) {
         categorias: []
       });
       return res.status(200).json(filtros);
+    }
+
+    // E2. CUENTAS AUXILIARES DEFINICIONES (En vivo desde túnel SIP con respaldo snapshot)
+    if (pathname === 'cuentas-auxiliares-definiciones') {
+      try {
+        const live = await fetchLiveCuentasAuxiliares();
+        if (live && live.success) {
+          return res.status(200).json(live);
+        }
+      } catch {}
+      const snap = await readJsonFile('cuentas_auxiliares.json', req, {
+        success: false,
+        totalActivas: 0,
+        totalInactivas: 0,
+        totalDefinidas: 0,
+        syncedLive: false,
+        syncError: 'Túnel SIP no disponible',
+        lastSync: '',
+        grupos: [],
+        cuentas: [],
+      });
+      return res.status(200).json(snap);
     }
 
     // E. RECLASIFICACIONES / CORRECCIONES

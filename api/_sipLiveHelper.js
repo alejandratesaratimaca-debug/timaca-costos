@@ -765,3 +765,112 @@ export function mergeWithLiveBatches(baseItems, batches, kind) {
   }
   return merged;
 }
+
+const CLASIF_LABELS = {
+  I: 'Proyectos Internos',
+  X: 'Proyectos Externos',
+  E: 'Estructura',
+  O: 'Operativo',
+};
+
+const CLASIF_SUBTITLES = {
+  I: 'Inversión y proyectos propios de TIMACA',
+  X: 'Obras y contratos con clientes externos',
+  E: 'Gastos administrativos, dirección y estructura',
+  O: 'Operación, mantenimiento de flota e infraestructura',
+};
+
+export async function fetchLiveCuentasAuxiliares() {
+  const tunnel = await getActiveTunnel();
+  if (!tunnel?.online || !tunnel?.tunnelUrl) {
+    return { success: false, error: 'Túnel SIP fuera de línea' };
+  }
+
+  const loginUrl = `${tunnel.tunnelUrl}/api/acceso/entrar`;
+  const loginResp = await fetchWithRetry(
+    loginUrl,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ login: SIP_USER, clave: SIP_PASSWORD }),
+      signal: AbortSignal.timeout(12000),
+    },
+    1
+  );
+  if (!loginResp.ok) {
+    return { success: false, error: `Error autenticando en SIP (${loginResp.status})` };
+  }
+  const cookieHeader = extractCookies(loginResp);
+  const sipHeaders = {
+    Accept: 'application/json',
+    ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+  };
+
+  const url = `${tunnel.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
+  const res = await fetchWithRetry(url, { headers: sipHeaders, signal: AbortSignal.timeout(15000) }, 1);
+  if (!res.ok) {
+    return { success: false, error: `SIP respondió HTTP ${res.status} en cuentas-auxiliares` };
+  }
+  const raw = await res.json();
+  const list = Array.isArray(raw) ? raw : (raw?.datos || []);
+  const nowIso = new Date().toISOString();
+
+  const cuentas = [];
+  const gruposMap = { I: [], X: [], E: [], O: [] };
+  let activas = 0;
+  let inactivas = 0;
+
+  for (const item of list) {
+    const claves = item?.claves || [];
+    const vals = item?.valores || [];
+    if (claves.length < 2) continue;
+    const empresa = Number(claves[0] || 1);
+    const cuenta_aux = String(claves[1] || '').trim().toUpperCase();
+    if (!cuenta_aux) continue;
+    const clasif_code = String(vals[0] || '').trim().toUpperCase();
+    const cuenta_contable = String(vals[1] || '').trim();
+    const nombre = String(vals[2] || '').trim();
+    const estatus = String(vals[3] || '').trim().toUpperCase();
+    const nombre_corto = String(vals[4] || '').trim();
+    const clasificacion = CLASIF_LABELS[clasif_code] || 'Sin Clasificar';
+
+    const row = {
+      empresa,
+      cuenta_aux,
+      clasif_code,
+      clasificacion,
+      cuenta_contable,
+      nombre,
+      estatus,
+      nombre_corto,
+      updated_at: nowIso,
+    };
+    cuentas.push(row);
+    if (estatus === 'A') {
+      activas += 1;
+      if (gruposMap[clasif_code]) gruposMap[clasif_code].push(row);
+    } else {
+      inactivas += 1;
+    }
+  }
+
+  const grupos = ['I', 'X', 'E', 'O'].map((k) => ({
+    key: k,
+    titulo: CLASIF_LABELS[k],
+    subtitulo: CLASIF_SUBTITLES[k],
+    count: gruposMap[k].length,
+    cuentas: gruposMap[k],
+  }));
+
+  return {
+    success: true,
+    totalActivas: activas,
+    totalInactivas: inactivas,
+    totalDefinidas: cuentas.length,
+    syncedLive: true,
+    syncError: null,
+    lastSync: nowIso,
+    grupos,
+    cuentas,
+  };
+}
