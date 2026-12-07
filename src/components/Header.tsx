@@ -47,11 +47,14 @@ interface HeaderProps {
 
 const MENU_EXTERNOS = [
   { id: 'dashboard', label: 'Tablero Ejecutivo', icon: LayoutDashboard, title: 'Resumen General, Evolución Mes a Mes y Control Semanal' },
-  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' },
-  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares SIP', icon: BookOpen, title: 'Definiciones y Clasificación Oficial SIP (I / X / E / O)' },
   { id: 'proyectos', label: 'Matriz de Costos por Proyecto', icon: TableProperties, title: 'Cuentas Auxiliares, Matriz de Proyectos y Auditoría por Categoría' },
   { id: 'mano-obra', label: 'Mano de Obra (MOD)', icon: Clock, title: 'Mano de Obra Directa, Devengo 30/31 Días y Carga RRHH' },
-  { id: 'informe', label: 'Presentación PPT', icon: Presentation, title: 'Presentación Ejecutiva PPT' }
+  { id: 'horas-maquina', label: 'Horas Máquina', icon: Truck, title: 'Detalle de Horas Máquina y Horómetros en Proyectos Externos' },
+  { id: 'costos-indirectos', label: 'Costos Indirectos', icon: Layers, title: 'Auditoría de Costos Indirectos y Prorrateo' },
+  { id: 'informe', label: 'Presentación PPT', icon: Presentation, title: 'Presentación Ejecutiva PPT' },
+  { id: 'catalogo-precios', label: 'Catálogo de Precios', icon: DollarSign, title: 'Auditoría de Precios SIP (OC vs Despachos)' },
+  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares SIP', icon: BookOpen, title: 'Definiciones y Clasificación Oficial SIP (I / X / E / O)' },
+  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' }
 ];
 
 const MENU_INTERNOS = [

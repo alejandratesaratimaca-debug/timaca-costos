@@ -59,29 +59,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setMobileOpen
 }) => {
   const esInternos = entornoActivo === 'internos';
+  const [externosMenuOpen, setExternosMenuOpen] = useState<boolean>(true);
   const [internosMenuOpen, setInternosMenuOpen] = useState<boolean>(true);
 
   // Manejador centralizado de navegación
   const handleNav = (tabId: string, modulo: SuiteModulo = 'costos', entorno?: 'externos' | 'internos') => {
     onCambiarModulo(modulo);
-    if (entorno) {
+    if (entorno && entorno !== entornoActivo) {
       onCambiarEntorno(entorno);
     }
     setActiveTab(tabId);
     setMobileOpen(false);
   };
 
-  // Ítems principales de SIGMA (Proyectos Externos, Herramientas y Master SIP)
-  const NAV_ITEMS = [
+  // 1. PROYECTOS EXTERNOS (SIGMA: Obras, MOD, Horas Máquina, Costos Indirectos, PPT)
+  const PROYECTOS_EXTERNOS_ITEMS = [
     {
       id: 'dashboard',
       label: 'Tablero Ejecutivo',
-      sublabel: 'Resumen de Obras y Costos',
+      sublabel: 'Resumen Obras, Meses y Semanas',
       icon: LayoutDashboard,
-      color: '#0f1e36',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-slate-900/10',
       bgInactive: 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/80',
-      isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'dashboard',
+      isActive: moduloActivo === 'costos' && !esInternos && (activeTab === 'dashboard' || activeTab === 'meses' || activeTab === 'semanas'),
       onClick: () => handleNav('dashboard', 'costos', 'externos')
     },
     {
@@ -89,7 +89,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Presentación Gerencial (PPT)',
       sublabel: 'Dossier de Láminas Ejecutivas',
       icon: Presentation,
-      color: '#06b6d4',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-cyan-500/30',
       bgInactive: 'bg-cyan-50 text-cyan-700 hover:bg-cyan-100 border border-cyan-200/80',
       isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'informe',
@@ -100,18 +99,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Matriz Proyectos & Categorías',
       sublabel: 'Cuentas Auxiliares y 5 Rubros',
       icon: TableProperties,
-      color: '#0d9488',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-teal-500/30',
       bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
-      isActive: moduloActivo === 'costos' && (activeTab === 'proyectos' || activeTab === 'matriz-proyectos' || activeTab === 'categorias' || activeTab === 'desglose-partida'),
+      isActive: moduloActivo === 'costos' && !esInternos && (activeTab === 'proyectos' || activeTab === 'matriz-proyectos' || activeTab === 'categorias' || activeTab === 'desglose-partida'),
       onClick: () => handleNav('proyectos', 'costos', 'externos')
     },
+    {
+      id: 'mano-obra',
+      label: 'Mano de Obra (MOD)',
+      sublabel: 'Devengo 30/31 Días y Nómina RRHH',
+      icon: Clock,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-emerald-500/30',
+      bgInactive: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/80',
+      isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'mano-obra',
+      onClick: () => handleNav('mano-obra', 'costos', 'externos')
+    },
+    {
+      id: 'horas-maquina',
+      label: 'Horas Máquina',
+      sublabel: 'Equipos, Grúas y Horómetros',
+      icon: Truck,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-purple-500/30',
+      bgInactive: 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/80',
+      isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'horas-maquina',
+      onClick: () => handleNav('horas-maquina', 'costos', 'externos')
+    },
+    {
+      id: 'costos-indirectos',
+      label: 'Costos Indirectos',
+      sublabel: '15 Rubros Oficiales y Prorrateo',
+      icon: Layers,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-amber-500/30',
+      bgInactive: 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/80',
+      isActive: moduloActivo === 'costos' && !esInternos && activeTab === 'costos-indirectos',
+      onClick: () => handleNav('costos-indirectos', 'costos', 'externos')
+    },
+    {
+      id: 'catalogo-precios',
+      label: 'Catálogo de Precios SIP',
+      sublabel: 'Auditoría OC vs Despachos',
+      icon: DollarSign,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-sky-500/30',
+      bgInactive: 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'catalogo-precios',
+      onClick: () => handleNav('catalogo-precios', 'costos')
+    }
+  ];
+
+  // 2. SUITE OPERATIVA Y MAESTRO SIP
+  const OPERATIVA_ITEMS = [
     {
       id: 'herramientas',
       label: 'Herramientas & Taller',
       sublabel: 'Control de 40 Cajas Calibradas',
       icon: Wrench,
-      color: '#2563eb',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-blue-500/30',
       bgInactive: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80',
       isActive: moduloActivo === 'herramientas',
@@ -122,7 +163,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Cuentas Auxiliares SIP',
       sublabel: 'Clasificación Oficial I / X / E / O',
       icon: BookOpen,
-      color: '#0d9488',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-teal-500/30',
       bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
       isActive: moduloActivo === 'costos' && activeTab === 'cuentas-auxiliares',
@@ -133,7 +173,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Master Unificado SIP',
       sublabel: 'Sábana 147k filas y Vales en Vivo',
       icon: Database,
-      color: '#4f46e5',
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-indigo-500/30',
       bgInactive: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80',
       isActive: moduloActivo === 'costos' && (activeTab === 'unificada-sip' || activeTab === 'unificada-consumos' || activeTab === 'unificada-compras' || activeTab === 'unificada-correcciones'),
@@ -282,54 +321,75 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* ================= LISTADO DE MÓDULOS SQUIRCLE PASTEL ================= */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden p-2.5 space-y-2 scrollbar-thin scrollbar-thumb-slate-200">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = item.isActive;
-
-            return (
-              <button
-                key={item.id}
-                onClick={item.onClick}
-                className={`w-full flex items-center rounded-2xl transition-all cursor-pointer group ${
-                  isCollapsed ? 'justify-center p-1' : 'gap-3 p-2 text-left'
-                } ${
-                  active 
-                    ? item.bgActive 
-                    : `${item.bgInactive} hover:scale-[1.02]`
-                }`}
-                title={item.label}
-              >
-                {/* Ícono Squircle */}
-                <div 
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform ${
-                    active 
-                      ? 'bg-white/10 text-white' 
-                      : ''
-                  }`}
+          {/* ================= 1. PROYECTOS EXTERNOS (ARRIBA) ================= */}
+          {currentUser?.permisos?.ambitoEdicion !== 'internos' && (
+            <div className="space-y-1.5">
+              {!isCollapsed ? (
+                <button
+                  type="button"
+                  onClick={() => setExternosMenuOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer text-left"
                 >
-                  <Icon className="w-5 h-5" />
-                </div>
-
-                {/* Etiquetas completas cuando está expandido */}
-                {!isCollapsed && (
-                  <div className="min-w-0 flex-1">
-                    <span className={`font-bold text-xs block truncate ${
-                      active ? 'text-white' : 'text-slate-900'
-                    }`}>
-                      {item.label}
-                    </span>
-                    <span className={`text-[10px] block truncate ${
-                      active ? 'text-slate-300' : 'text-slate-500'
-                    }`}>
-                      {item.sublabel}
-                    </span>
+                  <div>
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">
+                      Proyectos Externos
+                    </div>
+                    <div className="text-xs font-bold text-[#0f2952]">
+                      Obras, MOD, HM &amp; Indirectos
+                    </div>
                   </div>
-                )}
-              </button>
-            );
-          })}
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${externosMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+              ) : (
+                <div className="text-center text-[9px] font-extrabold uppercase tracking-wider text-blue-600 py-1">
+                  EXT
+                </div>
+              )}
 
-          {/* ================= SECCIÓN PROYECTOS INTERNOS (MENÚ DANIELA) ================= */}
+              {(externosMenuOpen || isCollapsed) && (
+                <div className="space-y-1.5">
+                  {PROYECTOS_EXTERNOS_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.isActive;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={item.onClick}
+                        className={`w-full flex items-center rounded-2xl transition-all cursor-pointer group ${
+                          isCollapsed ? 'justify-center p-1' : 'gap-2.5 p-2 text-left'
+                        } ${
+                          active
+                            ? item.bgActive
+                            : `${item.bgInactive} hover:scale-[1.01]`
+                        }`}
+                        title={item.label}
+                      >
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform ${
+                            active ? 'bg-white/10 text-white' : ''
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        {!isCollapsed && (
+                          <div className="min-w-0 flex-1">
+                            <span className={`font-bold text-xs block truncate ${active ? 'text-white' : 'text-slate-900'}`}>
+                              {item.label}
+                            </span>
+                            <span className={`text-[10px] block truncate ${active ? 'text-slate-300' : 'text-slate-500'}`}>
+                              {item.sublabel}
+                            </span>
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= 2. PROYECTOS INTERNOS (MENÚ DANIELA) ================= */}
           {currentUser?.permisos?.ambitoEdicion !== 'externos' && (
             <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-1.5">
               {!isCollapsed ? (
@@ -410,6 +470,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
           )}
+
+          {/* ================= 3. SUITE OPERATIVA Y MAESTRO SIP ================= */}
+          <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-1.5">
+            {!isCollapsed && (
+              <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Herramientas y Maestro SIP
+              </div>
+            )}
+            {OPERATIVA_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = item.isActive;
+              return (
+                <button
+                  key={item.id}
+                  onClick={item.onClick}
+                  className={`w-full flex items-center rounded-2xl transition-all cursor-pointer group ${
+                    isCollapsed ? 'justify-center p-1' : 'gap-2.5 p-2 text-left'
+                  } ${
+                    active
+                      ? item.bgActive
+                      : `${item.bgInactive} hover:scale-[1.01]`
+                  }`}
+                  title={item.label}
+                >
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform ${
+                      active ? 'bg-white/10 text-white' : ''
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  {!isCollapsed && (
+                    <div className="min-w-0 flex-1">
+                      <span className={`font-bold text-xs block truncate ${active ? 'text-white' : 'text-slate-900'}`}>
+                        {item.label}
+                      </span>
+                      <span className={`text-[10px] block truncate ${active ? 'text-slate-300' : 'text-slate-500'}`}>
+                        {item.sublabel}
+                      </span>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* ================= FOOTER DEL SIDEBAR: USUARIO / SESIÓN ================= */}

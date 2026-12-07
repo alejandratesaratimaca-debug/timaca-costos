@@ -143,12 +143,11 @@ const ENTORNO_STORAGE_KEY = 'TIMACA_ENTORNO_ACTIVO';
 const MODULO_STORAGE_KEY = 'TIMACA_MODULO_SUITE_ACTIVO';
 
 function AppContent() {
-  // Estado del Menú Lateral (Sidebar): Expandido por defecto en Internos para mostrar Proyectos Internos
+  // Estado del Menú Lateral (Sidebar): Expandido por defecto para mostrar Proyectos Externos y Proyectos Internos
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('TIMACA_SIDEBAR_COLLAPSED');
     if (saved !== null) return saved === 'true';
-    const savedEntorno = localStorage.getItem(ENTORNO_STORAGE_KEY);
-    return savedEntorno !== 'internos';
+    return false;
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -350,14 +349,9 @@ function AppContent() {
     setEntornoActivoState(chosen);
     localStorage.setItem(ENTORNO_STORAGE_KEY, chosen);
 
-    // Si entra a Proyectos Internos, mostrar el menú lateral expandido con los módulos gerenciales
-    if (chosen === 'internos') {
-      setSidebarCollapsed(false);
-      localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', 'false');
-    } else {
-      setSidebarCollapsed(true);
-      localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', 'true');
-    }
+    // Mantener menú lateral expandido por defecto para acceso directo a Externos e Internos
+    setSidebarCollapsed(false);
+    localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', 'false');
 
     if (targetTab) {
       setActiveTab(targetTab);
@@ -778,6 +772,32 @@ function AppContent() {
             {/* 3. MÓDULO MANO DE OBRA (MOD) */}
             {activeTab === 'mano-obra' && (
               <ManoObraDiariaView onVolver={() => setActiveTab('dashboard')} />
+            )}
+
+            {/* 3B. MÓDULO HORAS MÁQUINA */}
+            {activeTab === 'horas-maquina' && (
+              <CategoriaDetalleView
+                initialCategoria="Horas Maquina"
+                onVolver={() => setActiveTab('dashboard')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
+                }}
+              />
+            )}
+
+            {/* 3C. MÓDULO COSTOS INDIRECTOS */}
+            {activeTab === 'costos-indirectos' && (
+              <CategoriaDetalleView
+                initialCategoria="Costos Indirectos"
+                onVolver={() => setActiveTab('dashboard')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
+                }}
+              />
             )}
 
             {/* 4. MÓDULO PRESENTACIÓN EJECUTIVA */}
