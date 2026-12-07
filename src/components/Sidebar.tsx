@@ -28,7 +28,8 @@ import {
   HardHat,
   Boxes,
   ShoppingBag,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Wrench
 } from 'lucide-react';
 
 interface SidebarProps {
