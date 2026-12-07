@@ -1,0 +1,735 @@
+// Helper compartido para sincronización en vivo con SIP vía Túnel Cloudflare + persistencia en Supabase.
+// Usado exclusivamente en Vercel Serverless (nunca empaquetado en el cliente).
+
+const SPANISH_MONTHS = {
+  1: 'enero', 2: 'febrero', 3: 'marzo', 4: 'abril',
+  5: 'mayo', 6: 'junio', 7: 'julio', 8: 'agosto',
+  9: 'septiembre', 10: 'octubre', 11: 'noviembre', 12: 'diciembre'
+};
+
+const MONTH_NAME_TO_NUM = Object.fromEntries(
+  Object.entries(SPANISH_MONTHS).map(([num, name]) => [name, Number(num)])
+);
+
+const INFRA_ACCOUNTS = new Set([
+  'EE-G-C-016', 'EE-H-C-015', 'TT-A-C-207', 'TT-A-C-208',
+  'TT-G-C-032', 'TT-H-C-031', 'SS-G-C-025', 'SS-H-C-024',
+  'TT-G-C-034', 'TT-H-C-033', 'TT-I-C-033'
+]);
+
+const CUENTAS_OFICIALES = {
+  'TTI-C-0113': 'Construcción Nuevos Galpones ECO',
+  'TTI-C-0095': 'Obra civil Edificio Administrativo',
+  'TTI-C-0097': 'Desarrollo de centro de visualización de información (Galpón 11)',
+  'TTI-C-0098': 'Adquisición, instalación y puesta en marcha de gruas puente',
+  'TTI-C-0099': 'Adquisición, instalación y puesta en marcha de pantografos',
+  'TTI-C-0100': 'Adquisicion de proyectadoras y mezcladoras de refractario',
+  'TTI-C-0101': 'Adquisición de maquinas vulcanizadoras en caliente',
+  'TTI-C-0102': 'Renovación garita de acceso Timaca',
+  'TTI-C-0103': 'Fabricación de banco de pruebas de válvulas de derivación',
+  'TTI-C-0104': 'Reacondicionamiento Grúas Torres Liebherr (Pellas 2)',
+  'TTI-C-0105': 'Adecuación patio externo Timaca',
+  'TTI-C-0106': 'Adecuación área de lavado equipos móviles',
+  'TTI-C-0107': 'Fabricación de zona de resguardo de equipos móviles (Patio almacén central)',
+  'TTI-C-0108': 'Adecuación de banco de pruebas de motores eléctricos 440v',
+  'TTI-C-0109': 'Adquisición de máquinas balanceadoras',
+  'TTI-C-0111': 'Montaje y puesta en marcha de 2 bancos de prueba para motores, bombas y reductores.',
+  'TSI-T-0108': 'Construcción Galpones TIMACA Cant. 04',
+  'MOVILIZACIONES': 'MOVILIZACIONES DE CHOFERES',
+  'EQUIPOS EXTERNOS': 'Mantto Equipos Externos'
+};
+
+const ACCOUNT_ALIASES = {
+  'TSI-T-0103': ['TT-A-C-505', 'Departamento de Fabricación', 'Admon'],
+  'EE-A-C-507': ['EE-A-C-510', 'Sección Mantenimiento Mecánico', 'Admon'],
+  'EE-A-C-511': ['EE-A-C-510', 'Sección Mantenimiento Mecánico', 'Admon']
+};
+
+const MATERIAL_PREFIXES = ['RP', 'MA', 'CO', 'AC', 'HE', 'SI', 'EQ', 'TL'];
+const SERVICIO_KEYWORDS = [
+  'SERVICIO', 'ALQUILER', 'TRANSPORTE', 'FLETE',
+  'IMPORTACION', 'HONORARIOS', 'MANTENIMIENTO', 'REPARACION'
+];
+const CANCELLED_STATUSES = new Set(['ANULADO', 'ANULADA', 'RECHAZADA']);
+const APPROVED_OC_STATUSES = new Set([
+  'APROBADO', 'APROBADA', 'CONFORMADA', 'RECEPCIONADA',
+  'RECEPCION PARCIAL', 'FINALIZADO', 'FINALIZADA'
+]);
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://apwohxxbenrizyuibmst.supabase.co').replace(/\/+$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_rYUYypBWwijf6TI_bkjf6g_xAbfvx_k';
+
+function supabaseHeaders(extra = {}) {
+  return {
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    ...extra
+  };
+}
+
+function toNumber(val) {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  let s = String(val).trim();
+  if (!s) return 0;
+  if (s.includes(',') && s.includes('.')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else if (s.includes(',')) {
+    s = s.replace(',', '.');
+  }
+  const n = Number(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function round4(n) {
+  return Math.round((Number(n) || 0) * 10000) / 10000;
+}
+
+function isoWeekNumber(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate || '');
+  if (!m) return 1;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+}
+
+function parseSipDate(raw, defaultToday = false) {
+  const s = String(raw || '').trim();
+  if (!s) {
+    if (!defaultToday) return { iso: '', ano: 2026, mes: '', semana: 0 };
+    const now = new Date();
+    const y = now.getUTCFullYear();
+    const m = now.getUTCMonth() + 1;
+    const d = now.getUTCDate();
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return { iso, ano: y, mes: SPANISH_MONTHS[m] || 'diciembre', semana: isoWeekNumber(iso) };
+  }
+  let y, m, d;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  const latMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+  if (isoMatch) {
+    y = Number(isoMatch[1]);
+    m = Number(isoMatch[2]);
+    d = Number(isoMatch[3]);
+  } else if (latMatch) {
+    d = Number(latMatch[1]);
+    m = Number(latMatch[2]);
+    y = Number(latMatch[3]);
+  } else {
+    return defaultToday ? parseSipDate('', true) : { iso: '', ano: 2026, mes: '', semana: 0 };
+  }
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return {
+    iso,
+    ano: y,
+    mes: SPANISH_MONTHS[m] || 'diciembre',
+    semana: isoWeekNumber(iso)
+  };
+}
+
+function normalizeDateInput(val, fallbackIso) {
+  const s = String(val || '').trim();
+  if (!s) return fallbackIso;
+  const p = parseSipDate(s, false);
+  return p.iso || fallbackIso;
+}
+
+function inferTipoCosto(cuenta, desc = '') {
+  if (!cuenta) return 'Otros-Otros';
+  const c = cuenta.trim().toUpperCase();
+  if (INFRA_ACCOUNTS.has(c)) return 'Mantto Infraestructura (OPEX)';
+  if (
+    c.startsWith('EEI') || c.startsWith('TT-F') || c.startsWith('EEA') ||
+    c.startsWith('EEM') || c.startsWith('EEE-C') || c.startsWith('TF-I-C-G') ||
+    ['-GR', '-GP', '-ML', '-CA', '-BS', '-CH', '-RM', '-MC', '-VH', '-PA',
+     '-TR', '-MN', '-RE', '-EX', '-CO', '-MS', '-MB', '-GE', '-HL', '-TL', '-PC']
+      .some((tok) => c.includes(tok))
+  ) {
+    return 'Mantto Flota (OPEX)';
+  }
+  if (['EE-G', 'EE-H', 'TT-G', 'TT-H', 'SS-G', 'SS-H', 'TT-I', 'TF-I'].some((p) => c.startsWith(p))) {
+    return 'Mantto Infraestructura (OPEX)';
+  }
+  if (['TT-S', 'AE-S', 'EE-S'].some((p) => c.startsWith(p)) || c.includes('SOCIO')) {
+    return 'Socio';
+  }
+  if (['TT-A', 'AE-A', 'EE-A', 'SS-A'].some((p) => c.startsWith(p)) || c.includes('ADMON') || c.includes('ADMIN')) {
+    return 'Admon';
+  }
+  if (['TTI', 'ESI', 'TSI', 'STI'].some((p) => c.startsWith(p))) return 'Interno';
+  if (['TTE', 'EEE', 'ESE', 'ETE', 'EES'].some((p) => c.startsWith(p))) return 'Externo';
+  const d = String(desc || '').toUpperCase();
+  if (d.includes('GALPON') || d.includes('INFRAESTRUCTURA')) return 'Mantto Infraestructura (OPEX)';
+  return 'Interno';
+}
+
+function inferTipoEquipo(cuenta) {
+  if (!cuenta) return '';
+  const c = cuenta.trim().toUpperCase();
+  if (c.includes('-GP') || c.includes('PUENTE')) return 'Gruas Puente';
+  if (c.includes('TL0') || c.includes('TL-0') || c.includes('RADIAL')) return 'Taladro Radial';
+  if (c.includes('BANDERA') || (c >= 'SS-H-C-016' && c <= 'SS-H-C-019')) return 'Gruas Bandera';
+  if (c.includes('PC0') || c.includes('PANTOGRAFO') || c.includes('TT-F-PC')) return 'Pantógrafos';
+  if (['-GR', 'LIEBHERR', 'GROVE', 'DEMAG'].some((x) => c.includes(x))) return 'Gruas';
+  if (c.includes('-BS') || c.includes('BUS')) return 'Autobuses';
+  if (c.includes('-CA') || c.includes('CARGO')) return 'Camiones';
+  if (c.includes('-CH') || c.includes('CHUTO')) return 'Chutos';
+  if (c.includes('-VH') || c.includes('MAZDA')) return 'Vehiculos livianos';
+  if (['-MN', '-RE', '-TR', '-EX', '-PA', 'CASE', 'CAT'].some((x) => c.includes(x))) return 'Equipos especiales';
+  if (c.includes('-RM') || c.includes('REMOLQUE')) return 'Semirremolques';
+  return '';
+}
+
+function isServicioItem(codigoUp, catUp, descUp) {
+  if (catUp.includes('SERVICIO') || codigoUp.startsWith('SE')) return true;
+  if (MATERIAL_PREFIXES.some((p) => codigoUp.startsWith(p))) return false;
+  return SERVICIO_KEYWORDS.some((kw) => descUp.includes(kw));
+}
+
+function extractSolicitante(item) {
+  const creada = String(item.creadaPor || '').trim();
+  const mot = String(item.motivo || '').trim();
+  if (mot) {
+    const m = /solicit(?:ad[oa]|ante)\s*(?:por)?[:\s]+([^\n\r,–-]+)/i.exec(mot);
+    if (m && m[1] && m[1].trim()) return m[1].trim();
+  }
+  return creada || String(item.comprador || '').trim() || String(item.proveedor || '').trim();
+}
+
+export async function getActiveTunnel() {
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/costos_sip_tunnel?select=*&is_active=eq.true&order=last_heartbeat.desc&limit=5`;
+    const resp = await fetch(url, { headers: supabaseHeaders(), signal: AbortSignal.timeout(4500) });
+    if (!resp.ok) {
+      const txt = await resp.text();
+      if (resp.status === 404 || txt.includes('PGRST205') || txt.includes('does not exist')) {
+        return { online: false, tableMissing: true };
+      }
+      return { online: false, error: `Supabase HTTP ${resp.status}` };
+    }
+    const rows = await resp.json();
+    const nowMs = Date.now();
+    const fresh = (Array.isArray(rows) ? rows : []).filter((r) => {
+      const hb = Date.parse(r.last_heartbeat || '');
+      return r.tunnel_url && Number.isFinite(hb) && (nowMs - hb) <= 135000;
+    });
+
+    if (fresh.length === 0) {
+      return { online: false, lastSeen: rows?.[0]?.last_heartbeat || null };
+    }
+    const primary = fresh[0];
+    return {
+      online: true,
+      slotId: primary.id,
+      tunnelUrl: String(primary.tunnel_url).replace(/\/+$/, ''),
+      operatorName: primary.operator_name || primary.machine_name || 'Operador SIP',
+      machineName: primary.machine_name || '',
+      sipOrigin: primary.sip_origin || '',
+      lastHeartbeat: primary.last_heartbeat,
+      candidates: fresh
+    };
+  } catch (err) {
+    return { online: false, error: err.message };
+  }
+}
+
+export async function getLiveBatches({ ano = 2026, metadataOnly = false } = {}) {
+  try {
+    const cols = metadataOnly
+      ? 'batch_key,ano,mes,desde,hasta,synced_at,synced_by,via_operator,stats'
+      : '*';
+    const filterAno = ano && ano !== 'todos' ? `&ano=eq.${Number(ano)}` : '';
+    const url = `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?select=${cols}${filterAno}&order=synced_at.desc`;
+    const resp = await fetch(url, { headers: supabaseHeaders(), signal: AbortSignal.timeout(6000) });
+    if (!resp.ok) return [];
+    const rows = await resp.json();
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+function extractCookies(resp) {
+  if (typeof resp.headers.getSetCookie === 'function') {
+    const arr = resp.headers.getSetCookie();
+    if (arr && arr.length) return arr.map((c) => c.split(';')[0]).join('; ');
+  }
+  const raw = resp.headers.get('set-cookie');
+  if (!raw) return '';
+  return raw
+    .split(/,(?=\s*[a-zA-Z0-9_.-]+=)/)
+    .map((c) => c.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
+export async function syncLiveFromSip({
+  inicio,
+  hasta,
+  mesKey,
+  ano = 2026,
+  proyectosMeta = [],
+  requestedBy = 'Vercel En Vivo'
+}) {
+  const sipUser = process.env.SIP_USER || '';
+  const sipPass = process.env.SIP_PASS || '';
+  if (!sipUser || !sipPass) {
+    return {
+      success: false,
+      configMissing: true,
+      error: 'Faltan variables SIP_USER / SIP_PASS en la configuración de Vercel.'
+    };
+  }
+
+  const tunnel = await getActiveTunnel();
+  if (!tunnel.online) {
+    return {
+      success: false,
+      tunnelOffline: true,
+      tableMissing: Boolean(tunnel.tableMissing),
+      error: tunnel.tableMissing
+        ? 'Falta ejecutar el SQL de costos_sip_tunnel en Supabase.'
+        : 'El conector de Jessica/Alejandra no está encendido en este momento.'
+    };
+  }
+
+  const nowParsed = parseSipDate('', true);
+  const targetMes = (mesKey || nowParsed.mes || 'diciembre').toLowerCase();
+  const targetNum = MONTH_NAME_TO_NUM[targetMes] || (nowParsed.ano === Number(ano) ? 12 : 12);
+  const defaultDesde = `${ano}-${String(targetNum).padStart(2, '0')}-01`;
+  const lastDayOfMonth = new Date(Date.UTC(Number(ano), targetNum, 0)).getUTCDate();
+  const defaultHasta = `${ano}-${String(targetNum).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
+
+  const desdeIso = normalizeDateInput(inicio, defaultDesde);
+  const hastaIso = normalizeDateInput(hasta, defaultHasta);
+
+  // 1. Login en SIP a través del túnel Cloudflare
+  const loginResp = await fetch(`${tunnel.tunnelUrl}/api/acceso/entrar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ login: sipUser, clave: sipPass }),
+    signal: AbortSignal.timeout(12000)
+  });
+
+  const loginText = await loginResp.text();
+  if (!loginResp.ok) {
+    return {
+      success: false,
+      tunnelOffline: loginResp.status === 502 || loginResp.status === 530,
+      error: `Error autenticando en SIP vía túnel (HTTP ${loginResp.status}): ${loginText.slice(0, 120)}`
+    };
+  }
+
+  let loginJson = {};
+  try { loginJson = JSON.parse(loginText); } catch {}
+  if (!loginJson.ok) {
+    return {
+      success: false,
+      error: `SIP rechazó el acceso: ${loginJson.mensaje || 'Credenciales inválidas'}`
+    };
+  }
+
+  const cookieHeader = extractCookies(loginResp);
+  const sipHeaders = {
+    Accept: 'application/json',
+    ...(cookieHeader ? { Cookie: cookieHeader } : {})
+  };
+
+  // 2. Consultar en paralelo Salidas, Compras y Cuentas Auxiliares (rápido: ~1.5s - 3s total)
+  const salidasUrl = `${tunnel.tunnelUrl}/api/movimientos/salidas?desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}&almacen=%25`;
+  const comprasUrl = `${tunnel.tunnelUrl}/api/solicitud-compras?desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}&almacen=%25`;
+  const cuentasUrl = `${tunnel.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
+
+  const [salRes, compRes, ctaRes] = await Promise.all([
+    fetch(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }),
+    fetch(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }),
+    fetch(cuentasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(15000) }).catch(() => null)
+  ]);
+
+  if (!salRes.ok || !compRes.ok) {
+    return {
+      success: false,
+      error: `Error consultando endpoints SIP (Salidas ${salRes.status}, Compras ${compRes.status})`
+    };
+  }
+
+  const [salRaw, compRaw, ctaRaw] = await Promise.all([
+    salRes.json(),
+    compRes.json(),
+    ctaRes && ctaRes.ok ? ctaRes.json().catch(() => []) : Promise.resolve([])
+  ]);
+
+  const salidasList = Array.isArray(salRaw) ? salRaw : (salRaw.datos || salRaw.items || salRaw.data || []);
+  const comprasList = Array.isArray(compRaw) ? compRaw : (compRaw.datos || compRaw.items || compRaw.data || []);
+  const cuentasList = Array.isArray(ctaRaw) ? ctaRaw : (ctaRaw.datos || []);
+
+  // Construir diccionarios enriquecidos desde proyectos.json + cuentas-auxiliares SIP
+  const metaDesc = new Map(Object.entries(CUENTAS_OFICIALES));
+  const metaTipoCosto = new Map();
+  const metaTipoEquipo = new Map();
+
+  for (const p of (Array.isArray(proyectosMeta) ? proyectosMeta : [])) {
+    const code = String(p.codigo || p.cuenta_aux || '').trim().toUpperCase();
+    if (!code) continue;
+    if (p.nombre && !metaDesc.has(code)) metaDesc.set(code, String(p.nombre).trim());
+    if (p.tipoCosto && !['Por clasificar', 'Operativo', 'Directo'].includes(p.tipoCosto)) {
+      metaTipoCosto.set(code, p.tipoCosto);
+    }
+    if (p.tipoEquipo) metaTipoEquipo.set(code, p.tipoEquipo);
+  }
+
+  for (const c of cuentasList) {
+    const claves = c.claves || [];
+    const valores = c.valores || [];
+    if (claves.length >= 2 && valores.length >= 3) {
+      const code = String(claves[1] || '').trim().toUpperCase();
+      const nombre = String(valores[4] || valores[2] || '').trim();
+      if (code && nombre && !metaDesc.has(code)) metaDesc.set(code, nombre);
+    }
+  }
+
+  const consumosItems = [];
+  const comprasItems = [];
+  const masterItems = [];
+  let servMasterCount = 0;
+
+  // 3. Transformar Salidas -> Consumos + Master (Materiales Directos)
+  salidasList.forEach((item, idx) => {
+    const estatus = String(item.estatus || '').trim().toUpperCase();
+    if (estatus === 'ANULADO') return;
+
+    const rawCuenta = String(item.cuentaAuxiliar || '').trim().toUpperCase();
+    const alias = ACCOUNT_ALIASES[rawCuenta];
+    const cuenta = alias ? alias[0] : rawCuenta;
+    const descProy = (alias ? alias[1] : '') || metaDesc.get(cuenta) || String(item.descripcionCuenta || '').trim() || (cuenta ? `Proyecto ${cuenta}` : '');
+    const tipoCosto = (alias ? alias[2] : '') || metaTipoCosto.get(cuenta) || inferTipoCosto(cuenta, descProy);
+    const tipoEquipo = metaTipoEquipo.get(cuenta) || inferTipoEquipo(cuenta);
+    const ajuste = alias ? `CORREGIDO (SIP: ${rawCuenta})` : '';
+
+    const alm = String(item.almacen || '').trim().toUpperCase();
+    const numero = String(item.numero || '').trim().toUpperCase();
+    const pedido = String(item.pedido || '').trim().toUpperCase();
+    const ceco = String(item.centroCosto || '').trim().toUpperCase();
+    const codigo = String(item.material || '').trim().toUpperCase();
+    const desc = String(item.descripcion || '').trim();
+    const cant = toNumber(item.cantidad);
+    const unidad = String(item.cuentaGasto || '').trim() || 'UND';
+    const solicitante = String(item.solicitante || '').trim();
+    const motivo = String(item.motivo || '').trim();
+    const precioUsd = toNumber(item.costoDolar);
+    const totalUsd = round2(cant * precioUsd);
+    const f = parseSipDate(item.fecha, true);
+    const cat = 'Materiales Directos';
+    const syntheticId = 900000000 + idx;
+
+    consumosItems.push({
+      id: syntheticId,
+      almacen: alm,
+      numero,
+      pedido,
+      fecha: f.iso,
+      nombre_mes: f.mes,
+      codigo,
+      descripcion: desc,
+      cantidad: cant,
+      unidad,
+      cuentaAuxiliar: cuenta,
+      solicitante,
+      motivo,
+      categoria: cat,
+      costoUnitario: round4(precioUsd),
+      totalUSD: totalUsd,
+      esReclasificado: Boolean(ajuste)
+    });
+
+    masterItems.push({
+      id: syntheticId,
+      tipo: 'Materiales Directos',
+      almacen: alm,
+      fecha: f.iso,
+      numero,
+      pedido,
+      cuenta_aux: cuenta,
+      ceco,
+      codigo,
+      descripcion: desc,
+      cantidad: cant,
+      unidad,
+      solicitante,
+      motivo,
+      ajuste,
+      categoria: cat,
+      precio_final: round4(precioUsd),
+      total_usd: totalUsd,
+      precio_dolar: round4(precioUsd),
+      semana: f.semana,
+      fecha_hasta: null,
+      apellidos_nombres: null,
+      cargo: null,
+      supervisor: null,
+      area_ubicacion: null,
+      tarifa: null,
+      actividad: null,
+      tiempo_total: null,
+      equipo: null,
+      posesion: null,
+      tipo_equipo: null,
+      linea_prod_desc: null,
+      agrupador_linea: null,
+      linea_produccion: null,
+      datos_descripcion: descProy,
+      datos_tipo_costo: tipoCosto,
+      datos_tipo_equipo: tipoEquipo,
+      datos_codigo_sysman: null,
+      datos_zona: null,
+      ano: f.ano,
+      nombre_mes: f.mes,
+      sc: '',
+      oc: '',
+      recepcion: '',
+      estatus_sip: estatus || 'FINALIZADO'
+    });
+  });
+
+  // Heredar cuenta por SC en compras si una línea viene vacía
+  const scCuentaMap = new Map();
+  for (const it of comprasList) {
+    const sc = String(it.solicitud || '').trim().toUpperCase();
+    const rawCta = String(it.cuenta || '').trim().toUpperCase();
+    if (sc && rawCta && !scCuentaMap.has(sc)) scCuentaMap.set(sc, rawCta);
+  }
+
+  // 4. Transformar Compras -> Solicitud contra Compras + Master (Servicios recepcionados)
+  comprasList.forEach((item, idx) => {
+    const alm = String(item.almacen || '').trim().toUpperCase();
+    const sc = String(item.solicitud || '').trim().toUpperCase();
+    const oc = String(item.ordenCompra || '').trim().toUpperCase();
+    const codigo = String(item.material || '').trim().toUpperCase();
+    const desc = String(item.descripcion || '').trim();
+    const motivo = String(item.motivo || '').trim();
+    let rawCuenta = String(item.cuenta || '').trim().toUpperCase();
+    if (!rawCuenta && sc && scCuentaMap.has(sc)) rawCuenta = scCuentaMap.get(sc);
+
+    const alias = ACCOUNT_ALIASES[rawCuenta];
+    const cuenta = alias ? alias[0] : rawCuenta;
+    const descProy = (alias ? alias[1] : '') || metaDesc.get(cuenta) || String(item.descripcionCuenta || '').trim() || (cuenta ? `Proyecto ${cuenta}` : '');
+    const tipoCosto = (alias ? alias[2] : '') || metaTipoCosto.get(cuenta) || inferTipoCosto(cuenta, descProy);
+    const tipoEquipo = metaTipoEquipo.get(cuenta) || inferTipoEquipo(cuenta);
+    const ajuste = alias ? `CORREGIDO (SIP: ${rawCuenta})` : '';
+
+    const estSc = String(item.estatus || '').trim().toUpperCase();
+    let estOc = String(item.estatusOC || '').trim().toUpperCase();
+    if (!estOc && oc && estSc === 'APROBADO') estOc = 'APROBADO';
+    let recepcion = String(item.recepcion || '').trim().toUpperCase();
+    if (['-', 'NULL', 'NONE'].includes(recepcion)) recepcion = '';
+
+    const catSip = String(item.categoria || '').trim().toUpperCase();
+    const isServ = isServicioItem(codigo, catSip, desc.toUpperCase());
+    const tipoCompra = isServ ? 'Servicios' : 'Compras / Materiales';
+    const catVal = catSip || (isServ ? 'SERVICIOS' : 'OTROS MATERIALES DIRECTOS');
+
+    const cantSc = toNumber(item.cantidad);
+    const cantOc = toNumber(item.cantidadOC);
+    const cantRec = toNumber(item.cantidadRecibida);
+    const cantEff = cantOc > 0 ? cantOc : cantSc;
+
+    const totalRaw = toNumber(item.totalDolar);
+    let precioUsd = toNumber(item.precioDolar);
+    if (precioUsd === 0 && totalRaw > 0 && cantEff > 0) precioUsd = round4(totalRaw / cantEff);
+    const totalUsd = round2(totalRaw > 0 ? totalRaw : cantEff * precioUsd);
+    const unidad = String(item.unidad || '').trim() || 'UND';
+
+    const fSol = parseSipDate(item.fechaSolicitud, false);
+    const fOc = parseSipDate(item.fechaOC, false);
+    const fRec = parseSipDate(item.fechaRecepcion, false);
+    const fMain = fOc.iso ? fOc : (fSol.iso ? fSol : parseSipDate('', true));
+    const fMaster = fRec.iso ? fRec : fMain;
+    const syntheticId = 950000000 + idx;
+
+    comprasItems.push({
+      id: syntheticId,
+      almacen: alm,
+      solicitudCompra: sc,
+      ordenCompra: oc,
+      fechaSolicitud: fSol.iso,
+      fechaOC: fOc.iso,
+      fecha: fMain.iso,
+      nombre_mes: fMain.mes || targetMes,
+      codigo,
+      descripcion: desc,
+      motivo,
+      categoria: catVal,
+      cantidadSolicitada: cantSc,
+      cantidadOC: cantOc,
+      cantidadRecepcionada: cantRec,
+      unidad,
+      cuentaAuxiliar: cuenta,
+      comprador: String(item.comprador || '').trim() || 'Procura SIP',
+      proveedor: String(item.proveedor || '').trim(),
+      solicitante: extractSolicitante(item),
+      precioUnitario: round4(precioUsd),
+      totalUSD: totalUsd,
+      estatusSC: estSc,
+      estatusOC: estOc,
+      tipo: tipoCompra,
+      recepcion,
+      esReclasificado: Boolean(ajuste)
+    });
+
+    const isCancelled = CANCELLED_STATUSES.has(estSc) || CANCELLED_STATUSES.has(estOc);
+    const isValidMasterService = isServ && Boolean(oc) && Boolean(recepcion) && APPROVED_OC_STATUSES.has(estOc) && !isCancelled;
+
+    if (isValidMasterService) {
+      servMasterCount += 1;
+      masterItems.push({
+        id: syntheticId,
+        tipo: 'Servicios',
+        almacen: alm,
+        fecha: fMaster.iso,
+        numero: sc || oc,
+        pedido: oc,
+        cuenta_aux: cuenta,
+        ceco: '',
+        codigo,
+        descripcion: desc,
+        cantidad: cantEff,
+        unidad,
+        solicitante: extractSolicitante(item),
+        motivo,
+        ajuste,
+        categoria: 'SERVICIOS',
+        precio_final: round4(precioUsd),
+        total_usd: totalUsd,
+        precio_dolar: round4(precioUsd),
+        semana: fMaster.semana,
+        fecha_hasta: null,
+        apellidos_nombres: null,
+        cargo: null,
+        supervisor: null,
+        area_ubicacion: null,
+        tarifa: null,
+        actividad: null,
+        tiempo_total: null,
+        equipo: null,
+        posesion: null,
+        tipo_equipo: null,
+        linea_prod_desc: null,
+        agrupador_linea: null,
+        linea_produccion: null,
+        datos_descripcion: descProy,
+        datos_tipo_costo: tipoCosto,
+        datos_tipo_equipo: tipoEquipo,
+        datos_codigo_sysman: null,
+        datos_zona: null,
+        ano: fMaster.ano,
+        nombre_mes: fMaster.mes || targetMes,
+        sc,
+        oc,
+        recepcion,
+        estatus_sip: estOc
+      });
+    }
+  });
+
+  // Ordenar por fecha DESC, id DESC
+  masterItems.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.id || 0) - (a.id || 0));
+  consumosItems.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.id || 0) - (a.id || 0));
+  comprasItems.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.id || 0) - (a.id || 0));
+
+  const syncedAt = new Date().toISOString();
+  const batchKey = `${ano}-${targetMes}`;
+  const batchPayload = {
+    batch_key: batchKey,
+    ano: Number(ano),
+    mes: targetMes,
+    desde: desdeIso,
+    hasta: hastaIso,
+    synced_at: syncedAt,
+    synced_by: requestedBy,
+    via_operator: tunnel.operatorName,
+    master_items: masterItems,
+    consumos_items: consumosItems,
+    compras_items: comprasItems,
+    stats: {
+      consumos: consumosItems.length,
+      compras: comprasItems.length,
+      servicios_master: servMasterCount,
+      total_master: masterItems.length,
+      salidas_raw: salidasList.length,
+      compras_raw: comprasList.length
+    }
+  };
+
+  // 5. Guardar lote sincronizado en Supabase para todo el equipo
+  const saveResp = await fetch(`${SUPABASE_URL}/rest/v1/costos_sip_live_batches?on_conflict=batch_key`, {
+    method: 'POST',
+    headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+    body: JSON.stringify(batchPayload),
+    signal: AbortSignal.timeout(15000)
+  });
+
+  if (!saveResp.ok) {
+    const errTxt = await saveResp.text();
+    return {
+      success: false,
+      error: `SIP sincronizado pero falló guardado en Supabase (HTTP ${saveResp.status}): ${errTxt.slice(0, 150)}`
+    };
+  }
+
+  return {
+    success: true,
+    liveSync: true,
+    viaOperator: tunnel.operatorName,
+    sipOrigin: tunnel.sipOrigin,
+    desde: desdeIso,
+    hasta: hastaIso,
+    mes: targetMes,
+    ano: Number(ano),
+    syncedAt,
+    consumos: { total: consumosItems.length },
+    compras: { total: comprasItems.length },
+    servicios: { total: servMasterCount },
+    totalMovimientos: masterItems.length
+  };
+}
+
+export function mergeWithLiveBatches(baseItems, batches, kind) {
+  if (!Array.isArray(batches) || batches.length === 0) return baseItems;
+  let merged = Array.isArray(baseItems) ? [...baseItems] : [];
+
+  for (const b of batches) {
+    const liveArr = kind === 'consumos' ? b.consumos_items : b.compras_items;
+    if (!Array.isArray(liveArr) || liveArr.length === 0) continue;
+    const m = String(b.mes || '').toLowerCase();
+    const d = b.desde || '';
+    const h = b.hasta || '';
+    if (kind === 'compras') {
+      const liveKeys = new Set(
+        liveArr.map((x) => `${x.solicitudCompra || ''}|${x.ordenCompra || ''}|${x.codigo || ''}`)
+      );
+      merged = merged.filter((x) => {
+        const k = `${x.solicitudCompra || ''}|${x.ordenCompra || ''}|${x.codigo || ''}`;
+        if (liveKeys.has(k)) return false;
+        const fSol = x.fechaSolicitud || '';
+        if (fSol && (!d || fSol >= d) && (!h || fSol <= h)) return false;
+        return true;
+      });
+    } else {
+      merged = merged.filter((x) => {
+        const xm = String(x.nombre_mes || '').toLowerCase();
+        const xf = x.fecha || '';
+        if (xm === m && (!d || xf >= d) && (!h || xf <= h)) return false;
+        return true;
+      });
+    }
+    merged = [...liveArr, ...merged];
+  }
+  return merged;
+}

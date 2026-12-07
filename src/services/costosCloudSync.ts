@@ -859,7 +859,6 @@ export async function upsertCloudPrecioManual(
     return { cloudSaved: false };
   }
 }
-
 export async function upsertCloudPreciosBatch(
   items: Array<{ codigo: string; precio: number; motivo: string; fecha: string }>
 ): Promise<{ cloudSaved: boolean }> {
@@ -889,7 +888,6 @@ export async function upsertCloudPreciosBatch(
     return { cloudSaved: false };
   }
 }
-
 export async function revertCloudPrecioManual(codigo?: string): Promise<{ cloudSaved: boolean }> {
   if (!supabase) return { cloudSaved: false };
   try {
@@ -911,4 +909,150 @@ export async function revertCloudPrecioManual(codigo?: string): Promise<{ cloudS
     handleSupabaseError(err);
     return { cloudSaved: false };
   }
+}
+
+export interface LiveSipTunnelInfo {
+  online: boolean;
+  operatorName?: string;
+  machineName?: string;
+  sipOrigin?: string;
+  lastHeartbeat?: string;
+  tableMissing?: boolean;
+}
+
+export interface LiveSipBatchRow {
+  batch_key: string;
+  ano: number;
+  mes: string;
+  desde: string;
+  hasta: string;
+  synced_at: string;
+  synced_by?: string;
+  via_operator?: string;
+  master_items: any[];
+  stats?: Record<string, any>;
+}
+
+/**
+ * Consulta si hay un túnel cloudflared de Jessica o Alejandra activo en los últimos 2 minutos.
+ */
+export async function fetchLiveSipTunnelStatus(): Promise<LiveSipTunnelInfo> {
+  if (!supabase) return { online: false };
+  try {
+    const { data, error } = await supabase
+      .from('costos_sip_tunnel')
+      .select('id, operator_name, machine_name, sip_origin, is_active, last_heartbeat')
+      .eq('is_active', true)
+      .order('last_heartbeat', { ascending: false })
+      .limit(3);
+
+    if (error) {
+      const msg = String(error.message || '');
+      if (msg.includes('does not exist') || error.code === 'PGRST205') {
+        return { online: false, tableMissing: true };
+      }
+      return { online: false };
+    }
+
+    const nowMs = Date.now();
+    const fresh = (data || []).find((r: any) => {
+      const hb = Date.parse(r.last_heartbeat || '');
+      return Number.isFinite(hb) && (nowMs - hb) <= 135000;
+    });
+
+    if (!fresh) return { online: false };
+    return {
+      online: true,
+      operatorName: fresh.operator_name || fresh.machine_name || 'Túnel SIP',
+      machineName: fresh.machine_name || '',
+      sipOrigin: fresh.sip_origin || '',
+      lastHeartbeat: fresh.last_heartbeat,
+    };
+  } catch {
+    return { online: false };
+  }
+}
+
+/**
+ * Descarga lotes mensuales sincronizados en vivo desde SIP y guardados en Supabase.
+ */
+export async function fetchLiveSipBatches(mesKey?: string, ano = 2026): Promise<LiveSipBatchRow[]> {
+  if (!supabase) return [];
+  try {
+    let query = supabase
+      .from('costos_sip_live_batches')
+      .select('batch_key, ano, mes, desde, hasta, synced_at, synced_by, via_operator, master_items, stats')
+      .eq('ano', ano)
+      .order('synced_at', { ascending: false });
+
+    const cleanMes = (mesKey || '').trim().toLowerCase();
+    if (cleanMes && cleanMes !== 'todos') {
+      query = query.eq('mes', cleanMes);
+    }
+
+    const { data, error } = await query;
+    if (error) return [];
+    return Array.isArray(data) ? (data as LiveSipBatchRow[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fusiona registros estáticos de Sábana Master con los lotes vivos de Supabase sin tocar MDO/HM/CIF/Normalizaciones.
+ */
+export function mergeMasterWithLiveSipBatches(staticItems: any[], batches: LiveSipBatchRow[]): any[] {
+  if (!Array.isArray(batches) || batches.length === 0) return staticItems;
+  let merged = Array.isArray(staticItems) ? [...staticItems] : [];
+  let changed = false;
+
+  for (const batch of batches) {
+    const liveItems = Array.isArray(batch.master_items) ? batch.master_items : [];
+    if (liveItems.length === 0) continue;
+    changed = true;
+
+    const targetMes = String(batch.mes || '').toLowerCase();
+    const d = batch.desde || '';
+    const h = batch.hasta || '';
+
+    const liveServKeys = new Set(
+      liveItems
+        .filter((x: any) => x.tipo === 'Servicios')
+        .map((x: any) => `${String(x.sc || '').toUpperCase()}|${String(x.oc || '').toUpperCase()}|${String(x.codigo || '').toUpperCase()}`)
+    );
+
+    merged = merged.filter((row: any) => {
+      const rowMes = String(row.nombre_mes || '').toLowerCase();
+      if (rowMes !== targetMes) return true;
+
+      const ajuste = String(row.ajuste || '');
+      if (ajuste.toLowerCase().includes('normaliz')) return true;
+
+      const tipo = String(row.tipo || '');
+      const isSipMaterial = tipo === 'Materiales Directos' || tipo === 'Materiales Directos (Consumo)' || !tipo;
+      const isSipServ = tipo === 'Servicios';
+      if (!isSipMaterial && !isSipServ) return true; // Preservar MDO, Horas Máquina, CIF
+
+      const f = String(row.fecha || '');
+      if (isSipMaterial) {
+        if ((!d || f >= d) && (!h || f <= h)) return false;
+        return true;
+      }
+
+      // Para Servicios: reemplazar si coincide clave SC|OC|codigo o si su fecha cae en el corte sincronizado
+      const sk = `${String(row.sc || '').toUpperCase()}|${String(row.oc || '').toUpperCase()}|${String(row.codigo || '').toUpperCase()}`;
+      if (liveServKeys.has(sk)) return false;
+      if ((!d || f >= d) && (!h || f <= h)) return false;
+      return true;
+    });
+
+    merged = [...liveItems, ...merged];
+  }
+
+  if (changed) {
+    merged.sort((a: any, b: any) =>
+      String(b.fecha || '').localeCompare(String(a.fecha || '')) || (Number(b.id) || 0) - (Number(a.id) || 0)
+    );
+  }
+  return merged;
 }

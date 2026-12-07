@@ -1,5 +1,11 @@
 // Vercel Serverless Function: API Router Centralizado para TIMACA Costos
-// Sirve rutas /api/* ligeras (< 1 MB) leyendo snapshots desde Vercel CDN sin empaquetar public/data/sip en el bundle Lambda.
+// Sirve rutas /api/* ligeras (< 1 MB) leyendo snapshots desde Vercel CDN + túnel SIP en vivo vía Supabase.
+import {
+  getActiveTunnel,
+  getLiveBatches,
+  syncLiveFromSip,
+  mergeWithLiveBatches
+} from './_sipLiveHelper.js';
 
 const cdnJsonCache = new Map();
 
@@ -76,17 +82,31 @@ export default async function handler(req, res) {
   try {
     // A. STATUS
     if (pathname === 'status') {
-      const statusData = await readJsonFile('status.json', req, {
-        sipConnected: true,
-        sipHost: 'sip.timaca.com',
-        sipUser: 'drivero',
-        lastSync: new Date().toISOString(),
-        totalConsumos: 69713,
-        totalCompras: 23540,
-        totalProyectos: 48,
-        totalReclasificaciones: 427
+      const [statusData, tunnel, batchesMeta] = await Promise.all([
+        readJsonFile('status.json', req, {
+          sipConnected: true,
+          sipHost: 'sip.timaca.com',
+          sipUser: 'drivero',
+          lastSync: new Date().toISOString(),
+          totalConsumos: 69713,
+          totalCompras: 23540,
+          totalProyectos: 48,
+          totalReclasificaciones: 427
+        }),
+        getActiveTunnel(),
+        getLiveBatches({ ano: 2026, metadataOnly: true })
+      ]);
+      const latestBatch = Array.isArray(batchesMeta) && batchesMeta.length > 0 ? batchesMeta[0] : null;
+      const effectiveLastSync = (latestBatch?.synced_at && (!statusData.lastSync || latestBatch.synced_at > statusData.lastSync))
+        ? latestBatch.synced_at
+        : (statusData.lastSync || new Date().toISOString());
+      return res.status(200).json({
+        ...statusData,
+        lastSync: effectiveLastSync,
+        tunnelOnline: Boolean(tunnel?.online),
+        tunnelStatus: tunnel,
+        latestLiveBatch: latestBatch
       });
-      return res.status(200).json(statusData);
     }
 
     // B. PROYECTOS
@@ -163,29 +183,59 @@ export default async function handler(req, res) {
       });
     }
 
-    // SIP SYNC (POST /api/sip/sync)
-    if (pathname === 'sip/sync') {
-      const statusData = await readJsonFile('status.json', req, {});
-      const unificadaNov = await readJsonFile('unificada_noviembre.json', req, {});
-      const totalNov = unificadaNov.totales?.total_count || statusData.totalNoviembre || 5862;
-      const totalConsumos = statusData.totalConsumosNoviembre || 5633;
-      const totalServicios = statusData.totalServiciosNoviembre || 229;
+    // SIP TUNNEL STATUS (GET /api/sip/tunnel-status)
+    if (pathname === 'sip/tunnel-status') {
+      const [tunnel, batches] = await Promise.all([
+        getActiveTunnel(),
+        getLiveBatches({ ano: 2026, metadataOnly: true })
+      ]);
       return res.status(200).json({
-        success: true,
-        message: 'Base de datos sincronizada con el corte SIP más reciente.',
-        periodo: query,
+        tunnel,
+        latestBatch: Array.isArray(batches) && batches.length > 0 ? batches[0] : null,
+        batches: batches || []
+      });
+    }
+
+    // SIP SYNC EN VIVO VÍA TÚNEL (POST /api/sip/sync)
+    if (pathname === 'sip/sync') {
+      let bodyObj = {};
+      if (req.body && typeof req.body === 'object') {
+        bodyObj = req.body;
+      } else if (typeof req.body === 'string' && req.body.trim()) {
+        try { bodyObj = JSON.parse(req.body); } catch {}
+      }
+
+      const proyectosMeta = await readJsonFile('proyectos.json', req, []);
+      const result = await syncLiveFromSip({
+        inicio: bodyObj.inicio || query.inicio,
+        hasta: bodyObj.hasta || query.hasta,
+        mesKey: bodyObj.mes || query.mes,
+        ano: Number(bodyObj.ano || query.ano || 2026),
+        proyectosMeta,
+        requestedBy: bodyObj.usuario || 'Vercel En Vivo'
+      });
+
+      if (result.success) {
+        return res.status(200).json(result);
+      }
+
+      const statusData = await readJsonFile('status.json', req, {});
+      return res.status(200).json({
+        ...result,
+        success: false,
         status: statusData,
-        consumos: { total: totalConsumos },
-        compras: { total: totalServicios },
-        totalMovimientos: totalNov,
         lastSync: statusData.lastSync || new Date().toISOString()
       });
     }
 
     // H. CONSUMOS
     if (pathname === 'consumos') {
-      const data = await readJsonFile('consumos.json', req, []);
+      const [data, liveBatches] = await Promise.all([
+        readJsonFile('consumos.json', req, []),
+        getLiveBatches({ ano: query.ano && query.ano !== 'todos' ? Number(query.ano) : 2026 })
+      ]);
       let items = Array.isArray(data) ? data : (data.items || []);
+      items = mergeWithLiveBatches(items, liveBatches, 'consumos');
 
       if (query.mes && query.mes !== 'todos') {
         const m = query.mes.toLowerCase();
@@ -234,8 +284,12 @@ export default async function handler(req, res) {
 
     // I. COMPRAS
     if (pathname === 'compras') {
-      const data = await readJsonFile('compras.json', req, []);
+      const [data, liveBatches] = await Promise.all([
+        readJsonFile('compras.json', req, []),
+        getLiveBatches({ ano: query.ano && query.ano !== 'todos' ? Number(query.ano) : 2026 })
+      ]);
       let items = Array.isArray(data) ? data : (data.items || []);
+      items = mergeWithLiveBatches(items, liveBatches, 'compras');
 
       if (query.mes && query.mes !== 'todos') {
         const m = query.mes.toLowerCase();

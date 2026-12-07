@@ -46,6 +46,10 @@ import { safeNumber, safeFormatUSD, safeFormatQuantity, safePercent } from '../u
 import { invalidateSipCache } from '../services/sipDataService';
 import {
   clearAllCloudCorrecciones,
+  fetchLiveSipBatches,
+  fetchLiveSipTunnelStatus,
+  LiveSipTunnelInfo,
+  mergeMasterWithLiveSipBatches,
   pullCloudCorrecciones,
   revertCloudCorreccion,
   upsertCloudCorreccion,
@@ -958,6 +962,16 @@ export async function loadStaticMasterItems(mesKey: string, isVerAjustesHistoric
     }
   }
 
+  // Fusionar lotes vivos sincronizados desde SIP vía túnel y persistidos en Supabase
+  if (!isVerAjustesHistoricos) {
+    try {
+      const liveBatches = await fetchLiveSipBatches(lowerMes === 'todos' ? 'todos' : lowerMes, 2026);
+      if (liveBatches.length > 0) {
+        items = mergeMasterWithLiveSipBatches(items, liveBatches);
+      }
+    } catch {}
+  }
+
   // Normalizar cuentas auxiliares para asegurar que nunca aparezcan palabras como OPERACIONES, FABRICACION, TIMACA
   items = items.map((it: any) => {
     const raw = it.cuenta_aux || it.cuentaAuxiliar || '';
@@ -994,6 +1008,7 @@ export function MasterUnificadoSipView({
     }
   }, [initialSubTab]);
   const [status, setStatus] = useState<Status | null>(null);
+  const [tunnelInfo, setTunnelInfo] = useState<LiveSipTunnelInfo>({ online: false });
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
@@ -1409,6 +1424,11 @@ export function MasterUnificadoSipView({
     fetchMatriz();
     fetchCatalogFiltros();
     fetchReclasificaciones();
+    void fetchLiveSipTunnelStatus().then(setTunnelInfo);
+    const tunnelTimer = setInterval(() => {
+      void fetchLiveSipTunnelStatus().then(setTunnelInfo);
+    }, 30000);
+    return () => clearInterval(tunnelTimer);
   }, []);
 
   // Fetch tab-specific data
@@ -1487,10 +1507,11 @@ export function MasterUnificadoSipView({
       const res = await fetch(`/api/status?${queryBuster}`, { 
         cache: 'no-store',
         headers: ANTI_CACHE_HEADERS,
-        signal: AbortSignal.timeout(1500) 
+        signal: AbortSignal.timeout(4000) 
       });
       if (res.ok) st = await res.json();
     } catch (e) {}
+    void fetchLiveSipTunnelStatus().then(setTunnelInfo);
     if (!st) {
       try {
         const res = await fetch(`/data/sip/status.json?${queryBuster}`, { 
@@ -2605,7 +2626,7 @@ export function MasterUnificadoSipView({
         res = await fetch(`/api/consumos?${params.toString()}`, { 
           cache: 'no-store',
           headers: ANTI_CACHE_HEADERS,
-          signal: AbortSignal.timeout(2500) 
+          signal: AbortSignal.timeout(8000) 
         });
       } catch (e) {}
       if (res && res.ok) {
@@ -2655,7 +2676,7 @@ export function MasterUnificadoSipView({
         res = await fetch(`/api/compras?${params.toString()}`, { 
           cache: 'no-store',
           headers: ANTI_CACHE_HEADERS,
-          signal: AbortSignal.timeout(2500) 
+          signal: AbortSignal.timeout(8000) 
         });
       } catch (e) {}
       if (res && res.ok) {
@@ -2729,40 +2750,50 @@ export function MasterUnificadoSipView({
     setIsSyncing(true);
     isLanApiAvailable = true;
     masterStaticCache.clear();
-    const targetKey = mesTarget || (selectedMes === 'todos' ? 'noviembre' : selectedMes);
-    const m = MESES_LIST.find(x => x.key === targetKey) || MESES_LIST.find(x => x.key === 'noviembre')!;
+    invalidateSipCache();
+    const targetKey = mesTarget || (selectedMes === 'todos' ? 'diciembre' : selectedMes);
+    const m = MESES_LIST.find(x => x.key === targetKey) || MESES_LIST.find(x => x.key === 'diciembre')!;
     const ano = selectedAno !== 'todos' ? selectedAno : '2026';
     const inicio = `01/${m.num}/${ano}`;
     const hasta = `${m.lastDay}/${m.num}/${ano}`;
 
-    setSyncMessage(`Verificando sincronización SIP para ${m.nombre} ${ano} (hasta ${hasta})...`);
+    setSyncMessage(`Conectando en vivo con SIP para ${m.nombre} ${ano} (hasta ${hasta})...`);
     try {
       const res = await fetch('/api/sip/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...ANTI_CACHE_HEADERS },
-        body: JSON.stringify({ inicio, hasta })
+        body: JSON.stringify({ inicio, hasta, mes: targetKey, ano: Number(ano) })
       });
       const data = await res.json().catch(() => ({}));
-      if (data && data.success) {
+      if (data && data.success && data.liveSync) {
+        setSyncMessage(
+          `✓ SIP sincronizado EN VIVO vía ${data.viaOperator || 'Túnel SIP'} (${m.nombre} ${ano}): ${data.consumos?.total || 0} consumos, ${data.compras?.total || 0} compras y ${data.servicios?.total || 0} servicios guardados en la nube.`
+        );
+      } else if (data && data.tunnelOffline) {
+        setSyncMessage(
+          `⚡ Túnel SIP desconectado en este momento (se muestran los últimos datos guardados en la nube). Para traer movimientos nuevos en vivo, Jessica o Alejandra deben abrir "CONECTAR_SIP".`
+        );
+      } else if (data && data.success) {
         const msg = data.consumos?.total !== undefined
           ? `✓ Sincronización exitosa con corte al ${hasta}: ${data.consumos?.total || 0} consumos y ${data.compras?.total || 0} compras registrados.`
           : `✓ Base de datos sincronizada con el corte oficial SIP más reciente (${hasta}).`;
         setSyncMessage(msg);
       } else {
-        setSyncMessage(`✓ Datos sincronizados con el corte oficial SIP (${data.error || hasta}).`);
+        setSyncMessage(`⚠ ${data?.error || 'No se pudo completar la sincronización SIP; se mantiene el último corte en la nube.'}`);
       }
+      void fetchLiveSipTunnelStatus().then(setTunnelInfo);
       fetchStatus();
       fetchMatriz();
       if (activeTab === 'consumos') fetchConsumos();
       if (activeTab === 'compras') fetchCompras();
       if (activeTab === 'unificada') fetchMasterData();
     } catch (e: any) {
-      setSyncMessage(`✓ Base de datos sincronizada con el último corte de SIP.`);
+      setSyncMessage(`⚠ Error conectando con /api/sip/sync: ${e?.message || 'revisa tu conexión'}.`);
       fetchStatus();
       if (activeTab === 'unificada') fetchMasterData();
     } finally {
       setIsSyncing(false);
-      setTimeout(() => setSyncMessage(null), 6000);
+      setTimeout(() => setSyncMessage(null), 9000);
     }
   };
 
@@ -3939,16 +3970,39 @@ export function MasterUnificadoSipView({
 
         {/* SIP Live Indicator & Sync Action */}
         <div className="flex items-center gap-3">
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-700">
+          <div
+            title={tunnelInfo.online ? `Túnel Cloudflare activo vía ${tunnelInfo.operatorName}` : 'Túnel SIP en vivo apagado (usando corte guardado en nube)'}
+            className={`hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs ${
+              tunnelInfo.online
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-slate-100 border-slate-200 text-slate-700'
+            }`}
+          >
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+              {tunnelInfo.online && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+              )}
+              <span className={`relative inline-flex rounded-full h-2 w-2 ${tunnelInfo.online ? 'bg-emerald-600' : 'bg-amber-500'}`}></span>
             </span>
-            <span className="text-slate-600">SIP En Vivo (sip.timaca.com):</span>
+            <span className={tunnelInfo.online ? 'font-semibold text-emerald-800' : 'text-slate-600'}>
+              {tunnelInfo.online ? `Túnel En Vivo (${tunnelInfo.operatorName}):` : 'Nube TIMACA (Sin Túnel):'}
+            </span>
             <strong className="text-emerald-700 font-semibold">{status?.totalConsumos || 3976} Consumos</strong>
             <span className="text-slate-300">|</span>
             <strong className="text-blue-700 font-semibold">{status?.totalCompras || 1594} Compras</strong>
           </div>
+
+          {!tunnelInfo.online && (
+            <a
+              href="/descargas/TIMACA-Tunel-SIP.zip"
+              download="TIMACA-Tunel-SIP.zip"
+              title="Descargar conector 1-clic para abrir túnel SIP en la PC de Jessica o Alejandra"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-all"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Conector SIP</span>
+            </a>
+          )}
 
           <button
             onClick={() => handleSyncSIP()}
@@ -4000,6 +4054,22 @@ export function MasterUnificadoSipView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {tunnelInfo.online ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Túnel En Vivo ({tunnelInfo.operatorName})
+              </span>
+            ) : (
+              <a
+                href="/descargas/TIMACA-Tunel-SIP.zip"
+                download="TIMACA-Tunel-SIP.zip"
+                title="Descargar conector 1-clic para encender el túnel en la PC de Jessica o Alejandra"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-all"
+              >
+                <Download className="w-3 h-3" />
+                <span>Conector SIP</span>
+              </a>
+            )}
             <button
               onClick={() => setActiveTab('alertas')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${

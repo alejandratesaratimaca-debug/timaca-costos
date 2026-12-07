@@ -1,0 +1,26 @@
+TIMACA COSTOS - CONECTOR EN VIVO A SIP (SIN DEPENDER DE DANIELA)
+==================================================================
+
+Que hace esta carpeta?
+----------------------
+Permite que cualquier PC que tenga acceso al sistema SIP (por ejemplo,
+la PC de Jessica Navarro desde su casa con SIP/VPN, o la PC de Alejandra
+en la red interna TIMACA) conecte en 1 clic a timaca-costos.vercel.app
+directo con SIP en tiempo real.
+
+Pasos para usarlo (en Windows, sin instalar nada previo):
+--------------------------------------------------------
+1. Extrae esta carpeta en tu PC (por ejemplo en Documentos\TIMACA-Tunel-SIP).
+2. Si eres Jessica, haz doble clic en:
+      CONECTAR_SIP_JESSICA.bat
+   Si eres Alejandra, haz doble clic en:
+      CONECTAR_SIP_ALEJANDRA.bat
+3. La primera vez descargara automaticamente cloudflared.exe (~35 MB).
+   Windows o Defender podria pedir permiso -> pulsa "Ejecutar" / "Permitir".
+4. Cuando veas el mensaje verde:
+      "LISTO! SIP EN VIVO ACTIVO PARA TODO EL EQUIPO EN VERCEL"
+   solo deja esa ventana minimizada.
+5. Ya tu, Alejandra y Daniela pueden abrir https://timaca-costos.vercel.app
+   y pulsar "Sincronizar SIP en Vivo" desde cualquier casa u oficina.
+6. Todo lo sincronizado queda guardado en la nube (Supabase), asi que cuando
+   apagues tu PC, el equipo seguira viendo los datos actualizados del dia.
