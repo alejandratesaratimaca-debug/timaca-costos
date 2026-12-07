@@ -23,8 +23,7 @@ import {
   Presentation,
   Tv,
   CheckCircle2,
-  DollarSign,
-  Zap
+  DollarSign
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -147,17 +146,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200/80',
       isActive: moduloActivo === 'costos' && activeTab === 'cuentas-auxiliares',
       onClick: () => handleNav('cuentas-auxiliares', 'costos')
-    },
-    {
-      id: 'sigma-sip',
-      label: '⚡ SIGMA (SIP Real)',
-      sublabel: 'Almacén, Servicios y Compras',
-      icon: Zap,
-      color: '#6366f1',
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-indigo-500/30',
-      bgInactive: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80',
-      isActive: moduloActivo === 'costos' && activeTab === 'sigma-sip',
-      onClick: () => handleNav('sigma-sip', 'costos')
     },
     {
       id: 'unificada-sip',

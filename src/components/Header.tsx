@@ -24,8 +24,7 @@ import {
   Truck, 
   Database, 
   DollarSign,
-  Presentation,
-  Zap
+  Presentation
 } from 'lucide-react';
 import { SuiteModulo } from '../types/suite';
 
@@ -45,7 +44,6 @@ interface HeaderProps {
 
 const MENU_EXTERNOS = [
   { id: 'dashboard', label: 'Tablero Ejecutivo', icon: LayoutDashboard, title: 'Resumen General, Evolución Mes a Mes y Control Semanal' },
-  { id: 'sigma-sip', label: '⚡ SIGMA (SIP Real)', icon: Zap, title: 'Datos Puros SIP: Almacén, Servicios y Compras', badge: 'Limpio' },
   { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo', badge: '147.5k filas' },
   { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares SIP', icon: BookOpen, title: 'Definiciones y Clasificación Oficial SIP (I / X / E / O)' },
   { id: 'proyectos', label: 'Matriz de Costos por Proyecto', icon: TableProperties, title: 'Cuentas Auxiliares, Matriz de Proyectos y Auditoría por Categoría' },
@@ -63,7 +61,6 @@ const MENU_INTERNOS = [
   { id: 'internos-mod', label: 'Horas Hombre / MDO', icon: HardHat, title: 'Horas Hombre (MOD) y Tabla ECO' },
   { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones Oficiales SIP' },
   { id: 'internos-ppt', label: 'Informes PPT', icon: Presentation, title: 'Generador de Presentaciones .pptx', badge: 'PPTX' },
-  { id: 'sigma-sip', label: '⚡ SIGMA (SIP Real)', icon: Zap, title: 'Datos Puros SIP: Almacén, Servicios y Compras', badge: 'Limpio' },
   { id: 'unificada-sip', label: 'Master Unificado', icon: Database, title: 'Consolidado Maestro 35 Columnas & SIP en Vivo' }
 ];
 

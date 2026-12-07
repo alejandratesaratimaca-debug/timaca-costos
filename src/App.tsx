@@ -41,7 +41,6 @@ const DesglosePartidaView = lazy(() => import('./components/DesglosePartidaView'
 const ManoObraDiariaView = lazy(() => import('./components/ManoObraDiariaView').then(m => ({ default: m.ManoObraDiariaView })));
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
 const MasterUnificadoSipView = lazy(() => import('./components/MasterUnificadoSipView').then(m => ({ default: m.MasterUnificadoSipView })));
-const SigmaSipView = lazy(() => import('./components/SigmaSipView').then(m => ({ default: m.SigmaSipView })));
 const CatalogoPreciosView = lazy(() => import('./components/CatalogoPreciosView').then(m => ({ default: m.CatalogoPreciosView })));
 const HerramientasModuleView = lazy(() => import('./components/herramientas/HerramientasModuleView').then(m => ({ default: m.HerramientasModuleView })));
 const CertificadosModuleView = lazy(() => import('./components/certificados/CertificadosModuleView').then(m => ({ default: m.CertificadosModuleView })));
@@ -220,7 +219,7 @@ function AppContent() {
     if (savedEntorno === 'internos') {
       return saved && saved.startsWith('internos-') ? saved : 'internos-dashboard';
     }
-    if (saved === 'hoja-motivos') return 'unificada-sip';
+    if (saved === 'hoja-motivos' || saved === 'sigma-sip') return saved === 'sigma-sip' ? 'dashboard' : 'unificada-sip';
     if (saved === 'semanas' || saved === 'meses') return 'dashboard';
     if (saved === 'matriz-proyectos' || saved === 'categorias' || saved === 'desglose-partida') return 'proyectos';
     if (saved === 'catalogo-precios') return 'informe';
@@ -520,9 +519,7 @@ function AppContent() {
 
         {/* ================= MÓDULO PRINCIPAL: DEPARTAMENTO DE COSTOS ================= */}
         {moduloActivo === 'costos' && (
-          activeTab === 'sigma-sip' ? (
-            <SigmaSipView currentUser={currentUser} />
-          ) : activeTab === 'unificada-sip' ? (
+          activeTab === 'unificada-sip' ? (
             <MasterUnificadoSipView currentUser={currentUser} />
           ) : activeTab === 'cuentas-auxiliares' ? (
             <InternosDanielaSuiteView
