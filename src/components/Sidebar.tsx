@@ -4,7 +4,6 @@ import { SuiteModulo } from '../types/suite';
 import { 
   Building2, 
   BookOpen,
-  Wrench, 
   ShieldCheck, 
   Award, 
   ChevronRight, 
@@ -143,20 +142,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       bgInactive: 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80',
       isActive: moduloActivo === 'costos' && activeTab === 'catalogo-precios',
       onClick: () => handleNav('catalogo-precios', 'costos')
-    }
-  ];
-
-  // 2. SUITE OPERATIVA Y MAESTRO SIP
-  const OPERATIVA_ITEMS = [
-    {
-      id: 'herramientas',
-      label: 'Herramientas & Taller',
-      sublabel: 'Control de 40 Cajas Calibradas',
-      icon: Wrench,
-      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-blue-500/30',
-      bgInactive: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80',
-      isActive: moduloActivo === 'herramientas',
-      onClick: () => handleNav('herramientas', 'herramientas')
     },
     {
       id: 'cuentas-auxiliares',
@@ -470,51 +455,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
           )}
-
-          {/* ================= 3. SUITE OPERATIVA Y MAESTRO SIP ================= */}
-          <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-1.5">
-            {!isCollapsed && (
-              <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                Herramientas y Maestro SIP
-              </div>
-            )}
-            {OPERATIVA_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = item.isActive;
-              return (
-                <button
-                  key={item.id}
-                  onClick={item.onClick}
-                  className={`w-full flex items-center rounded-2xl transition-all cursor-pointer group ${
-                    isCollapsed ? 'justify-center p-1' : 'gap-2.5 p-2 text-left'
-                  } ${
-                    active
-                      ? item.bgActive
-                      : `${item.bgInactive} hover:scale-[1.01]`
-                  }`}
-                  title={item.label}
-                >
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform ${
-                      active ? 'bg-white/10 text-white' : ''
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  {!isCollapsed && (
-                    <div className="min-w-0 flex-1">
-                      <span className={`font-bold text-xs block truncate ${active ? 'text-white' : 'text-slate-900'}`}>
-                        {item.label}
-                      </span>
-                      <span className={`text-[10px] block truncate ${active ? 'text-slate-300' : 'text-slate-500'}`}>
-                        {item.sublabel}
-                      </span>
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* ================= FOOTER DEL SIDEBAR: USUARIO / SESIÓN ================= */}
