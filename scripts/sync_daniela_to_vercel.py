@@ -298,6 +298,120 @@ def main():
             unif = export_unificada_month(conn, mes)
             write_json(os.path.join(OUT_SIP_DIR, f"unificada_{mes}.json"), unif)
 
+        # 3B. Actualizar consumos.json (últimos 15k 2026 al día), compras.json (2026 al día), reclasificaciones.json (427), filtros_2026.json
+        print("[Sync] Exportando consumos.json, compras.json, reclasificaciones.json y filtros_2026.json al corte actual...")
+        cur.execute(
+            """
+            SELECT id, almacen, numero, pedido, fecha, nombre_mes, codigo, descripcion,
+                   cantidad, unidad, cuenta_aux, solicitante, motivo, categoria,
+                   precio_final, total_usd, ajuste
+            FROM master_unificado
+            WHERE ano = 2026 AND (numero LIKE 'DP%' OR (COALESCE(sc,'') = '' AND COALESCE(oc,'') = '' AND tipo = 'Materiales Directos'))
+            ORDER BY fecha DESC, id DESC
+            LIMIT 15000
+            """
+        )
+        consumos_recent = [
+            {
+                "id": r[0],
+                "almacen": r[1] or "ALMCE",
+                "numero": r[2] or "",
+                "pedido": r[3] or "",
+                "fecha": r[4] or "",
+                "nombre_mes": r[5] or "",
+                "codigo": r[6] or "",
+                "descripcion": r[7] or "",
+                "cantidad": float(r[8] or 0),
+                "unidad": r[9] or "UND",
+                "cuentaAuxiliar": r[10] or "",
+                "solicitante": r[11] or "S/D",
+                "motivo": r[12] or "",
+                "categoria": r[13] or "Materiales Directos",
+                "costoUnitario": float(r[14] or 0),
+                "totalUSD": float(r[15] or 0),
+                "esReclasificado": "CORREGIDO" in (r[16] or "").upper(),
+            }
+            for r in cur.fetchall()
+        ]
+        write_json(os.path.join(OUT_SIP_DIR, "consumos.json"), consumos_recent)
+
+        cur.execute(
+            """
+            SELECT id, almacen, sc, oc, fecha_solicitud, fecha_oc, fecha, nombre_mes,
+                   codigo, descripcion, motivo, categoria, cantidad_solicitada, cantidad_oc,
+                   cantidad_recibida, unidad, cuenta_aux, comprador, proveedor, solicitante,
+                   precio_unitario, total_usd, estatus_sc, estatus_oc, tipo, recepcion, ajuste
+            FROM sip_compras
+            WHERE ano = 2026
+            ORDER BY COALESCE(fecha, fecha_oc, fecha_solicitud) DESC, id DESC
+            LIMIT 15000
+            """
+        )
+        compras_recent = [
+            {
+                "id": r[0],
+                "almacen": r[1] or "ALMSE",
+                "solicitudCompra": r[2] or "",
+                "ordenCompra": r[3] or "",
+                "fechaSolicitud": r[4] or "",
+                "fechaOC": r[5] or "",
+                "fecha": r[6] or r[5] or r[4] or "",
+                "nombre_mes": r[7] or "",
+                "codigo": r[8] or "",
+                "descripcion": r[9] or "",
+                "motivo": r[10] or "",
+                "categoria": r[11] or "SERVICIOS",
+                "cantidadSolicitada": float(r[12] or 0),
+                "cantidadOC": float(r[13] or 0),
+                "cantidadRecepcionada": float(r[14] or 0),
+                "unidad": r[15] or "UND",
+                "cuentaAuxiliar": r[16] or "",
+                "comprador": r[17] or "Procura SIP",
+                "proveedor": r[18] or "",
+                "solicitante": r[19] or "",
+                "precioUnitario": float(r[20] or 0),
+                "totalUSD": float(r[21] or 0),
+                "estatusSC": r[22] or "",
+                "estatusOC": r[23] or "",
+                "tipo": r[24] or "",
+                "recepcion": r[25] or "",
+                "esReclasificado": "CORREGIDO" in (r[26] or "").upper(),
+            }
+            for r in cur.fetchall()
+        ]
+        write_json(os.path.join(OUT_SIP_DIR, "compras.json"), compras_recent)
+
+        # Catálogo filtros 2026 actualizado directo desde SQLite
+        cur.execute("SELECT DISTINCT ano FROM master_unificado WHERE ano IS NOT NULL ORDER BY ano DESC")
+        f_anos = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT LOWER(TRIM(nombre_mes)), COUNT(*), COALESCE(SUM(total_usd),0) FROM master_unificado WHERE ano=2026 AND nombre_mes IS NOT NULL GROUP BY LOWER(TRIM(nombre_mes))")
+        f_meses = [{"nombre_mes": r[0], "count": r[1], "total": round(float(r[2] or 0), 2)} for r in cur.fetchall() if r[0]]
+        cur.execute("SELECT DISTINCT tipo FROM master_unificado WHERE ano=2026 AND tipo IS NOT NULL AND TRIM(tipo)!=''")
+        f_tipos = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT datos_tipo_costo FROM master_unificado WHERE ano=2026 AND datos_tipo_costo IS NOT NULL AND TRIM(datos_tipo_costo)!=''")
+        f_clasif = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT TRIM(COALESCE(datos_tipo_equipo, tipo_equipo, '')) FROM master_unificado WHERE ano=2026")
+        f_tipos_eq = sorted([r[0] for r in cur.fetchall() if r[0] and r[0] != '-'])
+        cur.execute("SELECT UPPER(TRIM(cuenta_aux)), MAX(COALESCE(datos_descripcion,'')), MAX(COALESCE(datos_tipo_costo,'')), COUNT(*), COALESCE(SUM(total_usd),0) FROM master_unificado WHERE ano=2026 AND COALESCE(cuenta_aux,'')!='' GROUP BY UPPER(TRIM(cuenta_aux)) ORDER BY 5 DESC")
+        f_cuentas = [{"cuenta_aux": r[0], "datos_descripcion": r[1], "datos_tipo_costo": r[2], "count": r[3], "total": round(float(r[4] or 0), 2)} for r in cur.fetchall()]
+        cur.execute("SELECT COALESCE(categoria,'Sin Categoría'), COUNT(*), COALESCE(SUM(total_usd),0) FROM master_unificado WHERE ano=2026 GROUP BY COALESCE(categoria,'Sin Categoría') ORDER BY 2 DESC")
+        f_cats = [{"categoria": r[0], "count": r[1], "total": round(float(r[2] or 0), 2)} for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT categoria FROM master_unificado WHERE ano=2026 AND COALESCE(categoria,'')!='' AND (numero LIKE 'DP%' OR (COALESCE(sc,'')='' AND COALESCE(oc,'')='' AND tipo='Materiales Directos'))")
+        f_cats_cons = sorted([r[0] for r in cur.fetchall()])
+        cur.execute("SELECT DISTINCT categoria FROM sip_compras WHERE ano=2026 AND COALESCE(categoria,'')!=''")
+        f_cats_comp = sorted([r[0] for r in cur.fetchall()])
+        write_json(os.path.join(OUT_SIP_DIR, "filtros_2026.json"), {
+            "anos": f_anos,
+            "meses": f_meses,
+            "tipos": f_tipos,
+            "clasificaciones": f_clasif,
+            "tipos_equipo": f_tipos_eq,
+            "cuentas": f_cuentas,
+            "categorias": f_cats,
+            "categorias_consumos": f_cats_cons,
+            "categorias_compras": f_cats_comp,
+        })
+
         # 4. Actualizar status.json y metadata con los mismos conteos 2026 que server.cjs
         cur.execute(
             """
@@ -310,7 +424,14 @@ def main():
         compras_2026 = cur.fetchone()[0]
         with open(store_path, "r", encoding="utf-8") as sf:
             store_obj = json.load(sf)
-        reclasif_count = len(store_obj.get("reclasificaciones", {}))
+        reclasif_dict = store_obj.get("reclasificaciones", {})
+        reclasif_count = len(reclasif_dict)
+        reclasif_list = sorted(
+            list(reclasif_dict.values()),
+            key=lambda x: str(x.get("fecha") or ""),
+            reverse=True,
+        )
+        write_json(os.path.join(OUT_SIP_DIR, "reclasificaciones.json"), reclasif_list)
 
         cur.execute(
             """

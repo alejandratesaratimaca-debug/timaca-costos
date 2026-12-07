@@ -185,7 +185,39 @@ export default async function handler(req, res) {
     // H. CONSUMOS
     if (pathname === 'consumos') {
       const data = await readJsonFile('consumos.json', req, []);
-      const items = Array.isArray(data) ? data : (data.items || []);
+      let items = Array.isArray(data) ? data : (data.items || []);
+
+      if (query.mes && query.mes !== 'todos') {
+        const m = query.mes.toLowerCase();
+        items = items.filter(x => (x.nombre_mes || '').toLowerCase() === m);
+      }
+      if (query.categoria && query.categoria !== 'TODAS') {
+        const cat = query.categoria.toUpperCase();
+        items = items.filter(x => (x.categoria || '').toUpperCase() === cat);
+      }
+      if (query.cta && query.cta !== 'TODAS') {
+        const cta = query.cta.toUpperCase();
+        items = items.filter(x => (x.cuentaAuxiliar || x.cuenta_aux || '').toUpperCase() === cta);
+      }
+      if (query.fecha_desde) {
+        items = items.filter(x => (x.fecha || '') >= query.fecha_desde);
+      }
+      if (query.fecha_hasta) {
+        items = items.filter(x => (x.fecha || '') <= query.fecha_hasta);
+      }
+      if (query.search) {
+        const s = query.search.toLowerCase();
+        items = items.filter(x =>
+          (x.numero && String(x.numero).toLowerCase().includes(s)) ||
+          (x.pedido && String(x.pedido).toLowerCase().includes(s)) ||
+          (x.codigo && String(x.codigo).toLowerCase().includes(s)) ||
+          (x.descripcion && String(x.descripcion).toLowerCase().includes(s)) ||
+          (x.motivo && String(x.motivo).toLowerCase().includes(s)) ||
+          (x.solicitante && String(x.solicitante).toLowerCase().includes(s)) ||
+          (x.cuentaAuxiliar && String(x.cuentaAuxiliar).toLowerCase().includes(s))
+        );
+      }
+
       const page = parseInt(query.page || '1', 10);
       const limit = parseInt(query.limit || '100', 10);
       const start = (page - 1) * limit;
@@ -203,7 +235,44 @@ export default async function handler(req, res) {
     // I. COMPRAS
     if (pathname === 'compras') {
       const data = await readJsonFile('compras.json', req, []);
-      const items = Array.isArray(data) ? data : (data.items || []);
+      let items = Array.isArray(data) ? data : (data.items || []);
+
+      if (query.mes && query.mes !== 'todos') {
+        const m = query.mes.toLowerCase();
+        items = items.filter(x => (x.nombre_mes || '').toLowerCase() === m);
+      }
+      if (query.categoria && query.categoria !== 'TODAS') {
+        const cat = query.categoria.toUpperCase();
+        items = items.filter(x => (x.categoria || '').toUpperCase() === cat);
+      }
+      if (query.tipo && query.tipo !== 'TODOS') {
+        const tp = query.tipo.toLowerCase();
+        items = items.filter(x => {
+          const it = (x.tipo || '').toLowerCase();
+          if (tp.includes('serv')) return it.includes('serv');
+          return !it.includes('serv');
+        });
+      }
+      if (query.fecha_desde) {
+        items = items.filter(x => (x.fechaSolicitud || x.fechaOC || x.fecha || '') >= query.fecha_desde);
+      }
+      if (query.fecha_hasta) {
+        items = items.filter(x => (x.fechaSolicitud || x.fechaOC || x.fecha || '') <= query.fecha_hasta);
+      }
+      if (query.search) {
+        const s = query.search.toLowerCase();
+        items = items.filter(x =>
+          (x.solicitudCompra && String(x.solicitudCompra).toLowerCase().includes(s)) ||
+          (x.ordenCompra && String(x.ordenCompra).toLowerCase().includes(s)) ||
+          (x.codigo && String(x.codigo).toLowerCase().includes(s)) ||
+          (x.descripcion && String(x.descripcion).toLowerCase().includes(s)) ||
+          (x.motivo && String(x.motivo).toLowerCase().includes(s)) ||
+          (x.solicitante && String(x.solicitante).toLowerCase().includes(s)) ||
+          (x.proveedor && String(x.proveedor).toLowerCase().includes(s)) ||
+          (x.cuentaAuxiliar && String(x.cuentaAuxiliar).toLowerCase().includes(s))
+        );
+      }
+
       const page = parseInt(query.page || '1', 10);
       const limit = parseInt(query.limit || '100', 10);
       const start = (page - 1) * limit;

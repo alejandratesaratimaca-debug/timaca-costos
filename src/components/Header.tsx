@@ -107,24 +107,24 @@ export const Header: React.FC<HeaderProps> = ({
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               <img
                 src="/timaca-logo.png"
                 alt="TIMACA — Taller Industrial Metalúrgico Antonio, C.A."
-                className="h-9 sm:h-11 w-auto object-contain shrink-0 select-none"
+                className="h-8 sm:h-10 w-auto object-contain shrink-0 select-none"
               />
-              <div className="hidden sm:block h-8 w-px bg-slate-200 shrink-0" />
+              <div className="hidden sm:block h-7 w-px bg-slate-200 shrink-0" />
               <div className="hidden sm:flex flex-col justify-center min-w-0 flex-1">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h1 className="text-sm lg:text-base font-extrabold text-slate-900 tracking-tight leading-tight truncate">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h1 className="text-xs xl:text-sm font-extrabold text-slate-900 tracking-tight leading-tight truncate">
                     SISTEMA DE GESTIÓN Y AUDITORÍA DE COSTOS
                   </h1>
-                  <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-blue-50 text-[#0f2952] border border-blue-200 shrink-0">
+                  <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded-full bg-blue-50 text-[#0f2952] border border-blue-200 shrink-0">
                     2026
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 font-medium leading-tight truncate">
-                  Núcleo SIP • Consulta Rápida en Vivo • Sin congelamientos de Excel
+                  Núcleo SIP • Consulta Rápida • Costos Externos e Internos
                 </p>
               </div>
             </div>

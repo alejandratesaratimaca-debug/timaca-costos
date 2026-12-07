@@ -204,6 +204,7 @@ const MESES_LIST = [
   { key: 'septiembre', label: 'Sep', num: '09', lastDay: 30, nombre: 'Septiembre' },
   { key: 'octubre', label: 'Oct', num: '10', lastDay: 31, nombre: 'Octubre' },
   { key: 'noviembre', label: 'Nov', num: '11', lastDay: 30, nombre: 'Noviembre' },
+  { key: 'diciembre', label: 'Dic', num: '12', lastDay: 31, nombre: 'Diciembre' },
 ];
 
 export type SubtipoNormalizacion = 'rezagada' | 'vieja_historica';
