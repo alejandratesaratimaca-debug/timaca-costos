@@ -353,7 +353,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <div>
                   <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
-                    Núcleo SIP · Daniela
+                    Núcleo SIP
                   </div>
                   <div className="text-xs font-bold text-[#0f2952]">
                     Base SIP, MDO &amp; Precios

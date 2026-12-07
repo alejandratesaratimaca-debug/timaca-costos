@@ -93,10 +93,10 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200/90 shadow-xs select-none">
       {/* 1. FILA SUPERIOR: LOGO OFICIAL TIMACA + TÍTULO DEL SISTEMA (ESTILO DANIELA RIVEROS) */}
       <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between py-2.5 gap-4">
+        <div className="flex items-center justify-between py-2.5 gap-3">
           
-          {/* LADO IZQUIERDO: LOGO INSTITUCIONAL + TÍTULO OFICIAL */}
-          <div className="flex items-center gap-3 min-w-0">
+          {/* LADO IZQUIERDO: LOGO INSTITUCIONAL AMPLIO + TÍTULO OFICIAL SIN SOLAPAMIENTO */}
+          <div className="flex items-center gap-3 flex-1 min-w-0 overflow-hidden">
             {/* Botón menú móvil */}
             <button
               onClick={onToggleMobileSidebar}
@@ -106,38 +106,37 @@ export const Header: React.FC<HeaderProps> = ({
               <Menu className="w-5 h-5" />
             </button>
 
-            {/* Logotipo Oficial TIMACA con subtítulo como Daniela Riveros */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <img
                 src="/timaca-logo.png"
-                alt="TIMACA"
-                className="h-10 sm:h-12 w-auto object-contain shrink-0 drop-shadow-xs"
+                alt="TIMACA — Taller Industrial Metalúrgico Antonio, C.A."
+                className="h-9 sm:h-11 w-auto object-contain shrink-0 select-none"
               />
-              <div className="h-9 w-px bg-slate-300 hidden sm:block shrink-0" />
-              <div className="hidden sm:flex flex-col justify-center min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-sm sm:text-base lg:text-lg font-black text-slate-900 tracking-tight leading-tight whitespace-nowrap">
+              <div className="hidden sm:block h-8 w-px bg-slate-200 shrink-0" />
+              <div className="hidden sm:flex flex-col justify-center min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1 className="text-sm lg:text-base font-extrabold text-slate-900 tracking-tight leading-tight truncate">
                     SISTEMA DE GESTIÓN Y AUDITORÍA DE COSTOS
                   </h1>
-                  <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                  <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-blue-50 text-[#0f2952] border border-blue-200 shrink-0">
                     2026
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 font-medium leading-tight truncate">
-                  Master Unificado • Consulta Rápida en Vivo • Sin congelamientos de Excel
+                  Núcleo SIP • Consulta Rápida en Vivo • Sin congelamientos de Excel
                 </p>
               </div>
             </div>
           </div>
 
-          {/* LADO DERECHO: HORA/FECHA + USUARIO + NUEVA SALIDA */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* LADO DERECHO: ENTORNO + HORA/FECHA + NUEVA SALIDA + USUARIO */}
+          <div className="flex items-center gap-2 shrink-0">
             {/* Switch de Entorno: Externos vs Internos */}
             {onCambiarEntorno && (
-              <div className="hidden xl:inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+              <div className="hidden xl:inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold shrink-0">
                 <button
                   onClick={() => onCambiarEntorno('externos')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                     !esInternos 
                       ? 'bg-white text-slate-900 shadow-xs font-black' 
                       : 'text-slate-600 hover:text-slate-900'
@@ -147,7 +146,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
                 <button
                   onClick={() => onCambiarEntorno('internos')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                     esInternos 
                       ? 'bg-white text-slate-900 shadow-xs font-black' 
                       : 'text-slate-600 hover:text-slate-900'

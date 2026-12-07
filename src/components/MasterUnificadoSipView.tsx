@@ -968,9 +968,11 @@ export async function loadStaticMasterItems(mesKey: string, isVerAjustesHistoric
 export function MasterUnificadoSipView({
   currentUser,
   initialSubTab,
+  embedded = true,
 }: {
   currentUser?: any;
   initialSubTab?: 'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas' | 'alertas';
+  embedded?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas' | 'alertas'>(initialSubTab || 'unificada');
 
@@ -3897,7 +3899,8 @@ export function MasterUnificadoSipView({
         onAplicar={handleAplicarCorreccionModal}
         cuentasDisponibles={todasLasCuentasDisponibles}
       />
-      {/* 1. TOP HEADER */}
+      {/* 1. TOP HEADER (solo en modo standalone; oculto cuando está dentro de SIGMA para evitar doble logo/menú) */}
+      {!embedded && (
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3">
@@ -3946,6 +3949,7 @@ export function MasterUnificadoSipView({
           </button>
         </div>
       </header>
+      )}
 
       {/* SYNC NOTIFICATION BANNER */}
       {syncMessage && (
@@ -3960,7 +3964,53 @@ export function MasterUnificadoSipView({
         </div>
       )}
 
-      {/* 2. SUBNAV TABS */}
+      {/* 2. SUBNAV TABS (solo en standalone; en modo embedded muestra barra compacta sin duplicar menú) */}
+      {embedded ? (
+        <div className="bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+            </span>
+            <span className="font-bold text-[#0f2952] uppercase tracking-wider">Núcleo SIP</span>
+            <span className="text-slate-300">|</span>
+            <span className="text-slate-600">
+              {activeTab === 'consumos' ? 'Monitor SIP: Consumos' :
+               activeTab === 'compras' ? 'Solicitud contra Compras SIP' :
+               activeTab === 'correcciones' ? 'Correcciones y Reclasificaciones' :
+               activeTab === 'alertas' ? 'Alertas Precios & UM' :
+               activeTab === 'matriz' ? 'Matriz de Costos por Proyecto' :
+               'Sábana Master Unificado'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setActiveTab('alertas')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'alertas'
+                  ? 'bg-red-600 text-white shadow-xs'
+                  : 'bg-red-50 text-red-700 hover:bg-red-100 border border-red-200'
+              }`}
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              <span>Alertas Precios &amp; UM</span>
+            </button>
+            <button
+              onClick={() => handleSyncSIP()}
+              disabled={isSyncing}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs shadow-xs transition-all cursor-pointer ${
+                isSyncing
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Sincronizando...' : 'Sincronizar SIP'}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
       <nav className="bg-white border-b border-slate-200 px-6 flex items-center gap-1 overflow-x-auto shadow-2xs">
         <button
           onClick={() => setActiveTab('unificada')}
@@ -4043,9 +4093,10 @@ export function MasterUnificadoSipView({
           )}
         </button>
       </nav>
+      )}
 
       {/* 3. MAIN WORKSPACE */}
-      <main className="flex-1 p-6 max-w-full w-full mx-auto space-y-6">
+      <main className={embedded ? 'flex-1 w-full space-y-5 pt-4' : 'flex-1 p-6 max-w-full w-full mx-auto space-y-6'}>
 
         {/* TAB 0: SABANA MASTER UNIFICADO (40 COLUMNAS EXACTAS DE EXCEL + FILTROS DINAMICOS) */}
         {activeTab === 'unificada' && (
