@@ -204,6 +204,7 @@ async function handleCompras(params: URLSearchParams): Promise<Response> {
   const fechaDesde = (params.get('fecha_desde') || '').trim();
   const fechaHasta = (params.get('fecha_hasta') || '').trim();
   const clasifList = splitCsvParam(params.get('clasificacion')).map((c) => c.toLowerCase());
+  const ctaList = splitCsvParam(params.get('cuenta_aux'), true);
   const catList = splitCsvParam(params.get('categoria'));
   const tipoList = splitCsvParam(params.get('tipo'));
   const estOcList = splitCsvParam(params.get('estatus_oc'), true);
@@ -259,6 +260,87 @@ async function handleCompras(params: URLSearchParams): Promise<Response> {
         .map((v) => String(v || '').toLowerCase())
         .join(' ');
       return hay.includes(search);
+    });
+  }
+
+  // Desglose por Cuenta Auxiliar (antes de filtrar por cuenta_aux para permitir cambiar fácil)
+  const ctaMap: Record<string, any> = {};
+  for (const r of items) {
+    const rawCta = String(r.cuenta_aux || '').trim().toUpperCase();
+    const motUp = String(r.motivo || '').toUpperCase();
+    const ctaKey = rawCta || ((motUp.includes('REPOSIC') || motUp.includes('STOCK')) ? 'STOCK_ALMACEN' : 'SIN_ASIGNAR');
+    if (!ctaMap[ctaKey]) {
+      ctaMap[ctaKey] = {
+        cuenta_aux: ctaKey,
+        descripcion_cuenta:
+          String(r.datos_descripcion || '').trim() ||
+          (ctaKey === 'STOCK_ALMACEN'
+            ? 'Reposición de Stock de Almacén (sin proyecto directo)'
+            : ctaKey === 'SIN_ASIGNAR'
+            ? 'Pendiente de Cuenta Auxiliar en SIP'
+            : ''),
+        tipo_costo:
+          String(r.datos_tipo_costo || '').trim() ||
+          (ctaKey === 'STOCK_ALMACEN' ? 'Stock Almacén' : 'Otros'),
+        total_count: 0,
+        total_usd: 0,
+        recep_count: 0,
+        recep_total: 0,
+        sin_recep_count: 0,
+        sin_recep_total: 0,
+        serv_ejecutados_count: 0,
+        serv_ejecutados_total: 0,
+        serv_no_ejecutados_count: 0,
+        serv_no_ejecutados_total: 0,
+      };
+    }
+    const entry = ctaMap[ctaKey];
+    if (!entry.descripcion_cuenta && String(r.datos_descripcion || '').trim()) {
+      entry.descripcion_cuenta = String(r.datos_descripcion).trim();
+    }
+    if ((entry.tipo_costo === 'Otros' || !entry.tipo_costo) && String(r.datos_tipo_costo || '').trim()) {
+      entry.tipo_costo = String(r.datos_tipo_costo).trim();
+    }
+    const usd = Number(r.total_usd || 0);
+    const serv = isComprasServ(r);
+    const rec = isComprasRec(r);
+    entry.total_count += 1;
+    entry.total_usd += usd;
+    if (serv) {
+      if (rec) {
+        entry.serv_ejecutados_count += 1;
+        entry.serv_ejecutados_total += usd;
+      } else {
+        entry.serv_no_ejecutados_count += 1;
+        entry.serv_no_ejecutados_total += usd;
+      }
+    } else {
+      if (rec) {
+        entry.recep_count += 1;
+        entry.recep_total += usd;
+      } else {
+        entry.sin_recep_count += 1;
+        entry.sin_recep_total += usd;
+      }
+    }
+  }
+  const cuentasDesglose = Object.values(ctaMap)
+    .map((e: any) => ({
+      ...e,
+      total_usd: Math.round(e.total_usd * 100) / 100,
+      recep_total: Math.round(e.recep_total * 100) / 100,
+      sin_recep_total: Math.round(e.sin_recep_total * 100) / 100,
+      serv_ejecutados_total: Math.round(e.serv_ejecutados_total * 100) / 100,
+      serv_no_ejecutados_total: Math.round(e.serv_no_ejecutados_total * 100) / 100,
+    }))
+    .sort((a: any, b: any) => b.total_usd - a.total_usd || b.total_count - a.total_count);
+
+  if (ctaList.length > 0) {
+    items = items.filter((r) => {
+      const rawCta = String(r.cuenta_aux || '').trim().toUpperCase();
+      const motUp = String(r.motivo || '').toUpperCase();
+      const ctaKey = rawCta || ((motUp.includes('REPOSIC') || motUp.includes('STOCK')) ? 'STOCK_ALMACEN' : 'SIN_ASIGNAR');
+      return ctaList.includes(ctaKey) || (rawCta && ctaList.includes(rawCta));
     });
   }
 
@@ -353,8 +435,8 @@ async function handleCompras(params: URLSearchParams): Promise<Response> {
     },
     clasificacionesProyecto,
     clasificaciones_proyecto: clasificacionesProyecto,
-    cuentas_desglose: [],
-    top_cuentas: [],
+    cuentas_desglose: cuentasDesglose,
+    top_cuentas: cuentasDesglose.slice(0, 15),
     page,
     limit,
     items: sliced,

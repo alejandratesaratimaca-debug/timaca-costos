@@ -213,8 +213,15 @@ const MESES_LIST = [
 // CORTAR ACCESO Y ACTIVAR MODO MANTENIMIENTO
 const MAINTENANCE_MODE = false;
 
-export function MasterSipCore() {
+export function MasterSipCore({
+  embeddedInSigma = false,
+  initialSubTab,
+}: {
+  embeddedInSigma?: boolean;
+  initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'correcciones';
+}) {
   const [activeTab, setActiveTabState] = useState<'resumen' | 'presentacion' | 'capex' | 'mantto_activos' | 'gruas' | 'mantto_infra' | 'horas_hombre' | 'admon' | 'cuentas_auxiliares' | 'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas'>(() => {
+    if (initialSubTab) return initialSubTab;
     try {
       const p = new URLSearchParams(window.location.search).get('tab');
       if (p) return (p === 'matriz' ? 'cuentas_auxiliares' : p) as any;
@@ -223,6 +230,11 @@ export function MasterSipCore() {
     } catch {}
     return 'unificada';
   });
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveTabState(initialSubTab);
+    }
+  }, [initialSubTab]);
   const setActiveTab = (tab: any) => {
     setActiveTabState(tab);
     try { localStorage.setItem('TIMACA_ACTIVE_TAB', tab); } catch {}
@@ -2351,6 +2363,7 @@ export function MasterSipCore() {
         </div>
       )}
       {/* 1. TOP HEADER */}
+      {!embeddedInSigma && (
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-xs gap-4">
         <div className="flex items-center gap-4 min-w-0">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -2412,6 +2425,7 @@ export function MasterSipCore() {
           </div>
         </div>
       </header>
+      )}
 
       {/* SYNC NOTIFICATION BANNER */}
       {syncMessage && (
@@ -2427,6 +2441,7 @@ export function MasterSipCore() {
       )}
 
       {/* 2. SUBNAV TABS (Módulos Operativos Existentes Arriba) */}
+      {!embeddedInSigma && (
       <nav className="bg-white border-b border-slate-200 px-6 flex items-center gap-1 overflow-x-auto shadow-2xs">
         <button
           onClick={() => setActiveTab('unificada')}
@@ -2512,9 +2527,11 @@ export function MasterSipCore() {
           MDO & Horas Máquina (Al Cierre)
         </button>
       </nav>
+      )}
 
       {/* 3. WORKSPACE CON SIDEBAR LATERAL (MÓDULOS DE INFORME) + ÁREA PRINCIPAL */}
       <div className="flex-1 flex flex-col lg:flex-row min-w-0">
+        {!embeddedInSigma && (
         <aside
           className={`bg-white border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 transition-all duration-200 ${
             sidebarCollapsed ? 'lg:w-16' : 'lg:w-64'
@@ -2816,6 +2833,7 @@ export function MasterSipCore() {
             </button>
           </div>
         </aside>
+        )}
 
         {/* 4. MAIN WORKSPACE */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 space-y-6">
