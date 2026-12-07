@@ -218,140 +218,24 @@ export default async function handler(req, res) {
       });
     }
 
-    // J. UNIFICADA
+    // J. UNIFICADA (Si hay DANIELA_TUNNEL_URL proxy al vivo; sino fallback al CDN / fusión Supabase en cliente)
     if (pathname === 'unificada') {
-      const mes = (query.mes || 'octubre').toLowerCase();
-      const filename = `unificada_${mes}.json`;
-      const data = (await readJsonFile(filename, req, null)) || (await readJsonFile('unificada_octubre.json', req, { items: [] }));
-      let items = data.items || [];
-
-      // Filtros básicos si se pasaron
-      if (query.cta && query.cta !== 'TODAS') {
-        items = items.filter(r => (r.cuenta_aux || '').toUpperCase() === query.cta.toUpperCase());
-      }
-      if (query.clasificacion && query.clasificacion !== 'TODAS') {
-        const targetClasif = query.clasificacion.toLowerCase();
-        items = items.filter(r => {
-          const tc = (r.datos_tipo_costo || '').toLowerCase();
-          if (targetClasif === 'externo') return tc.includes('externo');
-          if (targetClasif === 'interno') return tc.includes('interno') && !tc.includes('externo');
-          if (targetClasif.includes('opex') || targetClasif.includes('flota')) return tc.includes('opex') || tc.includes('flota');
-          return tc === targetClasif;
+      const tunnelBase = (process.env.DANIELA_TUNNEL_URL || '').replace(/\/$/, '');
+      if (tunnelBase) {
+        const qs = urlObj.search || '';
+        const upstream = await fetch(`${tunnelBase}/api/unificada${qs}`, {
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000)
         });
-      }
-      if (query.categoria && query.categoria !== 'TODAS') {
-        items = items.filter(r => (r.categoria || '').toUpperCase() === query.categoria.toUpperCase());
-      }
-      if (query.proyecto) {
-        const p = query.proyecto.toLowerCase();
-        items = items.filter(r => 
-          (r.cuenta_aux && r.cuenta_aux.toLowerCase().includes(p)) ||
-          (r.datos_descripcion && r.datos_descripcion.toLowerCase().includes(p))
-        );
-      }
-      if (query.tipo && query.tipo !== 'TODOS') {
-        if (query.tipo === 'SOLO_SIP') {
-          items = items.filter(r => {
-            const t = (r.tipo || '').toUpperCase();
-            return t === 'MATERIALES DIRECTOS' || t === 'SERVICIOS' || t === 'COMPRAS';
-          });
-        } else if (query.tipo === 'Mano de Obra Directa' || query.tipo === 'Mano de Obra') {
-          items = items.filter(r => (r.tipo || '').toUpperCase().includes('MANO DE OBRA'));
-        } else {
-          items = items.filter(r => (r.tipo || '').toUpperCase() === query.tipo.toUpperCase());
+        const text = await upstream.text();
+        res.status(upstream.status);
+        try {
+          return res.json(JSON.parse(text));
+        } catch {
+          return res.send(text);
         }
       }
-      if (query.search) {
-        const s = query.search.toLowerCase();
-        items = items.filter(r => 
-          (r.numero && r.numero.toLowerCase().includes(s)) ||
-          (r.codigo && r.codigo.toLowerCase().includes(s)) ||
-          (r.descripcion && r.descripcion.toLowerCase().includes(s))
-        );
-      }
-
-      const page = parseInt(query.page || '1', 10);
-      const limit = parseInt(query.limit || '100', 10);
-
-      // Ordenamiento oficial (por defecto: fecha más reciente primero)
-      const sortBy = query.sort_by || 'fecha';
-      const order = query.order || 'desc';
-
-      items.sort((a, b) => {
-        if (sortBy === 'fecha') {
-          const parseT = (val) => {
-            if (!val) return 0;
-            const str = String(val).trim();
-            if (/^\d{4}-\d{2}-\d{2}/.test(str)) return new Date(str).getTime() || 0;
-            if (/^\d{2}\/\d{2}\/\d{4}/.test(str)) {
-              const [d, m, y] = str.split('/');
-              return new Date(`${y}-${m}-${d}`).getTime() || 0;
-            }
-            return new Date(str).getTime() || 0;
-          };
-          const ta = parseT(a.fecha);
-          const tb = parseT(b.fecha);
-          if (ta !== tb) return order === 'asc' ? ta - tb : tb - ta;
-          const na = String(a.numero || '');
-          const nb = String(b.numero || '');
-          return order === 'asc' ? na.localeCompare(nb) : nb.localeCompare(na);
-        }
-        if (sortBy === 'total_usd' || sortBy === 'cantidad' || sortBy === 'precio_final' || sortBy === 'precio_dolar') {
-          const na = Number(a[sortBy]) || 0;
-          const nb = Number(b[sortBy]) || 0;
-          if (na !== nb) return order === 'asc' ? na - nb : nb - na;
-          return 0;
-        }
-        let va = String(a[sortBy] || '').toLowerCase();
-        let vb = String(b[sortBy] || '').toLowerCase();
-        if (va < vb) return order === 'asc' ? -1 : 1;
-        if (va > vb) return order === 'asc' ? 1 : -1;
-        return 0;
-      });
-
-      const start = (page - 1) * limit;
-
-      let mat_total = 0;
-      let serv_total = 0;
-      let mdo_total = 0;
-      let hm_total = 0;
-      let ind_total = 0;
-      let ext_total = 0;
-      let int_total = 0;
-      let opex_total = 0;
-
-      for (const r of items) {
-        const val = Number(r.total_usd) || 0;
-        const t = (r.tipo || '').toUpperCase();
-        if (t.includes('MATERIAL')) mat_total += val;
-        else if (t.includes('SERV') || t.includes('COMP')) serv_total += val;
-        else if (t.includes('MANO DE OBRA') || t.includes('MDO')) mdo_total += val;
-        else if (t.includes('HORA') || t.includes('MAQ') || t.includes('HM')) hm_total += val;
-        else if (t.includes('INDIRECTO') || t.includes('CIF')) ind_total += val;
-
-        const c = (r.datos_tipo_costo || '').toUpperCase();
-        if (c.includes('EXTERNO')) ext_total += val;
-        else if (c.includes('OPEX') || c.includes('FLOTA') || c.includes('INFRA')) opex_total += val;
-        else if (c.includes('INTERNO') || c.includes('ADMON') || c.includes('SOCIO')) int_total += val;
-      }
-
-      return res.status(200).json({
-        totales: {
-          total_count: items.length,
-          gran_total: items.reduce((sum, r) => sum + (Number(r.total_usd) || 0), 0),
-          mat_total,
-          serv_total,
-          mdo_total,
-          hm_total,
-          ind_total,
-          ext_total,
-          int_total,
-          opex_total,
-        },
-        page,
-        limit,
-        items: items.slice(start, start + limit)
-      });
+      return res.status(200).json({ fallbackToStatic: true });
     }
 
     // K. PRECIOS MANUALES

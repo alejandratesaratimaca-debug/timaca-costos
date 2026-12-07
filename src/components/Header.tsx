@@ -46,6 +46,7 @@ interface HeaderProps {
 }
 
 const MENU_DANIELA_TOP = [
+  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Sábana Unificada SIP & ECO (Formato Oficial)', badge: '100.9k filas' },
   { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación', badge: '472 activas', badgeTone: 'emerald' as const },
   { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP 2026 (Externos e Internos)', badge: '69,713' },
   { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP 2026', badge: '23,540' },

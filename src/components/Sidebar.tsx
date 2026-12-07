@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Layers, 
   Clock, 
+  Database,
   FileText, 
   TableProperties, 
   Users, 
@@ -76,6 +77,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // 0. MENÚ BASE SIP DE DANIELA (ARRIBA DE PROYECTOS EXTERNOS: ALIMENTA EXTERNOS E INTERNOS)
   const DANIELA_SIP_BASE_ITEMS = [
+    {
+      id: 'unificada-sip',
+      label: 'Sábana Master Unificado',
+      sublabel: '100,883 filas (2026) · 37 cols',
+      icon: Database,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-blue-500/30',
+      bgInactive: 'bg-blue-50 text-blue-800 hover:bg-blue-100 border border-blue-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'unificada-sip',
+      onClick: () => handleNav('unificada-sip', 'costos')
+    },
     {
       id: 'cuentas-auxiliares',
       label: 'Cuentas Auxiliares',

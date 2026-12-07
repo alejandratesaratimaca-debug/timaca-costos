@@ -180,6 +180,10 @@ interface MasterRow {
   nombre_mes: string;
   sc: string;
   oc: string;
+  horas_intervencion?: number;
+  recepcion?: string;
+  rc?: string;
+  proveedor?: string;
   esReclasificado?: boolean;
   esTrasladado?: boolean;
   mesOrigen?: string;
@@ -1046,8 +1050,10 @@ export function MasterUnificadoSipView({
   };
   const [selectedCta, setSelectedCta] = useState<string>('TODAS');
   const [selectedTipo, setSelectedTipo] = useState<string>('TODOS');
-  const [selectedClasificacion, setSelectedClasificacion] = useState<string>('Externo');
+  const [selectedClasificacion, setSelectedClasificacion] = useState<string>('TODAS');
   const [selectedCategoria, setSelectedCategoria] = useState<string>('TODAS');
+  const [selectedTipoEquipo, setSelectedTipoEquipo] = useState<string>('TODOS');
+  const [availableTiposEquipo, setAvailableTiposEquipo] = useState<string[]>([]);
   const [filterNormalizacion, setFilterNormalizacion] = useState<
     'operativos' | 'todos' | 'rezagadas' | 'ajustes_historicos' | 'viejas_historicas' | 'operativas_campo' | 'todas_normalizaciones'
   >('operativos');
@@ -1075,6 +1081,7 @@ export function MasterUnificadoSipView({
     mat_total: number;
     serv_total: number;
     mdo_total: number;
+    horas_total?: number;
     hm_total: number;
     ind_total: number;
     ext_total?: number;
@@ -1115,6 +1122,7 @@ export function MasterUnificadoSipView({
     mat_total: 0,
     serv_total: 0,
     mdo_total: 0,
+    horas_total: 0,
     hm_total: 0,
     ind_total: 0,
     ext_total: 0,
@@ -1158,6 +1166,7 @@ export function MasterUnificadoSipView({
     clasificaciones: string[];
     cuentas: Array<{ cuenta_aux: string; datos_descripcion: string; datos_tipo_costo?: string; count: number; total: number }>;
     categorias?: Array<{ categoria: string; count: number; total: number }>;
+    tipos_equipo?: string[];
     categorias_consumos?: string[];
     categorias_compras?: string[];
   }>({
@@ -1167,6 +1176,7 @@ export function MasterUnificadoSipView({
     clasificaciones: [],
     cuentas: [],
     categorias: [],
+    tipos_equipo: [],
     categorias_consumos: [],
     categorias_compras: []
   });
@@ -1443,7 +1453,7 @@ export function MasterUnificadoSipView({
     if (activeTab === 'unificada') {
       fetchMasterData();
     }
-  }, [selectedAno, selectedMes, selectedCta, selectedTipo, selectedClasificacion, selectedCategoria, filterNormalizacion, filterRezagadaSubmes, filterEstadoRezagada, filterEstadoRC, fechaDesde, fechaHasta, sortMasterBy, sortMasterOrder, pageMaster, limitMaster]);
+  }, [selectedAno, selectedMes, selectedCta, selectedTipo, selectedClasificacion, selectedCategoria, selectedTipoEquipo, filterNormalizacion, filterRezagadaSubmes, filterEstadoRezagada, filterEstadoRC, fechaDesde, fechaHasta, sortMasterBy, sortMasterOrder, pageMaster, limitMaster]);
 
   // Refetch filter catalogs when selected year changes
   useEffect(() => {
@@ -1525,6 +1535,7 @@ export function MasterUnificadoSipView({
         tipo: selectedTipo,
         clasificacion: selectedClasificacion,
         categoria: selectedCategoria,
+        tipo_equipo: selectedTipoEquipo,
         proyecto: inputProyecto,
         search: searchMaster,
         normalizacion: filterNormalizacion,
@@ -1548,11 +1559,11 @@ export function MasterUnificadoSipView({
           console.warn('Fallo temporal /api/unificada, usando fallback local:', e);
         }
       }
-      if (res && res.ok) {
-        const data = await res.json();
-        setMasterRows(data.items || []);
-        if (data.totales) setMasterTotales(data.totales);
-        if (data.top_cuentas) setTopCuentas(data.top_cuentas);
+      const liveData = res && res.ok ? await res.json() : null;
+      if (liveData && !liveData.fallbackToStatic && Array.isArray(liveData.items)) {
+        setMasterRows(liveData.items || []);
+        if (liveData.totales) setMasterTotales(liveData.totales);
+        if (liveData.top_cuentas) setTopCuentas(liveData.top_cuentas);
       } else {
         const isVerAjustesHistoricos = filterNormalizacion === 'ajustes_historicos' || filterNormalizacion === 'viejas_historicas';
         let items: any[] = await loadStaticMasterItems(selectedMes, isVerAjustesHistoricos, false);
@@ -1947,14 +1958,34 @@ export function MasterUnificadoSipView({
             });
           }
 
+          // Extraer tipos de equipo disponibles antes de filtrar
+          const tiposEqSet = new Set<string>(catalogFiltros.tipos_equipo || []);
+          for (const r of items) {
+            const te = String(r.datos_tipo_equipo || r.tipo_equipo || '').trim();
+            if (te && te !== '-') tiposEqSet.add(te);
+          }
+          setAvailableTiposEquipo(Array.from(tiposEqSet).sort((a, b) => a.localeCompare(b)));
+
           // 4. Filtro de Clasificación
           if (selectedClasificacion && selectedClasificacion !== 'TODAS') {
-            items = items.filter((r: any) => (r.datos_tipo_costo || determinarTipoGasto(r.cuenta_aux, r.datos_tipo_costo)) === selectedClasificacion);
+            const targetC = selectedClasificacion.toLowerCase();
+            items = items.filter((r: any) => {
+              const tc = String(r.datos_tipo_costo || determinarTipoGasto(r.cuenta_aux, r.datos_tipo_costo) || '').trim();
+              const tcl = tc.toLowerCase();
+              if (targetC === 'externo') return tcl.includes('externo');
+              if (targetC === 'interno') return tcl.includes('interno') && !tcl.includes('externo');
+              return tcl === targetC;
+            });
           }
 
           // 5. Filtro de Categoría
           if (selectedCategoria && selectedCategoria !== 'TODAS') {
             items = items.filter((r: any) => r.categoria === selectedCategoria);
+          }
+
+          // 5.5 Filtro de Tipo de Equipo / Flota
+          if (selectedTipoEquipo && selectedTipoEquipo !== 'TODOS') {
+            items = items.filter((r: any) => String(r.datos_tipo_equipo || r.tipo_equipo || '').trim() === selectedTipoEquipo);
           }
 
           // 6. Filtro de Rango de Fechas
@@ -2032,6 +2063,7 @@ export function MasterUnificadoSipView({
           let mat_total = 0;
           let serv_total = 0;
           let mdo_total = 0;
+          let horas_total = 0;
           let hm_total = 0;
           let ind_total = 0;
           let ext_total = 0;
@@ -2046,7 +2078,10 @@ export function MasterUnificadoSipView({
             const t = (r.tipo || '').toUpperCase();
             if (t.includes('MAT')) mat_total += val;
             else if (t.includes('SERV')) serv_total += val;
-            else if (t.includes('MANO') || t.includes('MDO')) mdo_total += val;
+            else if (t.includes('MANO') || t.includes('MDO')) {
+              mdo_total += val;
+              horas_total += Number(r.horas_intervencion || r.tiempo_total || r.cantidad || 0) || 0;
+            }
             else if (t.includes('HORA') || t.includes('HM')) hm_total += val;
             else ind_total += val;
 
@@ -2080,6 +2115,7 @@ export function MasterUnificadoSipView({
             mat_total,
             serv_total,
             mdo_total,
+            horas_total,
             hm_total,
             ind_total,
             ext_total,
@@ -2137,9 +2173,9 @@ export function MasterUnificadoSipView({
               const nb = String(b.numero || '');
               return nb.localeCompare(na);
             }
-            if (sortMasterBy === 'total_usd' || sortMasterBy === 'cantidad' || sortMasterBy === 'precio_final' || sortMasterBy === 'precio_dolar') {
-              const na = Number(a[sortMasterBy]) || 0;
-              const nb = Number(b[sortMasterBy]) || 0;
+            if (sortMasterBy === 'total_usd' || sortMasterBy === 'cantidad' || sortMasterBy === 'precio_final' || sortMasterBy === 'precio_dolar' || sortMasterBy === 'horas_intervencion' || sortMasterBy === 'tarifa') {
+              const na = sortMasterBy === 'horas_intervencion' ? (Number(a.horas_intervencion || a.tiempo_total) || 0) : (Number(a[sortMasterBy]) || 0);
+              const nb = sortMasterBy === 'horas_intervencion' ? (Number(b.horas_intervencion || b.tiempo_total) || 0) : (Number(b[sortMasterBy]) || 0);
               if (na !== nb) return sortMasterOrder === 'asc' ? na - nb : nb - na;
               return 0;
             }
@@ -2382,12 +2418,23 @@ export function MasterUnificadoSipView({
 
       // 4. Filtro de Clasificación
       if (selectedClasificacion && selectedClasificacion !== 'TODAS') {
-        rows = rows.filter((r: any) => (r.datos_tipo_costo || determinarTipoGasto(r.cuenta_aux, r.datos_tipo_costo)) === selectedClasificacion);
+        const targetC = selectedClasificacion.toLowerCase();
+        rows = rows.filter((r: any) => {
+          const tcl = String(r.datos_tipo_costo || determinarTipoGasto(r.cuenta_aux, r.datos_tipo_costo) || '').trim().toLowerCase();
+          if (targetC === 'externo') return tcl.includes('externo');
+          if (targetC === 'interno') return tcl.includes('interno') && !tcl.includes('externo');
+          return tcl === targetC;
+        });
       }
 
       // 5. Filtro de Categoría
       if (selectedCategoria && selectedCategoria !== 'TODAS') {
         rows = rows.filter((r: any) => r.categoria === selectedCategoria);
+      }
+
+      // 5.5 Filtro de Tipo de Equipo / Flota
+      if (selectedTipoEquipo && selectedTipoEquipo !== 'TODOS') {
+        rows = rows.filter((r: any) => String(r.datos_tipo_equipo || r.tipo_equipo || '').trim() === selectedTipoEquipo);
       }
 
       // 6. Filtro de Rango de Fechas
@@ -4093,8 +4140,9 @@ export function MasterUnificadoSipView({
                       setSelectedMes('todos');
                       setSelectedCta('TODAS');
                       setSelectedTipo('TODOS');
-                      setSelectedClasificacion('Externo');
+                      setSelectedClasificacion('TODAS');
                       setSelectedCategoria('TODAS');
+                      setSelectedTipoEquipo('TODOS');
                       setFilterNormalizacion('operativos');
                       setInputProyecto('');
                       setSearchMaster('');
@@ -4303,8 +4351,8 @@ export function MasterUnificadoSipView({
                   </div>
                 </div>
 
-                {/* FILA 2: FILTROS DE CATÁLOGO Y CLASIFICACIÓN (3 COLUMNAS AMPLIAS) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+                {/* FILA 2: FILTROS DE CATÁLOGO, CLASIFICACIÓN Y EQUIPO (4 COLUMNAS IGUAL A DANIELA) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
                   {/* 5. Selector de Tipo de Insumo (Elemento de Costo) */}
                   <div>
                     <label className="block text-[11px] font-semibold text-blue-700 uppercase tracking-wider mb-1">
@@ -4342,10 +4390,16 @@ export function MasterUnificadoSipView({
                       }}
                       className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-semibold focus:bg-white focus:outline-none focus:border-purple-600 shadow-2xs"
                     >
-                      <option value="Externo">⭐ Solo Proyectos Externos (Facturable)</option>
                       <option value="TODAS">TODAS (EXTERNO / INTERNO / OPEX)</option>
+                      <option value="Interno">Interno (Proyectos Internos / Planta)</option>
+                      <option value="Externo">Externo (Clientes / Obras)</option>
+                      <option value="Mantto Flota (OPEX)">Mantto Flota (OPEX)</option>
+                      <option value="Mantto Infraestructura (OPEX)">Mantto Infraestructura (OPEX)</option>
+                      <option value="Admon">Admon (Administración)</option>
+                      <option value="Socio">Socio</option>
+                      <option value="Otros-Otros">Otros-Otros</option>
                       {(catalogFiltros?.clasificaciones || [])
-                        .filter((cl) => cl !== 'Externo')
+                        .filter((cl) => !['Interno', 'Externo', 'Mantto Flota (OPEX)', 'Mantto Infraestructura (OPEX)', 'Admon', 'Socio', 'Otros-Otros'].includes(cl))
                         .map((cl) => (
                           <option key={cl} value={cl}>
                             {cl}
@@ -4371,6 +4425,28 @@ export function MasterUnificadoSipView({
                       {(catalogFiltros.categorias || []).map((cat) => (
                         <option key={cat.categoria} value={cat.categoria}>
                           {cat.categoria} ({cat.count})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* 8. Selector de Tipo de Equipo / Flota */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-amber-700 uppercase tracking-wider mb-1">
+                      8. Tipo de Equipo / Flota
+                    </label>
+                    <select
+                      value={selectedTipoEquipo}
+                      onChange={(e) => {
+                        setSelectedTipoEquipo(e.target.value);
+                        setPageMaster(1);
+                      }}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-amber-600 truncate shadow-2xs"
+                    >
+                      <option value="TODOS">TODOS LOS EQUIPOS</option>
+                      {availableTiposEquipo.map((te) => (
+                        <option key={te} value={te}>
+                          {te}
                         </option>
                       ))}
                     </select>
@@ -4497,8 +4573,45 @@ export function MasterUnificadoSipView({
                 </div>
               </div>
 
+              {/* Selector Rápido de Clasificación (Externo / Interno / OPEX) — Igual a Daniela */}
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5 text-purple-700 font-bold uppercase tracking-wider">
+                  <PieChart className="w-3.5 h-3.5" />
+                  <span>Tipo de Costo / Clasificación:</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1 bg-purple-50 p-1 rounded-lg border border-purple-200">
+                  {[
+                    { key: 'TODAS', label: 'Todas' },
+                    { key: 'Interno', label: 'Internos (Planta / Talleres)' },
+                    { key: 'Externo', label: 'Externos (Clientes)' },
+                    { key: 'Mantto Flota (OPEX)', label: 'Mantto Flota (OPEX)' },
+                    { key: 'Mantto Infraestructura (OPEX)', label: 'Mantto Infraestructura (OPEX)' },
+                    { key: 'Admon', label: 'Admon' }
+                  ].map((btn) => {
+                    const isSelected = selectedClasificacion === btn.key;
+                    return (
+                      <button
+                        key={btn.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedClasificacion(btn.key);
+                          setPageMaster(1);
+                        }}
+                        className={`px-2.5 py-1 rounded text-xs font-semibold transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-purple-600 text-white shadow-xs font-bold'
+                            : 'text-purple-900 hover:bg-white hover:text-purple-950'
+                        }`}
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* BARRA DE FILTROS ACTIVOS CON UN CLIC PARA QUITAR */}
-              {(inputProyecto || selectedCta !== 'TODAS' || selectedMes !== 'todos' || selectedTipo !== 'TODOS' || selectedClasificacion !== 'Externo' || selectedCategoria !== 'TODAS' || filterEstadoRC !== 'todos' || filterNormalizacion !== 'operativos' || searchMaster || fechaDesde || fechaHasta) && (
+              {(inputProyecto || selectedCta !== 'TODAS' || selectedMes !== 'todos' || selectedTipo !== 'TODOS' || selectedClasificacion !== 'TODAS' || selectedCategoria !== 'TODAS' || selectedTipoEquipo !== 'TODOS' || filterEstadoRC !== 'todos' || filterNormalizacion !== 'operativos' || searchMaster || fechaDesde || fechaHasta) && (
                 <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-bold text-slate-700 flex items-center gap-1">
                     <Filter className="w-3.5 h-3.5 text-blue-600" />
@@ -4569,10 +4682,17 @@ export function MasterUnificadoSipView({
                     </span>
                   )}
 
-                  {selectedClasificacion !== 'Externo' && (
+                  {selectedTipoEquipo !== 'TODOS' && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
+                      Equipo: {selectedTipoEquipo}
+                      <button onClick={() => { setSelectedTipoEquipo('TODOS'); setPageMaster(1); }} className="hover:text-amber-950 ml-1 font-bold">×</button>
+                    </span>
+                  )}
+
+                  {selectedClasificacion !== 'TODAS' && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-100 text-purple-900 border border-purple-300 font-semibold">
                       Clasificación: {selectedClasificacion}
-                      <button onClick={() => { setSelectedClasificacion('Externo'); setPageMaster(1); }} className="hover:text-purple-700 ml-1 font-bold text-sm">×</button>
+                      <button onClick={() => { setSelectedClasificacion('TODAS'); setPageMaster(1); }} className="hover:text-purple-700 ml-1 font-bold text-sm">×</button>
                     </span>
                   )}
 
@@ -4612,8 +4732,9 @@ export function MasterUnificadoSipView({
                       setSelectedCta('TODAS');
                       setSelectedMes('todos');
                       setSelectedTipo('TODOS');
-                      setSelectedClasificacion('Externo');
+                      setSelectedClasificacion('TODAS');
                       setSelectedCategoria('TODAS');
+                      setSelectedTipoEquipo('TODOS');
                       setFilterEstadoRC('todos');
                       setFilterNormalizacion('operativos');
                       setSearchMaster('');
@@ -4724,7 +4845,7 @@ export function MasterUnificadoSipView({
                 >
                   <div className="text-[10px] font-semibold text-amber-600 uppercase tracking-wider flex items-center justify-between">
                     <span className="flex items-center gap-1">
-                      Mano de Obra
+                      Mano de Obra ECO
                       {(selectedTipo === 'Mano de Obra Directa' || selectedTipo === 'Mano de Obra') && (
                         <span className="text-[8px] bg-amber-600 text-white px-1 py-0.2 rounded font-bold">FILTRADO</span>
                       )}
@@ -4734,9 +4855,15 @@ export function MasterUnificadoSipView({
                   <div className="text-sm font-bold text-slate-900 font-mono mt-1">
                     {formatUSD(masterTotales.mdo_total)}
                   </div>
-                  <div className="text-[10px] text-slate-500 flex items-center justify-between">
-                    <span>{safePercent(masterTotales.mdo_total, masterTotales.gran_total)} del total</span>
-                    <span className="text-[9px] text-amber-500 hover:underline">1-clic ⚡</span>
+                  <div className="text-[10px] text-slate-500 flex items-center justify-between gap-1">
+                    <span>{safePercent(masterTotales.mdo_total, masterTotales.gran_total)}</span>
+                    {masterTotales.horas_total ? (
+                      <span className="font-mono bg-amber-50 px-1 py-0.2 rounded text-amber-800 font-bold border border-amber-200" title="Total Horas de Intervención">
+                        {Number(masterTotales.horas_total).toLocaleString('es-VE', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} hrs
+                      </span>
+                    ) : (
+                      <span className="text-[9px] text-amber-500 hover:underline">1-clic ⚡</span>
+                    )}
                   </div>
                 </div>
 
@@ -4849,15 +4976,15 @@ export function MasterUnificadoSipView({
                     </span>
                   </div>
                   <div className="text-sm font-bold text-rose-950 font-mono mt-0.5">
-                    {formatUSD(masterTotales.norm_viejas_total || 1106852.00)}
+                    {formatUSD(masterTotales.norm_viejas_total || 0)}
                   </div>
                   <button
                     onClick={() => { setFilterNormalizacion('ajustes_historicos'); setPageMaster(1); }}
                     className="w-full mt-1 py-1 px-2.5 rounded-lg bg-rose-100/90 hover:bg-rose-200 text-rose-900 border border-rose-300 font-bold text-[10px] flex items-center justify-between transition-all cursor-pointer shadow-2xs"
-                    title="Revisar uno a uno todos los 2.553 ajustes de Normalización y Manual generados en 2025 o antes (Enero a Julio)"
+                    title="Revisar uno a uno los ajustes de Normalización y Manual históricos"
                   >
                     <span>📁 Revisar 1 a 1 (Ene-Jul)</span>
-                    <span className="font-mono underline">2.553 reg →</span>
+                    <span className="font-mono underline">{formatNumber(masterTotales.norm_viejas_count || 0)} reg →</span>
                   </button>
                 </div>
 
@@ -5344,69 +5471,79 @@ export function MasterUnificadoSipView({
                 <table className="w-full text-left text-xs border-collapse font-sans whitespace-nowrap">
                   <thead className="sticky top-0 z-20 bg-slate-100 text-slate-700 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-200 shadow-2xs">
                     <tr>
-                      <th onClick={() => handleSortMaster('fecha')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none">
-                        Fecha {sortMasterBy === 'fecha' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
                       <th onClick={() => handleSortMaster('tipo')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none">
                         Tipo {sortMasterBy === 'tipo' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
-                      <th onClick={() => handleSortMaster('cuenta_aux')} className="py-2.5 px-3 border-r border-slate-200 bg-purple-50 text-purple-900 cursor-pointer hover:bg-purple-100 transition-colors select-none" title="Cuenta Auxiliar (Haz clic en cualquier celda para corregir e imputar directamente)">
-                        Cuenta-Aux ✎ {sortMasterBy === 'cuenta_aux' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
-                      <th className="py-2.5 px-3 border-r border-slate-200 min-w-[260px]">
-                        Proyecto / Obra
-                      </th>
-                      <th className="py-2.5 px-3 border-r border-slate-200 min-w-[170px]">
-                        Cliente / Clasificación
+                      <th className="py-2.5 px-3 border-r border-slate-200">Almacén</th>
+                      <th onClick={() => handleSortMaster('fecha')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none">
+                        Fecha {sortMasterBy === 'fecha' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
                       <th onClick={() => handleSortMaster('numero')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Número de Despacho (DP) para consumos, o Solicitud de Compra (SC) para compras/servicios">
-                        Vale / Solicitud {sortMasterBy === 'numero' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                        Número {sortMasterBy === 'numero' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
                       <th onClick={() => handleSortMaster('pedido')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Número de Pedido de Almacén (PA) para consumos, u Orden de Compra (OC) para compras/servicios">
-                        Pedido / Orden {sortMasterBy === 'pedido' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                        Pedido {sortMasterBy === 'pedido' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
-                      <th onClick={() => handleSortMaster('recepcion')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none text-center bg-blue-50/50 text-blue-900" title="Comprobante de Recepción de Almacén / Finiquito de Servicio (RC / REC)">
-                        RC / Recepción {sortMasterBy === 'recepcion' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      <th onClick={() => handleSortMaster('sc')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none bg-blue-50/50 text-blue-900 font-semibold" title="Solicitud de Compra SIP">
+                        SC {sortMasterBy === 'sc' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
+                      <th onClick={() => handleSortMaster('oc')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none bg-blue-50/50 text-blue-900 font-semibold" title="Orden de Compra SIP">
+                        OC {sortMasterBy === 'oc' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
+                      <th onClick={() => handleSortMaster('recepcion')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-emerald-100 transition-colors select-none bg-emerald-100/70 text-emerald-950 font-bold" title="Número de Recepción SIP (REC / RC)">
+                        REC {sortMasterBy === 'recepcion' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
+                      <th onClick={() => handleSortMaster('cuenta_aux')} className="py-2.5 px-3 border-r border-slate-200 bg-purple-50 text-purple-900 cursor-pointer hover:bg-purple-100 transition-colors select-none" title="Cuenta Auxiliar (Haz clic para corregir e imputar directamente)">
+                        Cuenta-Aux ✎ {sortMasterBy === 'cuenta_aux' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Ceco</th>
                       <th onClick={() => handleSortMaster('codigo')} className="py-2.5 px-3 border-r border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors select-none">
-                        Código SIP {sortMasterBy === 'codigo' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                        Código {sortMasterBy === 'codigo' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
-                      <th onClick={() => handleSortMaster('descripcion')} className="py-2.5 px-3 border-r border-slate-200 min-w-[260px] bg-slate-100 font-bold cursor-pointer hover:bg-slate-200 transition-colors select-none">
-                        Descripción del Ítem (Catálogo SIP) {sortMasterBy === 'descripcion' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
-                      <th onClick={() => handleSortMaster('motivo')} className="py-2.5 px-3 border-r border-slate-200 min-w-[280px] bg-amber-50/50 text-amber-950 font-bold cursor-pointer hover:bg-amber-100 transition-colors select-none">
-                        Motivo / Justificación {sortMasterBy === 'motivo' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      <th onClick={() => handleSortMaster('descripcion')} className="py-2.5 px-3 border-r border-slate-200 min-w-[280px] cursor-pointer hover:bg-slate-200 transition-colors select-none">
+                        Descripción {sortMasterBy === 'descripcion' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
                       <th onClick={() => handleSortMaster('cantidad')} className="py-2.5 px-3 border-r border-slate-200 text-right cursor-pointer hover:bg-slate-200 transition-colors select-none">
                         Cantidad {sortMasterBy === 'cantidad' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
-                      <th className="py-2.5 px-3 border-r border-slate-200 text-center">Unidad</th>
+                      <th onClick={() => handleSortMaster('horas_intervencion')} className="py-2.5 px-3 border-r border-slate-200 text-right cursor-pointer hover:bg-slate-200 transition-colors select-none bg-blue-50/60 text-blue-900 font-bold" title="Horas de Intervención (Mano de Obra ECO / Equipos)">
+                        Horas Intervención {sortMasterBy === 'horas_intervencion' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Unidad</th>
+                      <th onClick={() => handleSortMaster('solicitante')} className="py-2.5 px-3 border-r border-slate-200 min-w-[150px] cursor-pointer hover:bg-slate-200 transition-colors select-none">
+                        Solicitante {sortMasterBy === 'solicitante' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
+                      <th onClick={() => handleSortMaster('motivo')} className="py-2.5 px-3 border-r border-slate-200 min-w-[280px] bg-amber-50/50 text-amber-950 font-bold cursor-pointer hover:bg-amber-100 transition-colors select-none">
+                        Motivo {sortMasterBy === 'motivo' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
+                      <th className="py-2.5 px-3 border-r border-slate-200 min-w-[220px] bg-indigo-50/60 text-indigo-950 font-bold">Ajuste / Auditoría</th>
+                      <th onClick={() => handleSortMaster('categoria')} className="py-2.5 px-3 border-r border-slate-200 min-w-[180px] cursor-pointer hover:bg-slate-200 transition-colors select-none">
+                        Categoría {sortMasterBy === 'categoria' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      </th>
                       <th onClick={() => handleSortMaster('precio_final')} className="py-2.5 px-3 border-r border-slate-200 text-right cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Precio Unitario en USD ($)">
-                        Precio Unit. ($) {sortMasterBy === 'precio_final' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                        Precio Final ($) {sortMasterBy === 'precio_final' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
                       <th onClick={() => handleSortMaster('total_usd')} className="py-2.5 px-3 border-r border-slate-200 text-right font-bold text-slate-900 bg-slate-100 cursor-pointer hover:bg-slate-200 transition-colors select-none">
                         Total USD ($) {sortMasterBy === 'total_usd' ? (sortMasterOrder === 'desc' ? '▼ (Mayor a menor)' : '▲ (Menor a mayor)') : '↕'}
                       </th>
-                      <th onClick={() => handleSortMaster('solicitante')} className="py-2.5 px-3 border-r border-slate-200 min-w-[170px] cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Persona que solicita el requerimiento (en obra, departamento o detectado en motivo)">
-                        Solicitante (Quién Solicita) {sortMasterBy === 'solicitante' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
+                      <th onClick={() => handleSortMaster('precio_dolar')} className="py-2.5 px-3 border-r border-slate-200 text-right cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Precio Unitario en USD ($)">
+                        Precio$ ($) {sortMasterBy === 'precio_dolar' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
                       </th>
-                      <th onClick={() => handleSortMaster('creadaPor')} className="py-2.5 px-3 border-r border-slate-200 min-w-[170px] cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Usuario registrado en SIP que cargó o generó la Solicitud / Vale">
-                        Generado Por (SIP) {sortMasterBy === 'creadaPor' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
-                      <th onClick={() => handleSortMaster('comprador')} className="py-2.5 px-3 border-r border-slate-200 min-w-[170px] cursor-pointer hover:bg-slate-200 transition-colors select-none" title="Analista de Procura / Compras asignado a la Orden de Compra (OC)">
-                        Comprador (Procura) {sortMasterBy === 'comprador' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
-                      <th onClick={() => handleSortMaster('proveedor')} className="py-2.5 px-3 border-r border-slate-200 min-w-[180px] cursor-pointer hover:bg-slate-200 transition-colors select-none">
-                        Proveedor / Almacén {sortMasterBy === 'proveedor' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
-                      <th className="py-2.5 px-3 border-r border-slate-200 min-w-[260px] bg-indigo-50/80 text-indigo-950 font-bold text-center select-none" title="Auditoría: desfases de fecha, reclasificaciones o normalizaciones">
-                        Auditoría / Ajuste
-                      </th>
-                      <th onClick={() => handleSortMaster('categoria')} className="py-2.5 px-3 border-r border-slate-200 min-w-[160px] cursor-pointer hover:bg-slate-200 transition-colors select-none">
-                        Categoría {sortMasterBy === 'categoria' && (sortMasterOrder === 'desc' ? '↓' : '↑')}
-                      </th>
-                      <th className="py-2.5 px-3 border-r border-slate-200 text-center">Ceco</th>
-                      <th className="py-2.5 px-3 text-center">Almacén</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200 text-center">Semana</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Fecha Hasta</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Cargo</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Supervisor</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Área / Ubicación</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200 text-right">Tarifa</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200 min-w-[150px]">Actividad</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Línea de Producción</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200 min-w-[280px]">Datos.Descripción</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Datos.Tipo Costo</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Datos.Tipo de Equipo</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Datos.Código Sysman</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200">Datos.Zona</th>
+                      <th className="py-2.5 px-3 border-r border-slate-200 text-center">Año</th>
+                      <th className="py-2.5 px-3 text-center">Nombre del Mes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
@@ -5439,202 +5576,128 @@ export function MasterUnificadoSipView({
                               : idx % 2 === 0 ? 'bg-white hover:bg-blue-50/30' : 'bg-slate-50/50 hover:bg-blue-50/30'
                           }`}
                         >
-                          {/* 1. Fecha */}
-                          <td className="py-2 px-3 font-mono text-slate-700 border-r border-slate-100 whitespace-nowrap">
-                            <div className="flex flex-col">
-                              <span className="font-semibold text-slate-900">{formatFechaDDMMAAAA(r.fecha)}</span>
-                              <span className="text-[9px] text-slate-400 capitalize">{r.nombre_mes || ''}</span>
-                            </div>
+                          {/* 1. Tipo */}
+                          <td className="py-2 px-3 border-r border-slate-100 whitespace-nowrap font-sans font-medium text-slate-900">
+                            {r.tipo}
                           </td>
 
-                          {/* 2. Tipo */}
+                          {/* 2. Almacén */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.almacen || '-'}
+                          </td>
+
+                          {/* 3. Fecha */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {formatFechaDDMMAAAA(r.fecha)}
+                          </td>
+
+                          {/* 4. Número */}
+                          <td className="py-2 px-3 text-blue-600 font-bold border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.numero || '-'}
+                          </td>
+
+                          {/* 5. Pedido */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.pedido || '-'}
+                          </td>
+
+                          {/* 6. SC */}
+                          <td className="py-2 px-3 text-slate-700 font-mono border-r border-slate-100 whitespace-nowrap">
+                            {r.sc || <span className="text-slate-300">-</span>}
+                          </td>
+
+                          {/* 7. OC */}
+                          <td className="py-2 px-3 text-slate-800 font-mono font-medium border-r border-slate-100 whitespace-nowrap">
+                            {r.oc || <span className="text-slate-300">-</span>}
+                          </td>
+
+                          {/* 8. REC */}
                           <td className="py-2 px-3 border-r border-slate-100 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
-                              r.tipo === 'Materiales Directos'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : r.tipo === 'Servicios'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                : 'bg-amber-50 text-amber-700 border-amber-200'
-                            }`}>
-                              {r.tipo === 'Materiales Directos' ? (
-                                <><Boxes className="w-3 h-3 text-emerald-600" /> Material</>
-                              ) : r.tipo === 'Servicios' ? (
-                                <><Briefcase className="w-3 h-3 text-blue-600" /> Servicio</>
-                              ) : (
-                                r.tipo
-                              )}
-                            </span>
-                          </td>
-
-                          {/* 3. Cuenta Auxiliar con edición rápida */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-mono font-bold text-slate-800 bg-purple-50/30">
-                            <div className="flex items-center justify-between gap-1.5 group">
-                              <span className="text-purple-950 font-bold tracking-tight">
-                                {r.cuenta_aux || '-'}
-                              </span>
-                              <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
-                                {isCorr && (
-                                  <span className="inline-flex items-center px-1 rounded text-[9px] bg-emerald-600 text-white font-sans font-bold" title="Cuenta corregida y auditada">
-                                    ✓
-                                  </span>
-                                )}
-                                <button
-                                  onClick={() => handleOpenCorreccionFromItem(r, 'unificada')}
-                                  className="p-1 rounded hover:bg-purple-200 text-purple-700 transition-colors cursor-pointer"
-                                  title="Reclasificar o imputar cuenta auxiliar"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 4. Proyecto / Obra */}
-                          <td className="py-2 px-3 text-slate-800 border-r border-slate-100 font-sans min-w-[260px] whitespace-normal break-words leading-snug" title={projNombre}>
-                            <span className="font-medium text-slate-900">{projNombre}</span>
-                          </td>
-
-                          {/* 5. Cliente / Clasificación */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[170px] whitespace-normal">
-                            <div className="flex flex-col gap-0.5">
-                              <span className="font-bold text-slate-900 text-xs">{projCliente}</span>
-                              <span className={`inline-flex items-center gap-1 w-fit text-[9px] font-bold px-1.5 py-0.2 rounded border ${
-                                esExt
-                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                  : 'bg-slate-100 text-slate-600 border-slate-200'
-                              }`}>
-                                {esExt ? 'Obra Externa (Cliente)' : (projInfo?.tipoCosto || 'Interno / OPEX')}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* 6. Vale / Solicitud */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-mono whitespace-nowrap">
-                            <span className={`font-bold ${r.tipo === 'Materiales Directos' ? 'text-emerald-700' : 'text-indigo-700'}`}>
-                              {r.numero || '-'}
-                            </span>
-                          </td>
-
-                          {/* 7. Pedido / Orden */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-mono whitespace-nowrap">
-                            <span className={`font-semibold ${r.tipo === 'Materiales Directos' ? 'text-purple-700' : 'text-blue-700'}`}>
-                              {r.pedido || '-'}
-                            </span>
-                          </td>
-
-                          {/* 8. RC / Recepción */}
-                          <td className="py-2 px-3 border-r border-slate-100 text-center whitespace-nowrap">
                             {(() => {
                               const rcVal = r.recepcion || r.rc;
                               if (rcVal && rcVal !== '-') {
                                 return (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
-                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {rcVal}
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-mono font-bold border border-emerald-300">
+                                    {rcVal}
                                   </span>
                                 );
                               }
-                              if (r.tipo === 'Materiales Directos') {
-                                return (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
-                                    Stock
-                                  </span>
-                                );
-                              }
-                              if (r.tipo === 'Servicios') {
-                                return (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium text-slate-400">
-                                    -
-                                  </span>
-                                );
-                              }
-                              return (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                                  <Clock className="w-3 h-3 text-amber-600" /> Sin RC
-                                </span>
-                              );
+                              return <span className="text-slate-300 font-mono">-</span>;
                             })()}
                           </td>
 
-                          {/* 9. Código SIP */}
-                          <td className="py-2 px-3 font-mono text-slate-600 border-r border-slate-100 whitespace-nowrap">
+                          {/* 9. Cuenta-Aux ✎ */}
+                          <td className="py-2 px-3 border-r border-slate-100 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                onClick={() => handleOpenCorreccionFromItem(r, 'unificada')}
+                                className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 border border-purple-200 hover:border-purple-300 text-purple-800 hover:text-purple-900 transition-all font-mono font-bold text-xs cursor-pointer shadow-2xs"
+                                title="Clic para corregir / re-imputar esta cuenta auxiliar"
+                              >
+                                <span>{r.cuenta_aux || 'S/A'}</span>
+                                <Edit3 className="w-3 h-3 text-purple-400 group-hover:text-purple-700 transition-colors" />
+                              </button>
+                              {isCorr && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-bold border border-emerald-300" title={r.ajuste}>
+                                  ✓ Corregido
+                                </span>
+                              )}
+                              {r.cuenta_aux && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedCta(r.cuenta_aux);
+                                    setInputProyecto(r.cuenta_aux);
+                                    setPageMaster(1);
+                                  }}
+                                  className="text-slate-400 hover:text-slate-700 p-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                                  title="Filtrar tabla por esta cuenta"
+                                >
+                                  <Filter className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* 10. Ceco */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.ceco || '-'}
+                          </td>
+
+                          {/* 11. Código */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 font-mono whitespace-nowrap">
                             {r.codigo || '-'}
                           </td>
 
-                          {/* 10. Descripción del Ítem (Catálogo SIP) */}
-                          <td className="py-2 px-3 text-slate-800 border-r border-slate-100 font-sans min-w-[260px] whitespace-normal break-words leading-snug font-medium" title={r.descripcion}>
+                          {/* 12. Descripción */}
+                          <td className="py-2 px-3 text-slate-800 border-r border-slate-100 font-sans min-w-[280px] whitespace-normal break-words leading-snug" title={r.descripcion}>
                             {r.descripcion || '-'}
                           </td>
 
-                          {/* 11. Motivo / Justificación */}
-                          <td className="py-2 px-3 text-slate-800 border-r border-slate-100 font-sans min-w-[280px] whitespace-normal break-words leading-snug font-medium bg-amber-50/20" title={r.motivo}>
-                            {r.motivo || <span className="text-slate-400 italic font-mono">-</span>}
-                          </td>
-
-                          {/* 11. Cantidad */}
-                          <td className="py-2 px-3 text-right font-mono text-slate-800 border-r border-slate-100 font-semibold">
+                          {/* 13. Cantidad */}
+                          <td className="py-2 px-3 text-right text-slate-700 border-r border-slate-100 font-mono whitespace-nowrap">
                             {formatNumber(r.cantidad)}
                           </td>
 
-                          {/* 12. Unidad */}
-                          <td className="py-2 px-3 text-center border-r border-slate-100 whitespace-nowrap">
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-mono font-semibold">
-                              {r.unidad || 'UND'}
-                            </span>
+                          {/* 14. Horas Intervención */}
+                          <td className="py-2 px-3 text-right text-blue-700 font-mono font-medium border-r border-slate-100 bg-blue-50/20 whitespace-nowrap">
+                            {r.horas_intervencion
+                              ? Number(r.horas_intervencion).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                              : (r.tipo?.includes('Mano de Obra') ? Number(r.cantidad || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-')}
                           </td>
 
-                          {/* 13. Precio Unitario ($) */}
-                          <td className="py-2 px-3 text-right text-slate-700 border-r border-slate-100 font-medium whitespace-nowrap">
-                            {formatUSD(r.precio_final)}
+                          {/* 15. Unidad */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.unidad || '-'}
                           </td>
 
-                          {/* 14. Total USD ($) */}
-                          <td className="py-2 px-3 text-right font-bold text-slate-900 bg-slate-50/60 border-r border-slate-100 whitespace-nowrap">
-                            <span className={r.total_usd > 0 ? 'text-emerald-700 font-bold' : 'text-slate-400'}>
-                              {formatUSD(r.total_usd)}
-                            </span>
+                          {/* 16. Solicitante */}
+                          <td className="py-2 px-3 text-slate-700 border-r border-slate-100 font-sans min-w-[150px] whitespace-normal break-words leading-snug" title={clasif.solicitanteNombre || r.solicitante}>
+                            {clasif.solicitanteNombre || r.solicitante || '-'}
                           </td>
 
-                          {/* 16. Solicitante (Quién Solicita) */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[170px] whitespace-normal">
-                            {clasif.solicitanteNombre ? (
-                              <div className="flex flex-col">
-                                <span className="font-semibold text-slate-900">{clasif.solicitanteNombre}</span>
-                                <span className="text-[10px] text-emerald-600 font-sans font-medium">
-                                  {clasif.solicitanteTag}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-slate-300 font-mono text-center block">-</span>
-                            )}
-                          </td>
-
-                          {/* 17. Generado Por (SIP) */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[170px] whitespace-normal bg-indigo-50/20">
-                            <div className="flex flex-col">
-                              <span className="font-semibold text-indigo-950">{clasif.generadorNombre}</span>
-                              <span className="text-[10px] text-indigo-500 font-sans">
-                                {clasif.generadorTag}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* 18. Comprador (Procura) */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[170px] whitespace-normal">
-                            <div className="flex flex-col">
-                              <span className={`font-semibold ${clasif.isStock ? 'text-slate-600 font-medium' : 'text-slate-900'}`}>{clasif.compradorNombre}</span>
-                              <span className={`text-[9px] ${clasif.isStock ? 'text-slate-400 italic' : 'text-blue-600 font-medium'}`}>
-                                {clasif.compradorTag}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* 19. Proveedor / Almacén */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[180px] whitespace-normal">
-                            {r.tipo === 'Materiales Directos' ? (
-                              <span className="text-slate-600 font-mono text-xs">Almacén: {r.almacen || 'ALMSE'}</span>
-                            ) : (
-                              <span className="font-semibold text-slate-800 text-xs">{r.proveedor || 'Sin Proveedor'}</span>
-                            )}
+                          {/* 17. Motivo */}
+                          <td className="py-2 px-3 text-slate-800 border-r border-slate-100 font-sans bg-amber-50/20 min-w-[280px] whitespace-normal break-words leading-snug" title={r.motivo}>
+                            {r.motivo || <span className="text-slate-400 italic font-mono">-</span>}
                           </td>
 
                           {/* 20. Auditoría / Ajuste */}
@@ -5692,7 +5755,7 @@ export function MasterUnificadoSipView({
                                     </div>
                                     <div className="flex items-center gap-1 flex-wrap pt-0.5">
                                       <button
-                                        onClick={() => handleAplicarCorreccionDesfase(r)}
+                                        onClick={() => handleQuickCorregirRezagada(r, mesSug)}
                                         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[9px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer"
                                         title={`Mover costo a ${mesSug} (1 clic)`}
                                       >
@@ -5706,7 +5769,7 @@ export function MasterUnificadoSipView({
                                         <Edit3 className="w-2.5 h-2.5" /> Editar
                                       </button>
                                       <button
-                                        onClick={() => handleDescartarDesfase(r)}
+                                        onClick={() => handleDescartarRezagada(r)}
                                         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[9px] font-semibold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-300 shadow-2xs transition-colors cursor-pointer"
                                         title={`Sacar de rezagadas: confirmar que pertenece a ${selectedMes} y no debe reclasificarse`}
                                       >
@@ -5783,19 +5846,101 @@ export function MasterUnificadoSipView({
                             })()}
                           </td>
 
-                          {/* 20. Categoría */}
-                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[160px] text-slate-700 whitespace-normal">
+                          {/* 19. Categoría */}
+                          <td className="py-2 px-3 border-r border-slate-100 font-sans min-w-[180px] text-slate-800 whitespace-normal">
                             {r.categoria || '-'}
                           </td>
 
-                          {/* 21. Ceco */}
-                          <td className="py-2 px-3 text-center font-mono text-slate-500 border-r border-slate-100">
-                            {r.ceco || '-'}
+                          {/* 20. Precio Final ($) */}
+                          <td className="py-2 px-3 text-right text-slate-700 border-r border-slate-100 font-medium whitespace-nowrap">
+                            {formatUSD(r.precio_final)}
                           </td>
 
-                          {/* 22. Almacén */}
-                          <td className="py-2 px-3 text-center font-mono text-slate-600">
-                            {r.almacen || '-'}
+                          {/* 21. Total USD ($) */}
+                          <td className="py-2 px-3 text-right font-bold text-slate-900 bg-slate-50/60 border-r border-slate-100 whitespace-nowrap">
+                            <span className={r.total_usd > 0 ? 'text-emerald-600 font-bold' : 'text-slate-400'}>
+                              {formatUSD(r.total_usd)}
+                            </span>
+                          </td>
+
+                          {/* 22. Precio$ ($) */}
+                          <td className="py-2 px-3 text-right text-slate-700 border-r border-slate-100 font-medium whitespace-nowrap">
+                            {formatUSD(r.precio_dolar || r.precio_final)}
+                          </td>
+
+                          {/* 23. Semana */}
+                          <td className="py-2 px-3 text-center text-slate-500 border-r border-slate-100 whitespace-nowrap">
+                            {r.semana || '-'}
+                          </td>
+
+                          {/* 24. Fecha Hasta */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 whitespace-nowrap">
+                            {r.fecha_hasta || '-'}
+                          </td>
+
+                          {/* 25. Cargo */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.cargo || '-'}
+                          </td>
+
+                          {/* 26. Supervisor */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.supervisor || '-'}
+                          </td>
+
+                          {/* 27. Área / Ubicación */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.area_ubicacion || '-'}
+                          </td>
+
+                          {/* 28. Tarifa */}
+                          <td className="py-2 px-3 text-right text-slate-600 border-r border-slate-100 whitespace-nowrap">
+                            {r.tarifa ? formatUSD(r.tarifa) : '-'}
+                          </td>
+
+                          {/* 29. Actividad */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans min-w-[150px] whitespace-normal break-words leading-snug" title={r.actividad}>
+                            {r.actividad || '-'}
+                          </td>
+
+                          {/* 30. Línea de Producción */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.linea_produccion || r.linea_prod_desc || '-'}
+                          </td>
+
+                          {/* 31. Datos.Descripción */}
+                          <td className="py-2 px-3 text-slate-800 border-r border-slate-100 font-sans min-w-[280px] whitespace-normal break-words leading-snug" title={projNombre}>
+                            {projNombre}
+                          </td>
+
+                          {/* 32. Datos.Tipo Costo */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.datos_tipo_costo || projInfo?.tipoCosto || '-'}
+                          </td>
+
+                          {/* 33. Datos.Tipo de Equipo */}
+                          <td className="py-2 px-3 text-slate-600 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.datos_tipo_equipo || r.tipo_equipo || '-'}
+                          </td>
+
+                          {/* 34. Datos.Código Sysman */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.datos_codigo_sysman || '-'}
+                          </td>
+
+                          {/* 35. Datos.Zona */}
+                          <td className="py-2 px-3 text-slate-500 border-r border-slate-100 font-sans whitespace-nowrap">
+                            {r.datos_zona || '-'}
+                          </td>
+
+                          {/* 36. Año */}
+                          <td className="py-2 px-3 text-center text-slate-700 border-r border-slate-100 font-mono whitespace-nowrap">
+                            {r.ano || 2026}
+                          </td>
+
+                          {/* 37. Nombre del Mes */}
+                          <td className="py-2 px-3 text-center text-blue-600 font-semibold capitalize whitespace-nowrap">
+                            {r.nombre_mes || '-'}
                           </td>
                         </tr>
                       );
