@@ -9,7 +9,7 @@ export function MasterUnificadoSipView({
   initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'servicios' | 'correcciones';
 }) {
   return (
-    <div className="w-full min-h-screen bg-[#f4f7f9]">
+    <div className="w-full min-h-screen bg-white">
       <MasterSipCore embeddedInSigma={true} initialSubTab={initialSubTab} />
     </div>
   );

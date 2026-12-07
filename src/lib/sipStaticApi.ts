@@ -611,7 +611,20 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
 
     if (path === '/api/filtros') return jsonResponse(await loadStaticJson('filtros_2026.json'));
     if (path === '/api/status') return jsonResponse(await loadStaticJson('status.json'));
-    if (path === '/api/cuentas-auxiliares-definiciones') return jsonResponse(await loadStaticJson('cuentas_auxiliares.json'));
+    if (path === '/api/cuentas-auxiliares-definiciones') {
+      try {
+        const liveRes = await fetch(urlStr, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        if (liveRes.ok) {
+          const liveData = await liveRes.json();
+          if (liveData && (Array.isArray(liveData.items) || Array.isArray(liveData.cuentas) || liveData.totalActivas)) {
+            return jsonResponse(liveData);
+          }
+        }
+      } catch {
+        // Fallback al snapshot local si el túnel SIP no responde
+      }
+      return jsonResponse(await loadStaticJson('cuentas_auxiliares.json'));
+    }
 
     if (path === '/api/informe-correcciones') {
       const data = await loadStaticJson('informe_correcciones.json');

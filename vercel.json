@@ -4,6 +4,8 @@
   "framework": "vite",
   "functions": {
     "api/**/*.js": {
+      "maxDuration": 60,
+      "memory": 1024,
       "excludeFiles": "{public/**,dist/**,scripts/**,supabase/**}"
     }
   },
