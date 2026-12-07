@@ -118,6 +118,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onClick: () => handleNav('unificada-compras', 'costos')
     },
     {
+      id: 'unificada-servicios',
+      label: 'Servicios Ejecutados',
+      sublabel: 'Almacén ALMSE · Consulta SIP',
+      icon: Wrench,
+      bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-emerald-500/30',
+      bgInactive: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/80',
+      isActive: moduloActivo === 'costos' && activeTab === 'unificada-servicios',
+      onClick: () => handleNav('unificada-servicios', 'costos')
+    },
+    {
       id: 'unificada-correcciones',
       label: 'Correcciones',
       sublabel: '427 reclasificaciones SIP',

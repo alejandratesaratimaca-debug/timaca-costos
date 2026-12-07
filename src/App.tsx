@@ -537,12 +537,13 @@ function AppContent() {
 
         {/* ================= MÓDULO PRINCIPAL: DEPARTAMENTO DE COSTOS ================= */}
         {moduloActivo === 'costos' && (
-          activeTab === 'unificada-sip' || activeTab === 'unificada-consumos' || activeTab === 'unificada-compras' || activeTab === 'unificada-correcciones' ? (
+          activeTab === 'unificada-sip' || activeTab === 'unificada-consumos' || activeTab === 'unificada-compras' || activeTab === 'unificada-servicios' || activeTab === 'unificada-correcciones' ? (
             <MasterUnificadoSipView
               currentUser={currentUser}
               initialSubTab={
                 activeTab === 'unificada-consumos' ? 'consumos' :
                 activeTab === 'unificada-compras' ? 'compras' :
+                activeTab === 'unificada-servicios' ? 'servicios' :
                 activeTab === 'unificada-correcciones' ? 'correcciones' : 'unificada'
               }
             />

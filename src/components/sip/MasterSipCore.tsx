@@ -1,4 +1,5 @@
 import { sipApiFetch } from '../../lib/sipStaticApi';
+import { ServiciosEjecutadosModule } from './ServiciosEjecutadosModule';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import ResumenEjecutivo, { ResumenEjecutivoData } from './ResumenEjecutivo';
@@ -218,9 +219,9 @@ export function MasterSipCore({
   initialSubTab,
 }: {
   embeddedInSigma?: boolean;
-  initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'correcciones';
+  initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'servicios' | 'correcciones';
 }) {
-  const [activeTab, setActiveTabState] = useState<'resumen' | 'presentacion' | 'capex' | 'mantto_activos' | 'gruas' | 'mantto_infra' | 'horas_hombre' | 'admon' | 'cuentas_auxiliares' | 'unificada' | 'matriz' | 'consumos' | 'compras' | 'correcciones' | 'cargas'>(() => {
+  const [activeTab, setActiveTabState] = useState<'resumen' | 'presentacion' | 'capex' | 'mantto_activos' | 'gruas' | 'mantto_infra' | 'horas_hombre' | 'admon' | 'cuentas_auxiliares' | 'unificada' | 'matriz' | 'consumos' | 'compras' | 'servicios' | 'correcciones' | 'cargas'>(() => {
     if (initialSubTab) return initialSubTab;
     try {
       const p = new URLSearchParams(window.location.search).get('tab');
@@ -4416,6 +4417,8 @@ export function MasterSipCore({
         )}
 
         {/* TAB 3: MONITOR COMPRAS Y SERVICIOS SIP (TODOS LOS MESES) */}
+        {activeTab === 'servicios' && <ServiciosEjecutadosModule />}
+
         {activeTab === 'compras' && (
           <div className="space-y-4 animate-fadeIn">
             <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xs">

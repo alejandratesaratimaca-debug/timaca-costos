@@ -520,6 +520,71 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       return jsonResponse({ success: true, ...patch, updatedRows: 1 });
     }
 
+    if (path === '/api/servicios-ejecutados') {
+      const raw = await loadStaticJson('servicios_ejecutados.json');
+      let items: any[] = Array.isArray(raw?.items) ? raw.items : [];
+      const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
+      const clasifList = splitCsvParam(params.get('clasificacion')).map((c) => c.toLowerCase());
+      const fechaDesde = (params.get('fecha_desde') || '').trim();
+      const fechaHasta = (params.get('fecha_hasta') || '').trim();
+      const search = (params.get('search') || '').trim().toLowerCase();
+
+      const clasifMap: Record<string, { clasificacion: string; count: number; total_usd: number }> = {};
+      for (const r of items) {
+        const cl = String(r.clasificacion || 'Sin Clasificar');
+        if (!clasifMap[cl]) clasifMap[cl] = { clasificacion: cl, count: 0, total_usd: 0 };
+        clasifMap[cl].count += 1;
+        clasifMap[cl].total_usd += Number(r.costoUsd || 0);
+      }
+      const clasificacionesProyecto = Object.values(clasifMap)
+        .map((x) => ({ ...x, total_usd: Math.round(x.total_usd * 100) / 100 }))
+        .sort((a, b) => b.total_usd - a.total_usd || b.count - a.count);
+
+      if (mesList.length > 0) items = items.filter((r) => mesList.includes(String(r.nombre_mes || '').toLowerCase()));
+      if (clasifList.length > 0) items = items.filter((r) => clasifList.includes(String(r.clasificacion || '').toLowerCase()));
+      if (fechaDesde) items = items.filter((r) => String(r.fecha || '') >= fechaDesde);
+      if (fechaHasta) items = items.filter((r) => String(r.fecha || '') <= fechaHasta);
+      if (search) {
+        items = items.filter((r) =>
+          [r.almacen, r.nroSol, r.orden, r.cuenta, r.codigo, r.descripcion, r.proveedor, r.solicitado, r.motivo, r.odt]
+            .map((v) => String(v || '').toLowerCase())
+            .join(' ')
+            .includes(search)
+        );
+      }
+
+      const sortBy = params.get('sort_by') || 'fecha';
+      const order = params.get('order') || 'DESC';
+      const sorted = sortRows(items, sortBy, order, 'fecha');
+      const page = Math.max(1, Number(params.get('page') || 1));
+      const limit = Number(params.get('limit') || 50);
+      const sliced = limit > 1000 ? sorted : sorted.slice((page - 1) * limit, page * limit);
+
+      const totalUsd = sorted.reduce((s, r) => s + Number(r.costoUsd || 0), 0);
+      const totalBs = sorted.reduce((s, r) => s + Number(r.costoBs || 0), 0);
+      const ordenesUnicas = new Set(sorted.map((r) => r.orden).filter(Boolean)).size;
+      const proveedoresUnicos = new Set(sorted.map((r) => r.proveedor).filter(Boolean)).size;
+
+      return jsonResponse({
+        success: true,
+        desde: raw?.desde || '01/01/2026',
+        hasta: raw?.hasta || '07/12/2026',
+        totales: {
+          total_count: sorted.length,
+          total_usd: Math.round(totalUsd * 100) / 100,
+          total_bs: Math.round(totalBs * 100) / 100,
+          ordenes_unicas: ordenesUnicas,
+          proveedores_unicos: proveedoresUnicos,
+        },
+        clasificacionesProyecto,
+        page,
+        limit,
+        totalPages: Math.ceil(sorted.length / (limit || 50)),
+        totalCount: sorted.length,
+        items: sliced,
+      });
+    }
+
     if (path === '/api/filtros') return jsonResponse(await loadStaticJson('filtros_2026.json'));
     if (path === '/api/status') return jsonResponse(await loadStaticJson('status.json'));
     if (path === '/api/cuentas-auxiliares-definiciones') return jsonResponse(await loadStaticJson('cuentas_auxiliares.json'));

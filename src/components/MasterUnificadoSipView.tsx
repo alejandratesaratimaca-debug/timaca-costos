@@ -6,7 +6,7 @@ export function MasterUnificadoSipView({
   initialSubTab,
 }: {
   currentUser?: any;
-  initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'correcciones';
+  initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'servicios' | 'correcciones';
 }) {
   return (
     <div className="w-full min-h-screen bg-[#f4f7f9]">

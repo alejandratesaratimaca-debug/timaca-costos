@@ -50,6 +50,7 @@ const MENU_DANIELA_TOP = [
   { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación', badge: '472 activas', badgeTone: 'emerald' as const },
   { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP 2026 (Externos e Internos)', badge: '69,713' },
   { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP 2026', badge: '23,540' },
+  { id: 'unificada-servicios', label: 'Servicios Ejecutados', icon: Wrench, title: 'Consulta Servicios Ejecutados SIP (Almacén ALMSE)', badge: '2,599', badgeTone: 'emerald' as const },
   { id: 'unificada-correcciones', label: 'Correcciones', icon: ArrowRightLeft, title: 'Auditoría y Reclasificaciones', badge: '427', badgeTone: 'purple' as const },
   { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & Horas Máquina al Cierre' },
   { id: 'catalogo-precios', label: 'Catálogo de Precios SIP', icon: DollarSign, title: 'Auditoría OC vs Despachos', badge: 'Precios' }
