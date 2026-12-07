@@ -298,7 +298,20 @@ def main():
             unif = export_unificada_month(conn, mes)
             write_json(os.path.join(OUT_SIP_DIR, f"unificada_{mes}.json"), unif)
 
-        # 4. Actualizar status.json y metadata
+        # 4. Actualizar status.json y metadata con los mismos conteos 2026 que server.cjs
+        cur.execute(
+            """
+            SELECT COUNT(*) FROM master_unificado
+            WHERE ano = 2026 AND (numero LIKE 'DP%' OR (COALESCE(sc,'') = '' AND COALESCE(oc,'') = '' AND tipo = 'Materiales Directos'))
+            """
+        )
+        consumos_2026 = cur.fetchone()[0]
+        cur.execute("SELECT COUNT(*) FROM sip_compras WHERE ano = 2026")
+        compras_2026 = cur.fetchone()[0]
+        with open(store_path, "r", encoding="utf-8") as sf:
+            store_obj = json.load(sf)
+        reclasif_count = len(store_obj.get("reclasificaciones", {}))
+
         cur.execute(
             """
             SELECT
@@ -325,6 +338,9 @@ def main():
             "sipHost": "sip.timaca.com (Sincronizado desde Daniela unificada.db)",
             "sipUser": "drivero",
             "lastSync": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "totalConsumos": int(consumos_2026 or 0),
+            "totalCompras": int(compras_2026 or 0),
+            "totalReclasificaciones": int(reclasif_count or 0),
             "totalConsumosNoviembre": int(nov_mat or 0),
             "totalServiciosNoviembre": int(nov_srv or 0),
             "totalNoviembre": int((nov_mat or 0) + (nov_srv or 0)),

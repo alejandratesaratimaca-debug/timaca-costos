@@ -89,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'unificada-consumos',
       label: 'Monitor SIP: Consumos',
-      sublabel: '121,500 salidas de almacén',
+      sublabel: '69,713 salidas de almacén (2026)',
       icon: Boxes,
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-blue-500/30',
       bgInactive: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80',
@@ -99,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'unificada-compras',
       label: 'Solicitud contra Compras SIP',
-      sublabel: '23,542 SC vs OC y Recepción',
+      sublabel: '23,540 SC vs OC (2026)',
       icon: ShoppingBag,
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-indigo-500/30',
       bgInactive: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80',
@@ -109,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'unificada-correcciones',
       label: 'Correcciones',
-      sublabel: '1,710 reclasificaciones SIP',
+      sublabel: '427 reclasificaciones SIP',
       icon: ArrowRightLeft,
       bgActive: 'bg-[#0f1e36] text-white shadow-md ring-2 ring-purple-500/30',
       bgInactive: 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/80',

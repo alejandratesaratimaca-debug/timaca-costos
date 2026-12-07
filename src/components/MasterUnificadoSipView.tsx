@@ -1471,7 +1471,7 @@ export function MasterUnificadoSipView({
       } catch (e) {}
     }
     if (st) {
-      st.totalReclasificaciones = Math.max(st.totalReclasificaciones || 0, 4138);
+      st.totalReclasificaciones = st.totalReclasificaciones ?? 0;
       setStatus(st);
     }
   };
