@@ -8,14 +8,49 @@ import {
   fetchLiveCuentasAuxiliares
 } from './_sipLiveHelper.js';
 
+const CDN_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CDN_CACHE_ENTRIES = 8;
 const cdnJsonCache = new Map();
+
+const LIVE_BATCH_TTL_MS = 15 * 1000;
+const liveBatchesCache = new Map();
+
+function getCachedCdn(key) {
+  const entry = cdnJsonCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > CDN_CACHE_TTL_MS) {
+    cdnJsonCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedCdn(key, data) {
+  if (cdnJsonCache.size >= MAX_CDN_CACHE_ENTRIES) {
+    const oldestKey = cdnJsonCache.keys().next().value;
+    if (oldestKey) cdnJsonCache.delete(oldestKey);
+  }
+  cdnJsonCache.set(key, { data, ts: Date.now() });
+}
+
+async function getCachedLiveBatches(opts) {
+  const cacheKey = `${opts?.ano ?? 2026}:${opts?.metadataOnly ? 'meta' : (opts?.columns || 'all')}`;
+  const entry = liveBatchesCache.get(cacheKey);
+  if (entry && (Date.now() - entry.ts <= LIVE_BATCH_TTL_MS)) {
+    return entry.data;
+  }
+  const data = await getLiveBatches(opts);
+  liveBatchesCache.set(cacheKey, { data, ts: Date.now() });
+  return data;
+}
 
 async function readJsonFile(filename, req, fallback = null) {
   const cleanName = String(filename || '').replace(/^\/+/, '');
   const isVolatile = cleanName === 'status.json';
 
-  if (!isVolatile && cdnJsonCache.has(cleanName)) {
-    return cdnJsonCache.get(cleanName);
+  if (!isVolatile) {
+    const cached = getCachedCdn(cleanName);
+    if (cached !== null) return cached;
   }
 
   // En entorno local Node sin Vercel, intentar lectura directa sin que Vercel NFT rastree public/data/**
@@ -28,7 +63,7 @@ async function readJsonFile(filename, req, fallback = null) {
       const diskPath = resolve(...[process.cwd(), 'public', 'data', 'sip', cleanName]);
       const raw = await readFile(diskPath, 'utf-8');
       const parsed = JSON.parse(raw);
-      if (!isVolatile) cdnJsonCache.set(cleanName, parsed);
+      if (!isVolatile) setCachedCdn(cleanName, parsed);
       return parsed;
     } catch {
       // Continuar al fetch HTTP si está disponible
@@ -47,9 +82,8 @@ async function readJsonFile(filename, req, fallback = null) {
       });
       if (resp.ok) {
         const parsed = await resp.json();
-        // Cachear en memoria solo archivos históricos medianos para no saturar RAM
         if (!isVolatile && !cleanName.startsWith('unificada_') && !cleanName.startsWith('valorizaciones')) {
-          cdnJsonCache.set(cleanName, parsed);
+          setCachedCdn(cleanName, parsed);
         }
         return parsed;
       }
@@ -95,7 +129,7 @@ export default async function handler(req, res) {
           totalReclasificaciones: 427
         }),
         getActiveTunnel(),
-        getLiveBatches({ ano: 2026, metadataOnly: true })
+        getCachedLiveBatches({ ano: 2026, metadataOnly: true })
       ]);
       const latestBatch = Array.isArray(batchesMeta) && batchesMeta.length > 0 ? batchesMeta[0] : null;
       const effectiveLastSync = (latestBatch?.synced_at && (!statusData.lastSync || latestBatch.synced_at > statusData.lastSync))
@@ -139,12 +173,41 @@ export default async function handler(req, res) {
       return res.status(200).json(filtros);
     }
 
-    // E2. CUENTAS AUXILIARES DEFINICIONES (En vivo desde túnel SIP con respaldo snapshot)
+    // E2. CUENTAS AUXILIARES DEFINICIONES (En vivo desde túnel SIP, Supabase o respaldo snapshot)
     if (pathname === 'cuentas-auxiliares-definiciones') {
       try {
         const live = await fetchLiveCuentasAuxiliares();
         if (live && live.success) {
           return res.status(200).json(live);
+        }
+      } catch {}
+      try {
+        const liveBatches = await getCachedLiveBatches({
+          ano: 0,
+          columns: 'batch_key,synced_at,master_items'
+        });
+        const ctaBatch = Array.isArray(liveBatches)
+          ? liveBatches.find((b) => b.batch_key === 'cuentas-auxiliares' && Array.isArray(b.master_items) && b.master_items.length > 0)
+          : null;
+        if (ctaBatch) {
+          const allCtas = ctaBatch.master_items;
+          const activas = allCtas.filter((c) => c.estatus === 'A');
+          const inactivas = allCtas.filter((c) => c.estatus !== 'A');
+          const gruposMap = { I: [], X: [], E: [], O: [] };
+          for (const c of activas) {
+            const k = gruposMap[c.clasif_code] ? c.clasif_code : 'O';
+            gruposMap[k].push(c);
+          }
+          return res.status(200).json({
+            success: true,
+            totalActivas: activas.length,
+            totalInactivas: inactivas.length,
+            totalDefinidas: allCtas.length,
+            syncedLive: true,
+            lastSync: ctaBatch.synced_at,
+            grupos: gruposMap,
+            cuentas: activas,
+          });
         }
       } catch {}
       const snap = await readJsonFile('cuentas_auxiliares.json', req, {
@@ -238,7 +301,7 @@ export default async function handler(req, res) {
     if (pathname === 'sip/tunnel-status') {
       const [tunnel, batches] = await Promise.all([
         getActiveTunnel(),
-        getLiveBatches({ ano: 2026, metadataOnly: true })
+        getCachedLiveBatches({ ano: 2026, metadataOnly: true })
       ]);
       return res.status(200).json({
         tunnel,
@@ -267,6 +330,7 @@ export default async function handler(req, res) {
       });
 
       if (result.success) {
+        liveBatchesCache.clear();
         return res.status(200).json(result);
       }
 
@@ -283,7 +347,10 @@ export default async function handler(req, res) {
     if (pathname === 'consumos') {
       const [data, liveBatches] = await Promise.all([
         readJsonFile('consumos.json', req, []),
-        getLiveBatches({ ano: query.ano && query.ano !== 'todos' ? Number(query.ano) : 2026 })
+        getCachedLiveBatches({
+          ano: query.ano && query.ano !== 'todos' ? Number(query.ano) : 2026,
+          columns: 'batch_key,ano,mes,desde,hasta,synced_at,consumos_items'
+        })
       ]);
       let items = Array.isArray(data) ? data : (data.items || []);
       items = mergeWithLiveBatches(items, liveBatches, 'consumos');
@@ -337,7 +404,10 @@ export default async function handler(req, res) {
     if (pathname === 'compras') {
       const [data, liveBatches] = await Promise.all([
         readJsonFile('compras.json', req, []),
-        getLiveBatches({ ano: query.ano && query.ano !== 'todos' ? Number(query.ano) : 2026 })
+        getCachedLiveBatches({
+          ano: query.ano && query.ano !== 'todos' ? Number(query.ano) : 2026,
+          columns: 'batch_key,ano,mes,desde,hasta,synced_at,compras_items'
+        })
       ]);
       let items = Array.isArray(data) ? data : (data.items || []);
       items = mergeWithLiveBatches(items, liveBatches, 'compras');

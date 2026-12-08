@@ -58,6 +58,8 @@ const APPROVED_OC_STATUSES = new Set([
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://apwohxxbenrizyuibmst.supabase.co').replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_rYUYypBWwijf6TI_bkjf6g_xAbfvx_k';
+const SIP_USER = process.env.SIP_USER || '';
+const SIP_PASSWORD = process.env.SIP_PASS || process.env.SIP_PASSWORD || '';
 
 function supabaseHeaders(extra = {}) {
   return {
@@ -240,14 +242,16 @@ export async function getActiveTunnel() {
   }
 }
 
-export async function getLiveBatches({ ano = 2026, metadataOnly = false } = {}) {
+export async function getLiveBatches({ ano = 2026, metadataOnly = false, columns = null } = {}) {
   try {
-    const cols = metadataOnly
-      ? 'batch_key,ano,mes,desde,hasta,synced_at,synced_by,via_operator,stats'
-      : '*';
+    const cols = columns
+      ? columns
+      : metadataOnly
+        ? 'batch_key,ano,mes,desde,hasta,synced_at,synced_by,via_operator,stats'
+        : '*';
     const filterAno = ano && ano !== 'todos' ? `&ano=eq.${Number(ano)}` : '';
     const url = `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?select=${cols}${filterAno}&order=synced_at.desc`;
-    const resp = await fetch(url, { headers: supabaseHeaders(), signal: AbortSignal.timeout(6000) });
+    const resp = await fetch(url, { headers: supabaseHeaders(), signal: AbortSignal.timeout(8000) });
     if (!resp.ok) return [];
     const rows = await resp.json();
     return Array.isArray(rows) ? rows : [];
@@ -333,20 +337,43 @@ export async function syncLiveFromSip({
   const desdeIso = normalizeDateInput(inicio, defaultDesde);
   const hastaIso = normalizeDateInput(hasta, defaultHasta);
 
-  // 1. Login en SIP a través del túnel activo
-  let loginResp;
-  try {
-    loginResp = await fetchWithRetry(`${tunnel.tunnelUrl}/api/acceso/entrar`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ login: sipUser, clave: sipPass }),
-      signal: AbortSignal.timeout(12000)
-    }, 3);
-  } catch (netErr) {
+  // 1. Login en SIP a través del túnel activo (con failover automático entre candidatos activos)
+  const tunnelCandidates = (Array.isArray(tunnel.candidates) && tunnel.candidates.length > 0)
+    ? tunnel.candidates.map((c) => ({
+        tunnelUrl: String(c.tunnel_url || '').replace(/\/+$/, ''),
+        operatorName: c.operator_name || c.machine_name || tunnel.operatorName,
+        sipOrigin: c.sip_origin || tunnel.sipOrigin
+      })).filter((c) => Boolean(c.tunnelUrl))
+    : [{ tunnelUrl: tunnel.tunnelUrl, operatorName: tunnel.operatorName, sipOrigin: tunnel.sipOrigin }];
+
+  let activeCandidate = tunnelCandidates[0];
+  let loginResp = null;
+  let lastLoginErr = null;
+
+  for (const candidate of tunnelCandidates) {
+    try {
+      const resp = await fetchWithRetry(`${candidate.tunnelUrl}/api/acceso/entrar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ login: sipUser, clave: sipPass }),
+        signal: AbortSignal.timeout(12000)
+      }, 2);
+      if (resp.ok || (resp.status !== 502 && resp.status !== 530)) {
+        loginResp = resp;
+        activeCandidate = candidate;
+        break;
+      }
+      lastLoginErr = `HTTP ${resp.status}`;
+    } catch (netErr) {
+      lastLoginErr = netErr.message;
+    }
+  }
+
+  if (!loginResp) {
     return {
       success: false,
       tunnelOffline: true,
-      error: `No se pudo alcanzar el túnel activo (${tunnel.tunnelUrl}): ${netErr.message}`
+      error: `No se pudo alcanzar ningún túnel SIP activo (${activeCandidate?.tunnelUrl || tunnel.tunnelUrl}): ${lastLoginErr || 'sin respuesta'}`
     };
   }
 
@@ -375,9 +402,9 @@ export async function syncLiveFromSip({
   };
 
   // 2. Consultar en paralelo Salidas, Compras y Cuentas Auxiliares (rápido: ~1.5s - 3s total)
-  const salidasUrl = `${tunnel.tunnelUrl}/api/movimientos/salidas?desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}&almacen=%25`;
-  const comprasUrl = `${tunnel.tunnelUrl}/api/solicitud-compras?desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}&almacen=%25`;
-  const cuentasUrl = `${tunnel.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
+  const salidasUrl = `${activeCandidate.tunnelUrl}/api/movimientos/salidas?desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}&almacen=%25`;
+  const comprasUrl = `${activeCandidate.tunnelUrl}/api/solicitud-compras?desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}&almacen=%25`;
+  const cuentasUrl = `${activeCandidate.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
 
   const [salRes, compRes, ctaRes] = await Promise.all([
     fetchWithRetry(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
@@ -417,13 +444,31 @@ export async function syncLiveFromSip({
     if (p.tipoEquipo) metaTipoEquipo.set(code, p.tipoEquipo);
   }
 
+  const normalizedCuentasSip = [];
   for (const c of cuentasList) {
     const claves = c.claves || [];
     const valores = c.valores || [];
     if (claves.length >= 2 && valores.length >= 3) {
       const code = String(claves[1] || '').trim().toUpperCase();
-      const nombre = String(valores[4] || valores[2] || '').trim();
-      if (code && nombre && !metaDesc.has(code)) metaDesc.set(code, nombre);
+      const clasifCode = String(valores[0] || '').trim().toUpperCase();
+      const nombre = String(valores[2] || '').trim();
+      const estatus = String(valores[3] || 'A').trim().toUpperCase();
+      const nombreCorto = String(valores[4] || '').trim();
+      const bestName = nombreCorto || nombre;
+      if (code && bestName && !metaDesc.has(code)) metaDesc.set(code, bestName);
+      if (code) {
+        normalizedCuentasSip.push({
+          empresa: Number(claves[0] || 1),
+          cuenta_aux: code,
+          clasif_code: clasifCode,
+          clasificacion: CLASIF_LABELS[clasifCode] || 'Otros',
+          cuenta_contable: String(valores[1] || '').trim(),
+          nombre,
+          estatus,
+          nombre_corto: nombreCorto,
+          updated_at: new Date().toISOString().slice(0, 19).replace('T', ' ')
+        });
+      }
     }
   }
 
@@ -675,6 +720,17 @@ export async function syncLiveFromSip({
   consumosItems.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.id || 0) - (a.id || 0));
   comprasItems.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.id || 0) - (a.id || 0));
 
+  const statsObj = {
+    consumos: consumosItems.length,
+    compras: comprasItems.length,
+    servicios_master: servMasterCount,
+    total_master: masterItems.length,
+    salidas_raw: salidasList.length,
+    compras_raw: comprasList.length
+  };
+  salidasList.length = 0;
+  comprasList.length = 0;
+
   const syncedAt = new Date().toISOString();
   const batchKey = `${ano}-${targetMes}`;
   const batchPayload = {
@@ -685,18 +741,11 @@ export async function syncLiveFromSip({
     hasta: hastaIso,
     synced_at: syncedAt,
     synced_by: requestedBy,
-    via_operator: tunnel.operatorName,
+    via_operator: activeCandidate.operatorName,
     master_items: masterItems,
     consumos_items: consumosItems,
     compras_items: comprasItems,
-    stats: {
-      consumos: consumosItems.length,
-      compras: comprasItems.length,
-      servicios_master: servMasterCount,
-      total_master: masterItems.length,
-      salidas_raw: salidasList.length,
-      compras_raw: comprasList.length
-    }
+    stats: statsObj
   };
 
   // 5. Guardar lote sincronizado en Supabase para todo el equipo
@@ -706,6 +755,28 @@ export async function syncLiveFromSip({
     body: JSON.stringify(batchPayload),
     signal: AbortSignal.timeout(15000)
   });
+
+  if (normalizedCuentasSip.length > 0) {
+    fetch(`${SUPABASE_URL}/rest/v1/costos_sip_live_batches?on_conflict=batch_key`, {
+      method: 'POST',
+      headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify({
+        batch_key: 'cuentas-auxiliares',
+        ano: 0,
+        mes: 'catalogo',
+        desde: desdeIso,
+        hasta: hastaIso,
+        synced_at: syncedAt,
+        synced_by: requestedBy,
+        via_operator: activeCandidate.operatorName,
+        master_items: normalizedCuentasSip,
+        consumos_items: [],
+        compras_items: [],
+        stats: { total_cuentas: normalizedCuentasSip.length }
+      }),
+      signal: AbortSignal.timeout(10000)
+    }).catch(() => {});
+  }
 
   if (!saveResp.ok) {
     const errTxt = await saveResp.text();

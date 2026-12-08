@@ -223,14 +223,15 @@ function AppContent() {
   const [activeTab, setActiveTabState] = useState<string>(() => {
     const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
     const savedEntorno = localStorage.getItem(ENTORNO_STORAGE_KEY);
+    if (saved && saved.startsWith('unificada')) return saved;
     if (savedEntorno === 'internos') {
-      return saved && saved.startsWith('internos-') ? saved : 'internos-dashboard';
+      return saved && saved.startsWith('internos-') ? saved : 'unificada-sip';
     }
-    if (saved === 'hoja-motivos' || saved === 'sigma-sip') return saved === 'sigma-sip' ? 'dashboard' : 'unificada-sip';
+    if (saved === 'hoja-motivos' || saved === 'sigma-sip') return 'unificada-sip';
     if (saved === 'semanas' || saved === 'meses') return 'dashboard';
     if (saved === 'matriz-proyectos' || saved === 'categorias' || saved === 'desglose-partida') return 'proyectos';
     if (saved === 'catalogo-precios') return 'informe';
-    return saved || 'dashboard';
+    return saved || 'unificada-sip';
   });
 
   const setActiveTab = (tab: string) => {
@@ -373,11 +374,7 @@ function AppContent() {
     if (targetTab) {
       setActiveTab(targetTab);
     } else if (chosenModulo === 'costos') {
-      if (chosen === 'internos') {
-        setActiveTab('internos-dashboard');
-      } else {
-        setActiveTab('dashboard');
-      }
+      setActiveTab('unificada-sip');
     }
   };
 
@@ -398,7 +395,7 @@ function AppContent() {
     void cerrarSesion();
     setIsAuthenticated(false);
     localStorage.removeItem(AUTH_STATE_STORAGE_KEY);
-    setActiveTab(entornoActivo === 'internos' ? 'internos-dashboard' : 'dashboard');
+    setActiveTab('unificada-sip');
   };
 
   const handleOpenNewSalida = () => {
@@ -437,7 +434,9 @@ function AppContent() {
 
   return (
     <div className={`min-h-screen font-sans antialiased flex flex-row transition-colors duration-500 text-[13px] ${
-      esInternos 
+      activeTab.startsWith('unificada')
+        ? 'bg-white text-[#1E293B] selection:bg-[#020C54] selection:text-white'
+        : esInternos 
         ? 'bg-[#cbd5e1]/75 text-slate-900 selection:bg-sky-500 selection:text-white' 
         : 'bg-[#F8FAFC] text-[#1E293B] selection:bg-[#020C54] selection:text-white'
     }`}>
