@@ -154,32 +154,60 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
     });
   }
 
-  let consumosTotal = 0;
-  let serviciosTotal = 0;
+  let matTotal = 0;
+  let servTotal = 0;
   let mdoTotal = 0;
+  let hmTotal = 0;
+  let indTotal = 0;
+  let extTotal = 0;
+  let intTotal = 0;
+  let opexTotal = 0;
+  let admonTotal = 0;
+  let horasTotal = 0;
   let granTotal = 0;
-  const ctaAgg: Record<string, { cuenta_aux: string; total_usd: number; count: number; datos_descripcion: string }> = {};
+  const ctaAgg: Record<string, { cuenta_aux: string; total: number; rows: number; datos_descripcion: string; datos_tipo_costo: string }> = {};
 
   for (const r of items) {
     const usd = Number(r.total_usd || 0);
     granTotal += usd;
     const t = String(r.tipo || '');
-    if (t === 'Consumos' || t === 'Consumos SIP') consumosTotal += usd;
-    else if (t === 'Servicios') serviciosTotal += usd;
+    const dtc = String(r.datos_tipo_costo || '');
+    if (t === 'Materiales Directos' || t === 'Consumos' || t === 'Consumos SIP') matTotal += usd;
+    else if (t === 'Servicios') servTotal += usd;
     else if (t.includes('Mano de Obra')) mdoTotal += usd;
+    else if (t === 'Horas Maquina') hmTotal += usd;
+    if (t.includes('Indirecto')) indTotal += usd;
 
-    const cta = String(r.cuenta_aux || '').trim().toUpperCase() || 'SIN_ASIGNAR';
-    if (!ctaAgg[cta]) {
-      ctaAgg[cta] = { cuenta_aux: cta, total_usd: 0, count: 0, datos_descripcion: r.datos_descripcion || '' };
+    if (dtc === 'Externo') extTotal += usd;
+    else if (dtc === 'Interno') intTotal += usd;
+    if (dtc.includes('OPEX')) opexTotal += usd;
+    if (dtc === 'Admon') admonTotal += usd;
+
+    const hrs = r.horas_intervencion !== null && r.horas_intervencion !== undefined
+      ? Number(r.horas_intervencion || 0)
+      : (t.includes('Mano de Obra') ? Number(r.cantidad || 0) : 0);
+    horasTotal += hrs;
+
+    const cta = String(r.cuenta_aux || '').trim().toUpperCase();
+    if (cta) {
+      if (!ctaAgg[cta]) {
+        ctaAgg[cta] = {
+          cuenta_aux: cta,
+          total: 0,
+          rows: 0,
+          datos_descripcion: r.datos_descripcion || '',
+          datos_tipo_costo: dtc,
+        };
+      }
+      ctaAgg[cta].total += usd;
+      ctaAgg[cta].rows += 1;
     }
-    ctaAgg[cta].total_usd += usd;
-    ctaAgg[cta].count += 1;
   }
 
   const topCuentas = Object.values(ctaAgg)
-    .sort((a, b) => b.total_usd - a.total_usd)
+    .sort((a, b) => b.total - a.total)
     .slice(0, 15)
-    .map((x) => ({ ...x, total_usd: Math.round(x.total_usd * 100) / 100 }));
+    .map((x) => ({ ...x, total: Math.round(x.total * 100) / 100 }));
 
   const sortBy = params.get('sort_by') || 'fecha';
   const order = params.get('order') || 'DESC';
@@ -193,9 +221,18 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
     totales: {
       total_count: sorted.length,
       gran_total: Math.round(granTotal * 100) / 100,
-      consumos_total: Math.round(consumosTotal * 100) / 100,
-      servicios_total: Math.round(serviciosTotal * 100) / 100,
+      mat_total: Math.round(matTotal * 100) / 100,
+      serv_total: Math.round(servTotal * 100) / 100,
+      consumos_total: Math.round(matTotal * 100) / 100,
+      servicios_total: Math.round(servTotal * 100) / 100,
       mdo_total: Math.round(mdoTotal * 100) / 100,
+      hm_total: Math.round(hmTotal * 100) / 100,
+      ind_total: Math.round(indTotal * 100) / 100,
+      ext_total: Math.round(extTotal * 100) / 100,
+      int_total: Math.round(intTotal * 100) / 100,
+      opex_total: Math.round(opexTotal * 100) / 100,
+      admon_total: Math.round(admonTotal * 100) / 100,
+      horas_total: Math.round(horasTotal * 100) / 100,
     },
     top_cuentas: topCuentas,
     page,
