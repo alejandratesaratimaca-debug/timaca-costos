@@ -863,7 +863,7 @@ export default function ResumenEjecutivo({
           metric={data.kpis.totalOpex}
           prevMesNombre={data.prevMesNombre}
           showDecimals={showDecimals}
-          subDetail={`Flota ${fmtUsd(data.kpis.totalOpex.flotaOpex || 0, showDecimals)} + Infra ${fmtUsd(data.kpis.totalOpex.infraOpex || 0, showDecimals)} + Admon ${fmtUsd(data.kpis.totalOpex.admonOpex || 0, showDecimals)}`}
+          subDetail={`Flota ${fmtUsd(data.kpis.totalOpex.flotaOpex || 0, showDecimals)} + Infra ${fmtUsd(data.kpis.totalOpex.infraOpex || 0, showDecimals)}`}
         />
 
         <KpiCard
@@ -871,7 +871,7 @@ export default function ResumenEjecutivo({
           metric={data.kpis.totalMes}
           prevMesNombre={data.prevMesNombre}
           showDecimals={showDecimals}
-          subDetail="CAPEX Total + OPEX Total"
+          subDetail="CAPEX + OPEX + Admon"
         />
 
         <div

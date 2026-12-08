@@ -3669,7 +3669,7 @@ export function MasterSipCore({
               {/* Interno & OPEX */}
               <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
                 <div className="text-[10px] font-semibold text-rose-600 uppercase tracking-wider flex items-center justify-between">
-                  <span>Interno / OPEX</span>
+                  <span>CAPEX / OPEX</span>
                   <PieChart className="w-3.5 h-3.5 text-rose-500" />
                 </div>
                 <div className="text-sm font-bold text-rose-800 mt-1 font-mono">
