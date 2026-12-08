@@ -328,40 +328,95 @@ function parseModWorkbook(wb, file) {
   return { registrosMod, sabanaRows };
 }
 
+const HM_TARIFAS_HORA = {
+  CA04: 27.90,
+  CA09: 36.20,
+  CA14: 34.10,
+  CH05: 11.02,
+  CH08: 100.00,
+  CH09: 100.00,
+  GR10: 46.73,
+  GR13: 78.50,
+  'GR20-C': 190.00,
+  'GR20-G': 190.21,
+  GR20: 190.21,
+  'GR21-G': 174.25,
+  'GR24-G': 180.77,
+  MC09: 44.10,
+  MC11: 23.57,
+  PA01: 80.00,
+  PA02: 45.00,
+  RE01: 61.99,
+  TH01: 39.56,
+};
+
 function parseHorasMaquinaWorkbook(wb, file) {
   const sabanaRows = [];
   const hmEquipos = [];
 
-  for (const sheetName of wb.SheetNames) {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
-    if (rows.length === 0) continue;
+  // Priorizar hoja BD_Horas_Maq si existe; sino recorrer todas las hojas excepto Resumen/Ref
+  const candidateSheets = wb.SheetNames.includes('BD_Horas_Maq')
+    ? ['BD_Horas_Maq']
+    : wb.SheetNames.filter((s) => !['Resumen', 'Ref', 'Ref2', 'Hoja1'].includes(s));
 
-    rows.forEach((r, idx) => {
-      const keys = Object.keys(r);
-      const getCol = (pred) => {
-        const k = keys.find((key) => pred(key.toLowerCase().trim()));
-        return k ? r[k] : '';
-      };
+  for (const sheetName of candidateSheets) {
+    const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+    if (rawRows.length < 2) continue;
 
-      const totalUsd = toNum(
-        getCol((k) => k.includes('total') && k.includes('usd')) ||
-        getCol((k) => k === 'total' || k.includes('monto') || k.includes('costo'))
-      );
-      const horas = toNum(getCol((k) => k.includes('hora') || k.includes('horometro') || k.includes('cantidad')));
-      const cuenta = String(getCol((k) => k.includes('cuenta') || k.includes('auxiliar')) || '').trim().toUpperCase();
-      const equipo = String(getCol((k) => k.includes('equipo') || k.includes('maquina') || k.includes('máquina') || k.includes('descrip')) || '').trim();
-      if (!totalUsd && !horas && !equipo) return;
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(12, rawRows.length); i++) {
+      const rowStr = JSON.stringify(rawRows[i] || '').toLowerCase();
+      if (
+        rowStr.includes('equipo') &&
+        (rowStr.includes('fecha') || rowStr.includes('cuenta') || rowStr.includes('horas'))
+      ) {
+        headerIdx = i;
+        break;
+      }
+    }
+    if (headerIdx === -1) headerIdx = 0;
 
-      const parsedDate = parseExcelDate(getCol((k) => k.includes('fecha')));
+    const headers = (rawRows[headerIdx] || []).map((h) => String(h || '').trim().toLowerCase());
+    const findIdx = (pred) => headers.findIndex(pred);
+
+    const idxFecha = findIdx((h) => h.includes('fecha'));
+    const idxCuenta = findIdx((h) => h.includes('cuenta') || h.includes('auxiliar'));
+    const idxCodEq = findIdx((h) => h === '# eq.' || h === 'eq.' || h.includes('codigo') || h.includes('código'));
+    const idxEquipo = findIdx((h) => h === 'equipo' || (h.includes('equipo') && !h.includes('eq.')));
+    const idxHorasOp = findIdx((h) => h.includes('horas de op') || h.includes('horas op') || h === 'horas' || h.includes('horometro'));
+    const idxActividad = findIdx((h) => h.includes('actividad') || h.includes('descrip'));
+    const idxOperador = findIdx((h) => h.includes('operador'));
+    const idxTotalUsd = findIdx((h) => (h.includes('total') && h.includes('usd')) || h === 'monto' || h === 'costo');
+
+    const rowsToProcess = rawRows.slice(headerIdx + 1);
+    rowsToProcess.forEach((r, idx) => {
+      const equipoRaw = idxEquipo !== -1 ? String(r[idxEquipo] || '').trim() : '';
+      const codEq = idxCodEq !== -1 ? String(r[idxCodEq] || '').trim().toUpperCase() : '';
+      const cuenta = idxCuenta !== -1 ? String(r[idxCuenta] || '').trim().toUpperCase() : '';
+      const horas = idxHorasOp !== -1 ? toNum(r[idxHorasOp]) : 0;
+      const explicitUsd = idxTotalUsd !== -1 ? toNum(r[idxTotalUsd]) : 0;
+
+      if (!equipoRaw && !codEq && horas <= 0 && explicitUsd <= 0) return;
+      if (equipoRaw.toLowerCase().includes('total')) return;
+
+      const rate = HM_TARIFAS_HORA[codEq] || 45;
+      const totalUsd = explicitUsd > 0 ? explicitUsd : horas * rate;
+      if (totalUsd <= 0 && horas <= 0) return;
+
+      const parsedDate = parseExcelDate(idxFecha !== -1 ? r[idxFecha] : '');
       const fecha = parsedDate?.iso || '2026-10-31';
       const mesNum = parsedDate?.mes_num || 10;
       const ano = parsedDate?.ano >= 2024 ? parsedDate.ano : 2026;
+      const equipoClean = equipoRaw.split(' - ')[0].trim() || codEq || 'Equipo / Maquinaria';
+      const actividad = idxActividad !== -1 ? String(r[idxActividad] || '').trim() : '';
+      const operador = idxOperador !== -1 ? String(r[idxOperador] || '').trim() : '';
 
       hmEquipos.push({
         id: `DRV-HM-${file.id}-${idx}`,
-        equipo: equipo || 'Equipo / Maquinaria',
+        codigoEq: codEq,
+        equipo: equipoClean,
         cuenta_aux: cuenta,
-        horas,
+        horas: Math.round(horas * 100) / 100,
         total_usd: Math.round(totalUsd * 100) / 100,
         fecha,
         mes_num: mesNum,
@@ -376,12 +431,13 @@ function parseHorasMaquinaWorkbook(wb, file) {
         mes_num: mesNum,
         nombre_mes: MESES_ES[mesNum] || 'octubre',
         cuenta_aux: cuenta,
-        equipo: equipo || 'Horas Máquina',
-        descripcion: equipo || 'Horas Máquina',
-        datos_descripcion: equipo || 'Horas Máquina',
+        equipo: equipoClean,
+        apellidos_nombres: operador,
+        descripcion: actividad ? `${equipoClean} · ${actividad}` : equipoClean,
+        datos_descripcion: equipoClean,
         datos_tipo_costo: 'Externo',
-        cantidad: horas || 1,
-        horas_intervencion: horas || 0,
+        cantidad: Math.round(horas * 100) / 100 || 1,
+        horas_intervencion: Math.round(horas * 100) / 100,
         total_usd: Math.round(totalUsd * 100) / 100,
         fuente: `Drive: ${file.name}`,
       });
