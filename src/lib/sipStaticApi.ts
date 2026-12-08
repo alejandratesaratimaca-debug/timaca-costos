@@ -1118,10 +1118,10 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       const f = await loadStaticJson('filtros_2026.json');
       return jsonResponse({
         cuentas: (f?.cuentas || []).map((c: any) => ({
-          cuenta: c.cuenta,
-          descripcion: c.descripcion,
-          tipo_equipo: '',
-          tipo_costo: c.tipoCosto || '',
+          cuenta: String(c?.cuenta || ''),
+          descripcion: String(c?.descripcion || c?.nombre || ''),
+          tipo_equipo: String(c?.tipo_equipo || ''),
+          tipo_costo: String(c?.tipoCosto || c?.tipo_costo || ''),
         })),
       });
     }

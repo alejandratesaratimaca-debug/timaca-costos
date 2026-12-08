@@ -32,6 +32,7 @@ import {
 import EcoImportPanel from './EcoImportPanel';
 import { fetchCuentasCatalogo } from '../../services/danielaApi';
 import { saveCloudMdoAsignacion } from '../../services/costosCloudSync';
+import { sipApiFetch } from '../../lib/sipStaticApi';
 import {
   HorasHombreData,
   HorasHombreFechaGroup,
@@ -287,7 +288,7 @@ export default function MdoTablaModule({
 
       let tunnelData: any = null;
       try {
-        const resp = await fetch('/api/horas-hombre/asignar-cuenta', {
+        const resp = await sipApiFetch('/api/horas-hombre/asignar-cuenta', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -380,7 +381,7 @@ export default function MdoTablaModule({
   // Filtrado de la vista dinámica
   const filteredSemanas = useMemo(() => {
     if (!semanasDetalle.length) return [];
-    const q = searchTerm.toLowerCase().trim();
+    const q = (searchTerm || '').toLowerCase().trim();
 
     return semanasDetalle
       .filter((sem) => {
@@ -390,20 +391,20 @@ export default function MdoTablaModule({
         return true;
       })
       .map((sem) => {
-        const filteredFechas = sem.fechas
+        const filteredFechas = (sem.fechas || [])
           .map((f) => {
-            const matchesInter = f.intervenciones.filter((it) => {
+            const matchesInter = (f.intervenciones || []).filter((it) => {
               if (onlySinCuenta && !isSinCuenta(it.cuenta_aux)) return false;
               if (!q) return true;
               return (
-                it.trabajador.toLowerCase().includes(q) ||
-                it.cuenta_aux.toLowerCase().includes(q) ||
-                it.codigo.toLowerCase().includes(q) ||
-                it.descripcion.toLowerCase().includes(q) ||
-                it.tipo_equipo.toLowerCase().includes(q)
+                (it.trabajador || '').toLowerCase().includes(q) ||
+                (it.cuenta_aux || '').toLowerCase().includes(q) ||
+                (it.codigo || '').toLowerCase().includes(q) ||
+                (it.descripcion || '').toLowerCase().includes(q) ||
+                (it.tipo_equipo || '').toLowerCase().includes(q)
               );
             });
-            if (matchesInter.length > 0 || (!onlySinCuenta && !q && (f.fecha.includes(q) || f.diaSemana.toLowerCase().includes(q)))) {
+            if (matchesInter.length > 0 || (!onlySinCuenta && !q && ((f.fecha || '').includes(q) || (f.diaSemana || '').toLowerCase().includes(q)))) {
               return {
                 ...f,
                 intervenciones: matchesInter,
@@ -429,7 +430,7 @@ export default function MdoTablaModule({
   // Registros planos filtrados para sábana
   const filteredRegistros = useMemo(() => {
     const list = data?.registrosDetalle || [];
-    const q = searchTerm.toLowerCase().trim();
+    const q = (searchTerm || '').toLowerCase().trim();
     return list.filter((r) => {
       if (selectedSemanaFilter !== 'TODAS' && String(r.semana) !== selectedSemanaFilter) {
         return false;
@@ -439,12 +440,12 @@ export default function MdoTablaModule({
       }
       if (!q) return true;
       return (
-        r.trabajador.toLowerCase().includes(q) ||
-        r.cuenta_aux.toLowerCase().includes(q) ||
-        r.codigo.toLowerCase().includes(q) ||
-        r.descripcion.toLowerCase().includes(q) ||
-        r.tipo_equipo.toLowerCase().includes(q) ||
-        r.fecha.includes(q)
+        (r.trabajador || '').toLowerCase().includes(q) ||
+        (r.cuenta_aux || '').toLowerCase().includes(q) ||
+        (r.codigo || '').toLowerCase().includes(q) ||
+        (r.descripcion || '').toLowerCase().includes(q) ||
+        (r.tipo_equipo || '').toLowerCase().includes(q) ||
+        (r.fecha || '').includes(q)
       );
     });
   }, [data, selectedSemanaFilter, searchTerm, onlySinCuenta]);
@@ -513,10 +514,10 @@ export default function MdoTablaModule({
   // Filtrado de catálogo para autocompletar en el modal
   const filteredCatalogo = useMemo(() => {
     if (!cuentasCatalogo.length) return [];
-    const q = modalCuentaInput.toLowerCase().trim();
+    const q = (modalCuentaInput || '').toLowerCase().trim();
     if (!q) return cuentasCatalogo.slice(0, 15);
     return cuentasCatalogo
-      .filter((c) => c.cuenta.toLowerCase().includes(q) || c.descripcion.toLowerCase().includes(q))
+      .filter((c) => (c.cuenta || '').toLowerCase().includes(q) || (c.descripcion || '').toLowerCase().includes(q))
       .slice(0, 20);
   }, [cuentasCatalogo, modalCuentaInput]);
 
