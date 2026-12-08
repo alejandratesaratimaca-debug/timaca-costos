@@ -1,5 +1,5 @@
 import { sipApiFetch } from '../../lib/sipStaticApi';
-import { getActiveCostosUsername } from '../../services/costosCloudSync';
+import { getActiveCostosUsername, pullCloudCorrecciones } from '../../services/costosCloudSync';
 import { ServiciosEjecutadosModule } from './ServiciosEjecutadosModule';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
@@ -717,6 +717,9 @@ export function MasterSipCore({
       fetchReclasificaciones();
       fetchInformeCorrecciones();
     }
+    if (activeTab === 'compras') {
+      void pullCloudCorrecciones(true).catch(() => {});
+    }
     if (activeTab === 'matriz') fetchMatriz();
     if (activeTab === 'cuentas_auxiliares') fetchCuentasAuxDef(false, false);
   }, [activeTab]);
@@ -732,7 +735,7 @@ export function MasterSipCore({
     const onCloudSync = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail;
       if (detail?.source !== 'supabase_pull') return;
-      if (activeTab === 'correcciones') fetchInformeCorrecciones(true);
+      fetchInformeCorrecciones(true);
       if (activeTab === 'compras') fetchCompras(true);
     };
     window.addEventListener('timaca:correccion-aplicada', onCloudSync);
@@ -1381,7 +1384,10 @@ export function MasterSipCore({
   };
 
   const fetchInformeCorrecciones = async (silent = false) => {
-    if (!silent) setIsLoadingInformeCorr(true);
+    if (!silent) {
+      setIsLoadingInformeCorr(true);
+      await pullCloudCorrecciones(false).catch(() => {});
+    }
     try {
       const qs = new URLSearchParams({
         ano: informeCorrAno,
