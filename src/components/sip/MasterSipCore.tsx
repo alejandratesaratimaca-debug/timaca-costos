@@ -403,6 +403,7 @@ export function MasterSipCore({
     mat_total: number;
     serv_total: number;
     mdo_total: number;
+    mod_ext_total?: number;
     hm_total: number;
     ind_total: number;
     ext_total?: number;
@@ -415,6 +416,7 @@ export function MasterSipCore({
     mat_total: 0,
     serv_total: 0,
     mdo_total: 0,
+    mod_ext_total: 0,
     hm_total: 0,
     ind_total: 0,
     ext_total: 0,
@@ -3526,7 +3528,7 @@ export function MasterSipCore({
             )}
 
             {/* DYNAMIC KPI METRICS BANNER (TOTALES CALCULADOS EN TIEMPO REAL) */}
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2.5">
+            <div className="grid grid-cols-2 md:grid-cols-5 lg:grid-cols-10 gap-2.5">
               {/* Gran Total USD */}
               <div className="col-span-2 bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white rounded-xl p-4 shadow-md relative overflow-hidden">
                 <div className="text-[10px] font-semibold text-blue-100 uppercase tracking-wider">
@@ -3600,6 +3602,22 @@ export function MasterSipCore({
                 </div>
               </div>
 
+              {/* MOD Externos */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
+                <div className="text-[10px] font-semibold text-orange-600 uppercase tracking-wider flex items-center justify-between">
+                  <span>MOD Externos</span>
+                  <Briefcase className="w-3.5 h-3.5 text-orange-500" />
+                </div>
+                <div className="text-sm font-bold text-slate-900 mt-1 font-mono">
+                  {formatUSD(masterTotales.mod_ext_total || 0)}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {masterTotales.gran_total > 0
+                    ? `${(((masterTotales.mod_ext_total || 0) / masterTotales.gran_total) * 100).toFixed(1)}%`
+                    : '0%'}
+                </div>
+              </div>
+
               {/* Horas Máquina */}
               <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
                 <div className="text-[10px] font-semibold text-purple-600 uppercase tracking-wider flex items-center justify-between">
@@ -3612,6 +3630,22 @@ export function MasterSipCore({
                 <div className="text-[10px] text-slate-500 mt-0.5">
                   {masterTotales.gran_total > 0 
                     ? `${((masterTotales.hm_total / masterTotales.gran_total) * 100).toFixed(1)}%` 
+                    : '0%'}
+                </div>
+              </div>
+
+              {/* Costos Indirectos */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
+                <div className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wider flex items-center justify-between">
+                  <span>Costos Indirectos</span>
+                  <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                </div>
+                <div className="text-sm font-bold text-slate-900 mt-1 font-mono">
+                  {formatUSD(masterTotales.ind_total || 0)}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {masterTotales.gran_total > 0
+                    ? `${(((masterTotales.ind_total || 0) / masterTotales.gran_total) * 100).toFixed(1)}%`
                     : '0%'}
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { generateMockManoObraDiaria, CUENTAS_CORTAS_MAP } from '../data/mockManoObraDiaria';
 import { RegistroManoObraDiaria } from '../types/manoObra';
 import { formatCurrency, formatNumber, formatUnitPriceRaw } from '../utils/dateHelpers';
@@ -76,16 +76,50 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
   // Mode: 'devengo' (30/31 días) | 'semanal' (Corte RRHH) | 'comparativa' (Matriz de Diferencias)
   const [vistaModo, setVistaModo] = useState<'devengo' | 'semanal' | 'comparativa'>('devengo');
 
-  // Custom uploaded records directly from RRHH weekly Excel files
+  // Custom uploaded records directly from RRHH weekly Excel files + Google Drive
+  const [driveRegistros, setDriveRegistros] = useState<RegistroManoObraDiaria[]>([]);
+  const [driveFilesCount, setDriveFilesCount] = useState<number>(0);
+  const [isSyncingDrive, setIsSyncingDrive] = useState<boolean>(false);
   const [uploadedRegistros, setUploadedRegistros] = useState<RegistroManoObraDiaria[]>([]);
   const [uploadNotification, setUploadNotification] = useState<string | null>(null);
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Combine initial + uploaded
+  const syncFromDrive = useCallback(async (forceRefresh = false) => {
+    setIsSyncingDrive(true);
+    try {
+      const qs = forceRefresh ? '&refresh=1' : '';
+      const res = await fetch(`/api/drive-costos?categoria=mod${qs}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.ok) {
+        const rows = Array.isArray(data.registrosMod) ? data.registrosMod : [];
+        setDriveRegistros(rows);
+        setDriveFilesCount(Array.isArray(data.files) ? data.files.length : 0);
+        if (forceRefresh) {
+          setUploadNotification(
+            rows.length > 0
+              ? `✓ Sincronizado desde Google Drive: ${rows.length} registros de MOD (${data.files?.length || 0} archivos).`
+              : 'Google Drive conectado (carpeta Mano de Obra Directa sin archivos .xlsx aún).'
+          );
+          setTimeout(() => setUploadNotification(null), 5000);
+        }
+      }
+    } catch {
+      // Silencioso en carga inicial; mantiene datos locales
+    } finally {
+      setIsSyncingDrive(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    syncFromDrive(false);
+  }, [syncFromDrive]);
+
+  // Combine initial + Drive + uploaded
   const allRegistros = useMemo(() => {
-    return [...initialRegistros, ...uploadedRegistros];
-  }, [initialRegistros, uploadedRegistros]);
+    return [...initialRegistros, ...driveRegistros, ...uploadedRegistros];
+  }, [initialRegistros, driveRegistros, uploadedRegistros]);
 
   // Filter states
   const [selectedMes, setSelectedMes] = useState<number>(10); // 10 = Octubre 2026, 0 = todos
@@ -431,8 +465,17 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
           </div>
         </div>
 
-        {/* Action Buttons: Upload RRHH File + Export */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Action Buttons: Drive Sync + Upload RRHH File + Export */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            onClick={() => syncFromDrive(true)}
+            disabled={isSyncingDrive}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-300 rounded-xl hover:bg-indigo-100 transition-all shadow-xs cursor-pointer active:scale-95"
+            title="Sincronizar nóminas desde Google Drive (Costos Master / Mano de Obra Directa)"
+          >
+            <RefreshCw className={`w-4 h-4 text-indigo-700 ${isSyncingDrive ? 'animate-spin' : ''}`} />
+            <span>{driveFilesCount > 0 ? `Drive (${driveFilesCount})` : 'Sincronizar Drive'}</span>
+          </button>
           <input
             type="file"
             ref={fileInputRef}

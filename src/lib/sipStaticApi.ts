@@ -71,17 +71,56 @@ function applyPagoOverrides(items: any[]): any[] {
   }
 }
 
+const DRIVE_CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function loadDriveCostosAll(): Promise<any> {
+  const cached = memoryCache['__drive_costos_all__'];
+  if (cached && Date.now() - cached.ts < DRIVE_CLIENT_CACHE_TTL_MS) {
+    return cached.data;
+  }
+  try {
+    const res = await fetch('/api/drive-costos?categoria=all', { cache: 'no-store' });
+    if (!res.ok) return { sabanaRows: [] };
+    const data = await res.json();
+    memoryCache['__drive_costos_all__'] = { data, ts: Date.now() };
+    return data;
+  } catch {
+    return { sabanaRows: [] };
+  }
+}
+
 async function handleUnificada(params: URLSearchParams, isExport = false): Promise<Response> {
+  const anoParam = (params.get('ano') || '').trim().toLowerCase();
   const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
   const monthsToLoad = mesList.length > 0 ? mesList.filter((m) => MESES_ORDER.includes(m)) : MESES_ORDER;
 
-  const loaded = await Promise.all(
-    monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))
+  const [loaded, driveData] = await Promise.all([
+    Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))),
+    loadDriveCostosAll(),
+  ]);
+
+  const driveRowsRaw = Array.isArray(driveData?.sabanaRows) ? driveData.sabanaRows : [];
+  const driveRowsFiltered = driveRowsRaw.filter((r: any) => {
+    const mesName = String(r.nombre_mes || '').toLowerCase();
+    if (monthsToLoad.length > 0 && mesName && !monthsToLoad.includes(mesName)) return false;
+    if (anoParam && anoParam !== 'todos' && String(r.ano || '') !== anoParam) return false;
+    return true;
+  });
+
+  const driveTypeMonthKeys = new Set(
+    driveRowsFiltered.map((r: any) => `${String(r.tipo || '').trim()}|${String(r.nombre_mes || '').toLowerCase()}`)
   );
+
   let items: any[] = [];
   for (const d of loaded) {
-    if (Array.isArray(d?.items)) items.push(...d.items);
+    if (Array.isArray(d?.items)) {
+      for (const r of d.items) {
+        const key = `${String(r.tipo || '').trim()}|${String(r.nombre_mes || '').toLowerCase()}`;
+        if (!driveTypeMonthKeys.has(key)) items.push(r);
+      }
+    }
   }
+  items.push(...driveRowsFiltered);
 
   const almacenList = splitCsvParam(params.get('almacen'), true);
   const tipoList = splitCsvParam(params.get('tipo'));
@@ -157,6 +196,7 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
   let matTotal = 0;
   let servTotal = 0;
   let mdoTotal = 0;
+  let modExtTotal = 0;
   let hmTotal = 0;
   let indTotal = 0;
   let extTotal = 0;
@@ -174,7 +214,8 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
     const dtc = String(r.datos_tipo_costo || '');
     if (t === 'Materiales Directos' || t === 'Consumos' || t === 'Consumos SIP') matTotal += usd;
     else if (t === 'Servicios') servTotal += usd;
-    else if (t.includes('Mano de Obra')) mdoTotal += usd;
+    else if (t === 'Mano de Obra Directa ECO' || (t.includes('Mano de Obra') && t.includes('ECO'))) mdoTotal += usd;
+    else if (t.includes('Mano de Obra')) modExtTotal += usd;
     else if (t === 'Horas Maquina') hmTotal += usd;
     if (t.includes('Indirecto')) indTotal += usd;
 
@@ -226,6 +267,7 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
       consumos_total: Math.round(matTotal * 100) / 100,
       servicios_total: Math.round(servTotal * 100) / 100,
       mdo_total: Math.round(mdoTotal * 100) / 100,
+      mod_ext_total: Math.round(modExtTotal * 100) / 100,
       hm_total: Math.round(hmTotal * 100) / 100,
       ind_total: Math.round(indTotal * 100) / 100,
       ext_total: Math.round(extTotal * 100) / 100,

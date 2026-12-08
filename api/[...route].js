@@ -7,6 +7,7 @@ import {
   mergeWithLiveBatches,
   fetchLiveCuentasAuxiliares
 } from './_sipLiveHelper.js';
+import { getDriveCostos } from './_driveCostosHelper.js';
 
 const CDN_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CDN_CACHE_ENTRIES = 8;
@@ -485,6 +486,14 @@ export default async function handler(req, res) {
     // K. PRECIOS MANUALES
     if (pathname === 'precios-manuales') {
       return res.status(200).json({});
+    }
+
+    // L. GOOGLE DRIVE COSTOS (Costos Indirectos, MOD Directa, Horas Máquina en vivo)
+    if (pathname === 'drive-costos') {
+      const categoria = urlObj.searchParams.get('categoria') || 'all';
+      const refresh = urlObj.searchParams.get('refresh') === '1';
+      const data = await getDriveCostos(categoria, refresh);
+      return res.status(200).json(data);
     }
 
     // M. DANIELA / INTERNOS & GRÚAS (Opcional proxy a túnel vivo si DANIELA_TUNNEL_URL está configurado, o redirección a snapshot estático CDN)

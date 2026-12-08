@@ -50,6 +50,7 @@ import {
   Building,
   ChevronRight,
   FileText,
+  RefreshCw,
   X
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -211,6 +212,38 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
 
   // Modo de visualización de Costos Indirectos: 'categorias' (15 Rubros Oficiales) o 'cuentas' (Cuentas Auxiliares / % Prorrateo)
   const [modoIndirectos, setModoIndirectos] = useState<'categorias' | 'cuentas'>('categorias');
+
+  // Datos en vivo desde Google Drive para Costos Indirectos y Horas Máquina
+  const [driveIndirectosData, setDriveIndirectosData] = useState<any>(null);
+  const [driveHmData, setDriveHmData] = useState<any>(null);
+  const [isSyncingDrive, setIsSyncingDrive] = useState(false);
+
+  const syncCategoriaFromDrive = React.useCallback(async (forceRefresh = false) => {
+    setIsSyncingDrive(true);
+    try {
+      const qs = forceRefresh ? '&refresh=1' : '';
+      const [resInd, resHm] = await Promise.all([
+        fetch(`/api/drive-costos?categoria=indirectos${qs}`, { cache: 'no-store' }),
+        fetch(`/api/drive-costos?categoria=horas-maquina${qs}`, { cache: 'no-store' }),
+      ]);
+      if (resInd.ok) {
+        const dInd = await resInd.json();
+        if (dInd?.ok) setDriveIndirectosData(dInd);
+      }
+      if (resHm.ok) {
+        const dHm = await resHm.json();
+        if (dHm?.ok) setDriveHmData(dHm);
+      }
+    } catch {
+      // Silencioso en carga inicial; conserva datos locales
+    } finally {
+      setIsSyncingDrive(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    syncCategoriaFromDrive(false);
+  }, [syncCategoriaFromDrive]);
 
   // Limpiar cualquier residuo de categorías manuales o importaciones previas desfasadas
   React.useEffect(() => {
@@ -570,10 +603,38 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
       return matchCat && matchPry && !isNormalizacion(s);
     });
 
-    // 2. Si es Costos Indirectos: preservar 100% los 15 Rubros Oficiales y el Prorrateo por Proyectos
+    // 2. Si es Costos Indirectos: preservar 100% los 15 Rubros Oficiales y el Prorrateo por Proyectos (+ Google Drive)
     if (selectedCat === 'Costos Indirectos') {
+      const monthKeys = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct'] as const;
       if (modoIndirectos === 'cuentas') {
-        let list = [...COSTOS_INDIRECTOS_CONSOLIDADO_OFICIAL];
+        let list = COSTOS_INDIRECTOS_CONSOLIDADO_OFICIAL.map(f => ({ ...f }));
+        const driveRows = Array.isArray(driveIndirectosData?.sabanaRows) ? driveIndirectosData.sabanaRows : [];
+        if (driveRows.length > 0) {
+          const byCuenta = new Map<string, any>();
+          list.forEach(item => {
+            if (item.ctaAuxiliar) byCuenta.set(item.ctaAuxiliar.toUpperCase(), item);
+          });
+          driveRows.forEach((r: any) => {
+            const cta = String(r.cuenta_aux || '').trim().toUpperCase();
+            if (!cta) return;
+            const mIdx = Number(r.mes_num || 10) - 1;
+            const mKey = monthKeys[mIdx] || 'oct';
+            let target = byCuenta.get(cta);
+            if (!target) {
+              target = {
+                concepto: `${cta} · ${r.datos_descripcion || 'Costos Indirectos (Drive)'}`,
+                ctaAuxiliar: cta,
+                ene: 0, feb: 0, mar: 0, abr: 0, may: 0, jun: 0, jul: 0, ago: 0, sep: 0, oct: 0, total: 0
+              };
+              byCuenta.set(cta, target);
+              list.push(target);
+            }
+            if (mKey === 'oct') {
+              target.oct = Math.round(((target.oct || 0) + Number(r.total_usd || 0)) * 100) / 100;
+            }
+            target.total = Math.round(monthKeys.reduce((acc, k) => acc + Number(target[k] || 0), 0) * 100) / 100;
+          });
+        }
         if (selectedProyectoCodigo !== 'TODOS') {
           list = list.filter(f => f.ctaAuxiliar === selectedProyectoCodigo);
         }
@@ -583,8 +644,32 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
         }
         return list;
       } else {
-        // modoIndirectos === 'categorias' (15 Rubros Oficiales)
-        let list = [...COSTOS_INDIRECTOS_POR_CATEGORIAS];
+        // modoIndirectos === 'categorias' (15 Rubros Oficiales + Google Drive)
+        let list = COSTOS_INDIRECTOS_POR_CATEGORIAS.map(f => ({ ...f }));
+        const driveRubros = Array.isArray(driveIndirectosData?.rubrosMensuales) ? driveIndirectosData.rubrosMensuales : [];
+        if (driveRubros.length > 0) {
+          const byNorm = new Map<string, any>();
+          list.forEach(item => {
+            byNorm.set(item.concepto.toLowerCase().replace(/[^a-z0-9]/g, ''), item);
+          });
+          driveRubros.forEach((dr: any) => {
+            const key = String(dr.rubro || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            let target = byNorm.get(key);
+            if (!target) {
+              target = {
+                concepto: dr.rubro,
+                ene: 0, feb: 0, mar: 0, abr: 0, may: 0, jun: 0, jul: 0, ago: 0, sep: 0, oct: 0, total: 0
+              };
+              byNorm.set(key, target);
+              list.push(target);
+            }
+            monthKeys.forEach((mk, idx) => {
+              const val = Number(dr.meses?.[idx] || 0);
+              if (val > 0) target[mk] = val;
+            });
+            target.total = Math.round(monthKeys.reduce((acc, k) => acc + Number(target[k] || 0), 0) * 100) / 100;
+          });
+        }
         if (subconceptoSearchTerm) {
           const q = subconceptoSearchTerm.toLowerCase();
           list = list.filter(f => f.concepto.toLowerCase().includes(q));
@@ -825,6 +910,24 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
             total: totDif
           });
         }
+      }
+
+      // Inyectar Horas Máquina cargadas desde Google Drive si existen
+      const driveHmList = Array.isArray(driveHmData?.hmEquipos) ? driveHmData.hmEquipos : [];
+      if (driveHmList.length > 0) {
+        const monthKeysHm = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct'] as const;
+        driveHmList.forEach((hm: any) => {
+          if (selectedProyectoCodigo !== 'TODOS' && hm.cuenta_aux && hm.cuenta_aux !== selectedProyectoCodigo) return;
+          const eqName = hm.equipo || 'Equipo / Maquinaria';
+          let target: any = list.find(f => f.concepto.toLowerCase() === eqName.toLowerCase());
+          if (!target) {
+            target = { concepto: eqName, ene: 0, feb: 0, mar: 0, abr: 0, may: 0, jun: 0, jul: 0, ago: 0, sep: 0, oct: 0, total: 0 };
+            list.push(target);
+          }
+          const mk = monthKeysHm[Number(hm.mes_num || 10) - 1] || 'oct';
+          target[mk] = Math.round(((target[mk] || 0) + Number(hm.total_usd || 0)) * 100) / 100;
+          target.total = Math.round(monthKeysHm.reduce((acc, k) => acc + Number(target[k] || 0), 0) * 100) / 100;
+        });
       }
 
       if (subconceptoSearchTerm) {
@@ -1217,6 +1320,25 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
               ))}
             </select>
           </div>
+
+          {/* Sync Drive button */}
+          {(selectedCat === 'Costos Indirectos' || selectedCat === 'Horas Maquina') && (
+            <button
+              onClick={() => syncCategoriaFromDrive(true)}
+              disabled={isSyncingDrive}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-300 rounded-lg hover:bg-indigo-100 transition-colors shadow-xs cursor-pointer"
+              title="Sincronizar datos desde Google Drive (Costos Master)"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-indigo-600 ${isSyncingDrive ? 'animate-spin' : ''}`} />
+              <span>
+                {selectedCat === 'Costos Indirectos' && driveIndirectosData?.files?.length > 0
+                  ? `Drive (${driveIndirectosData.files.length})`
+                  : selectedCat === 'Horas Maquina' && driveHmData?.files?.length > 0
+                    ? `Drive (${driveHmData.files.length})`
+                    : 'Sincronizar Drive'}
+              </span>
+            </button>
+          )}
 
           {/* Export button */}
           <button
