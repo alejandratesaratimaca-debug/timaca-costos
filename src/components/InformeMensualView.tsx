@@ -16,6 +16,13 @@ import {
 } from '../data/mockCostosTimaca';
 import { exportSalidasToExcel } from '../utils/excelHandler';
 import { exportInformeToPPTX } from '../utils/exportInformeToPPTX';
+import {
+  CONSOLIDADO_2025_RESUMEN,
+  CONSOLIDADO_2025_EXTERNOS_CATEGORIAS,
+  CONSOLIDADO_2025_EXTERNOS_MESES,
+  CONSOLIDADO_2025_EXTERNOS_TOP_PROYECTOS,
+  ACUMULADO_2025_POR_CUENTA,
+} from '../data/realConsolidado2025Externos';
 import { TimacaLogo } from './TimacaLogo';
 import { 
   FileText, 
@@ -203,24 +210,28 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
       }));
   }, [salidasMes, activeMonth, selectedMesNum]);
 
-  // Métricas de Presupuesto Oficial TIMACA para cada cuenta auxiliar activa
+  // Métricas de Presupuesto Oficial TIMACA para cada cuenta auxiliar activa (Acumulado 2025 + 2026 vs Presupuesto)
   const cuentasPresupuestoMetrics = useMemo(() => {
     let totalPresupuestoConsolidado = 0;
     let totalEjecutadoConPresupuesto = 0;
 
     const items = cuentasAuxiliaresMes.map((c) => {
       const realData = MATRIZ_REAL_PROYECTOS_MENSUAL_2026[c.codigo];
+      const acumulado2025 = ACUMULADO_2025_POR_CUENTA[c.codigo] || 0;
       const acumuladoAnual = realData ? realData.totalAnual : c.total;
-      const metricas = calcularUsoPresupuesto(c.codigo, acumuladoAnual);
+      const acumuladoTotal = Math.round((acumulado2025 + acumuladoAnual) * 100) / 100;
+      const metricas = calcularUsoPresupuesto(c.codigo, acumuladoTotal);
 
       if (metricas.tienePresupuesto) {
         totalPresupuestoConsolidado += metricas.totalPresupuesto;
-        totalEjecutadoConPresupuesto += acumuladoAnual;
+        totalEjecutadoConPresupuesto += acumuladoTotal;
       }
 
       return {
         ...c,
+        acumulado2025,
         acumuladoAnual,
+        acumuladoTotal,
         metricas
       };
     });
@@ -229,13 +240,17 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
       ? Math.round((totalEjecutadoConPresupuesto / totalPresupuestoConsolidado) * 1000) / 10 
       : 0;
 
+    const totalAcumulado2025 = items.reduce((sum, item) => sum + item.acumulado2025, 0);
     const totalAcumulado = items.reduce((sum, item) => sum + item.acumuladoAnual, 0);
+    const totalAcumuladoGeneral = items.reduce((sum, item) => sum + item.acumuladoTotal, 0);
 
     return {
       items,
       totalPresupuestoConsolidado,
       totalEjecutadoConPresupuesto,
+      totalAcumulado2025,
       totalAcumulado,
+      totalAcumuladoGeneral,
       pctUsoGlobal
     };
   }, [cuentasAuxiliaresMes]);
@@ -380,7 +395,8 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
     { id: 'pmh-despacho-segunda-linea', title: `7. Frente PMH · Segunda Línea (TTE-C-0671) & Red de Transporte` },
     { id: 'dravo-rueda-cangilones', title: `8. Repotenciación Rueda de Cangilones DRAVO (TTE-C-0653)` },
     { id: 'costos-indirectos-prorrateo', title: `9. Costos Indirectos y Prorrateo por Área (${activeMonth?.mesLabel})` },
-    { id: 'conclusiones', title: '10. Conclusiones y Control de Gestión' }
+    { id: 'conclusiones', title: '10. Conclusiones y Control de Gestión' },
+    { id: 'historico-2025', title: '11. Cierre Histórico 2025 · Proyectos Externos ($9.10M)' }
   ], [activeMonth]);
 
   const [isExportingPPTX, setIsExportingPPTX] = useState(false);
@@ -2111,7 +2127,9 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             <th className="py-2 px-3 min-w-[280px]">Proyecto</th>
                             <th className="py-2 px-3 text-right min-w-[105px]">Monto {activeMonth?.mesLabel?.split(' ')[0]} (USD)</th>
                             <th className="py-2 px-3 text-right w-16">% Mes</th>
-                            <th className="py-2 px-3 text-right min-w-[115px]">Acumulado 2026 (USD)</th>
+                            <th className="py-2 px-3 text-right min-w-[115px]">Acum. 2025 (USD)</th>
+                            <th className="py-2 px-3 text-right min-w-[115px]">Acum. 2026 (USD)</th>
+                            <th className="py-2 px-3 text-right min-w-[120px]">Acum. Total (USD)</th>
                             <th className="py-2 px-3 text-right min-w-[120px]">Presupuesto (USD)</th>
                             <th className="py-2 px-3 text-center min-w-[115px]">% Uso Presup.</th>
                           </tr>
@@ -2134,8 +2152,14 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                 <td className="py-1.5 px-3 text-right font-mono text-slate-500 font-semibold text-[11px]">
                                   {c.porcentaje}%
                                 </td>
+                                <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700 font-semibold">
+                                  {c.acumulado2025 > 0 ? `$${c.acumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` : '-'}
+                                </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-[#002060]">
                                   ${c.acumuladoAnual.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                                </td>
+                                <td className="py-1.5 px-3 text-right font-mono tabular-nums font-extrabold text-emerald-800">
+                                  ${c.acumuladoTotal.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700">
                                   {m.tienePresupuesto ? (
@@ -2190,8 +2214,14 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             <td className="py-2 px-3 text-right font-mono text-xs text-white">
                               100%
                             </td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-slate-200">
+                              ${cuentasPresupuestoMetrics.totalAcumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                            </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-amber-300">
                               ${cuentasPresupuestoMetrics.totalAcumulado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-emerald-300">
+                              ${cuentasPresupuestoMetrics.totalAcumuladoGeneral.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-amber-300">
                               ${cuentasPresupuestoMetrics.totalPresupuestoConsolidado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
@@ -4425,6 +4455,101 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                 </div>
               </div>
             )}
+
+            {/* SLIDE 11: CIERRE HISTÓRICO 2025 · PROYECTOS EXTERNOS */}
+            {currentSlide === 11 && (
+              <div className="py-2 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                  <div>
+                    <h2 className="text-2xl font-black text-[#0b2545] tracking-tight">
+                      Cierre Histórico 2025 · Proyectos Externos (Master Unificado)
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Acumulado anual Ene–Dic 2025 ({CONSOLIDADO_2025_RESUMEN.proyectosActivos2025} cuentas externas · {CONSOLIDADO_2025_RESUMEN.filasExternos2025.toLocaleString()} registros)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="px-3.5 py-2 bg-[#0b2545] text-white rounded-xl text-right">
+                      <div className="text-[10px] uppercase tracking-wider text-blue-200 font-semibold">Total Externos 2025</div>
+                      <div className="text-lg font-black font-mono">{formatCurrency(CONSOLIDADO_2025_RESUMEN.totalExternos2025)}</div>
+                    </div>
+                    <div className="px-3.5 py-2 bg-slate-100 border border-slate-300 text-slate-800 rounded-xl text-right">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Total Master 2025</div>
+                      <div className="text-base font-extrabold font-mono">{formatCurrency(CONSOLIDADO_2025_RESUMEN.totalGeneral2025)}</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Categorías 2025 */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  {CONSOLIDADO_2025_EXTERNOS_CATEGORIAS.map((cat) => (
+                    <div key={cat.categoria} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <div className="text-[10px] font-bold uppercase text-slate-500 truncate">{cat.categoria}</div>
+                      <div className="text-sm font-black text-[#002060] font-mono mt-1">{formatCurrency(cat.total)}</div>
+                      <div className="text-[11px] font-semibold text-emerald-700 mt-0.5">{cat.pct.toFixed(1)}% del total</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  {/* Top Proyectos Externos 2025 */}
+                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+                    <div className="bg-[#0b2545] text-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider">
+                      Top 15 Proyectos Externos 2025 (USD)
+                    </div>
+                    <div className="max-h-[300px] overflow-y-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-100 text-slate-600 font-bold sticky top-0">
+                          <tr>
+                            <th className="py-1.5 px-2.5 text-left">Cuenta</th>
+                            <th className="py-1.5 px-2.5 text-left">Proyecto</th>
+                            <th className="py-1.5 px-2.5 text-right">Acum. 2025</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {CONSOLIDADO_2025_EXTERNOS_TOP_PROYECTOS.map((p) => (
+                            <tr key={p.cuenta} className="hover:bg-blue-50/40">
+                              <td className="py-1.5 px-2.5 font-mono font-bold text-[#002060] whitespace-nowrap">{p.cuenta}</td>
+                              <td className="py-1.5 px-2.5 text-slate-700 truncate max-w-[260px]" title={p.nombre}>{p.nombre}</td>
+                              <td className="py-1.5 px-2.5 text-right font-mono font-bold text-slate-900">{formatCurrency(p.total)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Evolución Mensual 2025 */}
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+                    <div className="bg-slate-800 text-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider">
+                      Distribución Mensual 2025 (Externos)
+                    </div>
+                    <div className="max-h-[300px] overflow-y-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-100 text-slate-600 font-bold sticky top-0">
+                          <tr>
+                            <th className="py-1.5 px-3 text-left">Mes 2025</th>
+                            <th className="py-1.5 px-3 text-right">Monto (USD)</th>
+                            <th className="py-1.5 px-3 text-right">% Año</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {CONSOLIDADO_2025_EXTERNOS_MESES.map((m) => (
+                            <tr key={m.mes} className="hover:bg-slate-50">
+                              <td className="py-1.5 px-3 font-semibold text-slate-700">{m.mes}</td>
+                              <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900">{formatCurrency(m.total)}</td>
+                              <td className="py-1.5 px-3 text-right font-mono text-slate-500">
+                                {((m.total / CONSOLIDADO_2025_RESUMEN.totalExternos2025) * 100).toFixed(1)}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
             </div>
 
             {/* Bottom Navigation Bar of Slides */}
@@ -4639,6 +4764,9 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                     <th className="py-2.5 px-3 min-w-[280px]">Proyecto Externo (Cliente)</th>
                     <th className="py-2.5 px-3 text-right">Monto {activeMonth?.mesLabel?.split(' ')[0]} (USD)</th>
                     <th className="py-2.5 px-3 text-right">% Mes</th>
+                    <th className="py-2.5 px-3 text-right">Acum. 2025 (USD)</th>
+                    <th className="py-2.5 px-3 text-right">Acum. 2026 (USD)</th>
+                    <th className="py-2.5 px-3 text-right">Acum. Total (USD)</th>
                     <th className="py-2.5 px-3 text-right">Presupuesto (USD)</th>
                     <th className="py-2.5 px-3 text-center">% Uso Presup.</th>
                   </tr>
@@ -4653,6 +4781,15 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         <td className="py-2 px-3 text-neutral-800 font-medium">{c.proyecto}</td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-neutral-900">${c.total.toLocaleString('de-DE')}</td>
                         <td className="py-2 px-3 text-right font-mono font-semibold text-neutral-600">{c.porcentaje}%</td>
+                        <td className="py-2 px-3 text-right font-mono text-neutral-700">
+                          {c.acumulado2025 > 0 ? `$${c.acumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` : '-'}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-semibold text-blue-900">
+                          ${c.acumuladoAnual.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800">
+                          ${c.acumuladoTotal.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                        </td>
                         <td className="py-2 px-3 text-right font-mono text-neutral-700">
                           {m.tienePresupuesto ? `$${m.totalPresupuesto.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` : '-'}
                         </td>
@@ -4682,6 +4819,15 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       {formatCurrency(cuentasAuxiliaresMes.reduce((sum, c) => sum + c.total, 0))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono">100.0%</td>
+                    <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
+                      ${cuentasPresupuestoMetrics.totalAcumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-blue-900">
+                      ${cuentasPresupuestoMetrics.totalAcumulado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-emerald-800">
+                      ${cuentasPresupuestoMetrics.totalAcumuladoGeneral.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                    </td>
                     <td className="py-2.5 px-3 text-right font-mono text-blue-900">
                       ${cuentasPresupuestoMetrics.totalPresupuestoConsolidado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
                     </td>

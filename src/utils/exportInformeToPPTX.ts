@@ -15,6 +15,12 @@ import {
   TOTALES_SERVICIOS_DIRECTOS_PELLAS 
 } from '../data/mockServiciosDirectosPellas';
 import { resolveInformeMesData } from '../data/informeMesResolver';
+import {
+  CONSOLIDADO_2025_RESUMEN,
+  CONSOLIDADO_2025_EXTERNOS_CATEGORIAS,
+  CONSOLIDADO_2025_EXTERNOS_MESES,
+  CONSOLIDADO_2025_EXTERNOS_TOP_PROYECTOS,
+} from '../data/realConsolidado2025Externos';
 
 interface ExportPPTXParams {
   selectedMesNum: number;
@@ -25,6 +31,9 @@ interface ExportPPTXParams {
     proyecto: string;
     total: number;
     porcentaje: number;
+    acumulado2025?: number;
+    acumuladoAnual?: number;
+    acumuladoTotal?: number;
     metricas?: {
       tienePresupuesto: boolean;
       totalPresupuesto: number;
@@ -1078,29 +1087,44 @@ export async function exportInformeToPPTX(params: ExportPPTXParams) {
       `Consolidado oficial de ${cuentasAuxiliaresMes.length} Cuentas Auxiliares Activas · Monitoreo de desvíos y alertas presupuestarias`
     );
 
-    // Full Table of Cuentas Auxiliares
+    // Full Table of Cuentas Auxiliares (Acumulado 2025 + 2026 vs Presupuesto)
     const totalMesCuentas = cuentasAuxiliaresMes.reduce((acc, curr) => acc + curr.total, 0) || totalMes || 1;
     let totalPresupuestoConsolidado = 0;
+    let totalAcum2025 = 0;
+    let totalAcum2026 = 0;
+    let totalAcumGeneral = 0;
+    let totalEjecutadoConPresup = 0;
 
     const cuentasRows: any[][] = [
       [
-        { text: '#', options: { bold: true, align: 'center', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: 'Cuenta Auxiliar', options: { bold: true, align: 'left', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: 'Proyecto Externo (Cliente / Obra)', options: { bold: true, align: 'left', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: `Monto ${mesTitle.split(' ')[0]} (USD)`, options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: '% Mes', options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: 'Presupuesto (USD)', options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: '% Uso Presup.', options: { bold: true, align: 'center', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } },
-        { text: 'Estado Control', options: { bold: true, align: 'center', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8.5 } }
+        { text: '#', options: { bold: true, align: 'center', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Cuenta Aux.', options: { bold: true, align: 'left', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Proyecto Externo (Cliente / Obra)', options: { bold: true, align: 'left', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: `Mes ${mesTitle.split(' ')[0]}`, options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Acum. 2025', options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Acum. 2026', options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Acum. Total', options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Presupuesto', options: { bold: true, align: 'right', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: '% Uso', options: { bold: true, align: 'center', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } },
+        { text: 'Estado', options: { bold: true, align: 'center', fill: { color: C_NAVY }, color: C_WHITE, fontSize: 8 } }
       ]
     ];
 
     cuentasAuxiliaresMes.forEach((c, idx) => {
-      const pctMes = Math.round((c.total / totalMesCuentas) * 1000) / 10;
       const m = c.metricas;
+      const acum25 = Number(c.acumulado2025 || 0);
+      const acum26 = Number(c.acumuladoAnual ?? c.total ?? 0);
+      const acumTot = Number(c.acumuladoTotal ?? (acum25 + acum26));
+      totalAcum2025 += acum25;
+      totalAcum2026 += acum26;
+      totalAcumGeneral += acumTot;
+
       const tieneP = m?.tienePresupuesto;
       const pMonto = tieneP ? m.totalPresupuesto : 0;
-      if (tieneP) totalPresupuestoConsolidado += pMonto;
+      if (tieneP) {
+        totalPresupuestoConsolidado += pMonto;
+        totalEjecutadoConPresup += acumTot;
+      }
       const pUso = tieneP ? m.porcentajeUso : 0;
       const alerta = m?.estadoAlerta || 'normal';
 
@@ -1122,34 +1146,38 @@ export async function exportInformeToPPTX(params: ExportPPTXParams) {
       }
 
       cuentasRows.push([
-        { text: `${idx + 1}`, options: { align: 'center', fontSize: 8, color: '64748B' } },
-        { text: c.codigo, options: { align: 'left', fontSize: 8, bold: true, fontFace: 'Consolas', color: C_DARK } },
-        { text: c.proyecto.length > 38 ? c.proyecto.substring(0, 36) + '...' : c.proyecto, options: { align: 'left', fontSize: 8 } },
-        { text: `$${Math.round(c.total).toLocaleString('de-DE')}`, options: { align: 'right', fontSize: 8, bold: true, fontFace: 'Consolas' } },
-        { text: `${pctMes}%`, options: { align: 'right', fontSize: 8, fontFace: 'Consolas', color: C_BLUE } },
-        { text: tieneP ? `$${Math.round(pMonto).toLocaleString('de-DE')}` : '-', options: { align: 'right', fontSize: 8, fontFace: 'Consolas', color: tieneP ? C_DARK : '94A3B8' } },
-        { text: tieneP ? `${pUso}%` : '-', options: { align: 'center', fontSize: 8, bold: tieneP, fontFace: 'Consolas', color: tieneP ? C_DARK : '94A3B8' } },
-        { text: alertaLabel, options: { align: 'center', fontSize: 7.5, bold: true, fill: { color: alertaBg }, color: alertaColor } }
+        { text: `${idx + 1}`, options: { align: 'center', fontSize: 7.5, color: '64748B' } },
+        { text: c.codigo, options: { align: 'left', fontSize: 7.5, bold: true, fontFace: 'Consolas', color: C_DARK } },
+        { text: c.proyecto.length > 32 ? c.proyecto.substring(0, 30) + '...' : c.proyecto, options: { align: 'left', fontSize: 7.5 } },
+        { text: `$${Math.round(c.total).toLocaleString('de-DE')}`, options: { align: 'right', fontSize: 7.5, bold: true, fontFace: 'Consolas' } },
+        { text: acum25 > 0 ? `$${Math.round(acum25).toLocaleString('de-DE')}` : '-', options: { align: 'right', fontSize: 7.5, fontFace: 'Consolas', color: acum25 > 0 ? C_SLATE : '94A3B8' } },
+        { text: `$${Math.round(acum26).toLocaleString('de-DE')}`, options: { align: 'right', fontSize: 7.5, fontFace: 'Consolas', color: C_BLUE } },
+        { text: `$${Math.round(acumTot).toLocaleString('de-DE')}`, options: { align: 'right', fontSize: 7.5, bold: true, fontFace: 'Consolas', color: C_EMERALD } },
+        { text: tieneP ? `$${Math.round(pMonto).toLocaleString('de-DE')}` : '-', options: { align: 'right', fontSize: 7.5, fontFace: 'Consolas', color: tieneP ? C_DARK : '94A3B8' } },
+        { text: tieneP ? `${pUso}%` : '-', options: { align: 'center', fontSize: 7.5, bold: tieneP, fontFace: 'Consolas', color: tieneP ? C_DARK : '94A3B8' } },
+        { text: alertaLabel, options: { align: 'center', fontSize: 7, bold: true, fill: { color: alertaBg }, color: alertaColor } }
       ]);
     });
 
     // Total General Row
-    const globalUso = totalPresupuestoConsolidado > 0 ? Math.round((totalMesCuentas / totalPresupuestoConsolidado) * 1000) / 10 : 0;
+    const globalUso = totalPresupuestoConsolidado > 0 ? Math.round((totalEjecutadoConPresup / totalPresupuestoConsolidado) * 1000) / 10 : 0;
     cuentasRows.push([
       { text: '', options: { fill: { color: 'F1F5F9' } } },
-      { text: 'TOTAL GENERAL', options: { colspan: 2, bold: true, fontSize: 8.5, color: C_NAVY, fill: { color: 'F1F5F9' } } },
-      { text: `$${Math.round(totalMesCuentas).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8.5, fontFace: 'Consolas', color: C_NAVY, fill: { color: 'F1F5F9' } } },
-      { text: '100.0%', options: { align: 'right', bold: true, fontSize: 8.5, fontFace: 'Consolas', color: C_BLUE, fill: { color: 'F1F5F9' } } },
-      { text: `$${Math.round(totalPresupuestoConsolidado).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8.5, fontFace: 'Consolas', color: C_NAVY, fill: { color: 'F1F5F9' } } },
-      { text: `${globalUso}%`, options: { align: 'center', bold: true, fontSize: 8.5, fontFace: 'Consolas', color: C_DARK, fill: { color: 'F1F5F9' } } },
-      { text: 'CONSOLIDADO', options: { align: 'center', bold: true, fontSize: 8, fill: { color: 'DBEAFE' }, color: '1E40AF' } }
+      { text: 'TOTAL GENERAL', options: { colspan: 2, bold: true, fontSize: 8, color: C_NAVY, fill: { color: 'F1F5F9' } } },
+      { text: `$${Math.round(totalMesCuentas).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8, fontFace: 'Consolas', color: C_NAVY, fill: { color: 'F1F5F9' } } },
+      { text: `$${Math.round(totalAcum2025).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8, fontFace: 'Consolas', color: C_SLATE, fill: { color: 'F1F5F9' } } },
+      { text: `$${Math.round(totalAcum2026).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8, fontFace: 'Consolas', color: C_BLUE, fill: { color: 'F1F5F9' } } },
+      { text: `$${Math.round(totalAcumGeneral).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8, fontFace: 'Consolas', color: C_EMERALD, fill: { color: 'F1F5F9' } } },
+      { text: `$${Math.round(totalPresupuestoConsolidado).toLocaleString('de-DE')}`, options: { align: 'right', bold: true, fontSize: 8, fontFace: 'Consolas', color: C_NAVY, fill: { color: 'F1F5F9' } } },
+      { text: `${globalUso}%`, options: { align: 'center', bold: true, fontSize: 8, fontFace: 'Consolas', color: C_DARK, fill: { color: 'F1F5F9' } } },
+      { text: 'CONSOLIDADO', options: { align: 'center', bold: true, fontSize: 7.5, fill: { color: 'DBEAFE' }, color: '1E40AF' } }
     ]);
 
     slide.addTable(cuentasRows, {
-      x: 0.6,
+      x: 0.4,
       y: 1.35,
-      w: 12.13,
-      colW: [0.4, 1.3, 3.8, 1.4, 0.9, 1.5, 1.2, 1.63],
+      w: 12.53,
+      colW: [0.35, 1.15, 2.75, 1.18, 1.18, 1.18, 1.25, 1.25, 0.9, 1.34],
       rowH: 0.36,
       border: { pt: 0.5, color: C_BORDER }
     });
@@ -3700,6 +3728,90 @@ export async function exportInformeToPPTX(params: ExportPPTXParams) {
     addSlideFooter(slide);
   }
 
+
+  // =========================================================================
+  // SLIDE 12: CIERRE HISTÓRICO 2025 · PROYECTOS EXTERNOS ($9.10M USD)
+  // =========================================================================
+  {
+    const slide = pptx.addSlide();
+    addSlideHeader(
+      slide,
+      '12',
+      'CIERRE HISTÓRICO 2025 · PROYECTOS EXTERNOS (MASTER UNIFICADO)',
+      `Acumulado Ene–Dic 2025: $${CONSOLIDADO_2025_RESUMEN.totalExternos2025.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD Externos | $${CONSOLIDADO_2025_RESUMEN.totalGeneral2025.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD Total Master`
+    );
+
+    const fmtUsd = (n: number) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    // 5 Category KPI cards across top
+    CONSOLIDADO_2025_EXTERNOS_CATEGORIAS.forEach((cat, idx) => {
+      const xPos = 0.45 + idx * 2.52;
+      slide.addShape(pptx.ShapeType.rect, {
+        x: xPos, y: 0.96, w: 2.38, h: 0.85,
+        fill: { color: 'F8FAFC' },
+        line: { color: C_BORDER, width: 1 },
+      });
+      slide.addText(cat.categoria.toUpperCase(), {
+        x: xPos + 0.08, y: 1.02, w: 2.22, h: 0.22,
+        fontSize: 8, bold: true, color: '64748B', fontFace: 'Calibri',
+      });
+      slide.addText(fmtUsd(cat.total), {
+        x: xPos + 0.08, y: 1.25, w: 2.22, h: 0.3,
+        fontSize: 12.5, bold: true, color: C_NAVY, fontFace: 'Calibri',
+      });
+      slide.addText(`${cat.pct.toFixed(1)}% del total 2025`, {
+        x: xPos + 0.08, y: 1.56, w: 2.22, h: 0.2,
+        fontSize: 8.5, bold: true, color: C_EMERALD, fontFace: 'Calibri',
+      });
+    });
+
+    // Left Table: Top 12 Proyectos Externos 2025
+    const topProjRows: any[] = [
+      [
+        { text: 'CUENTA', options: { bold: true, color: C_WHITE, fill: { color: C_DARK }, fontSize: 8.5 } },
+        { text: 'PROYECTO EXTERNO (2025)', options: { bold: true, color: C_WHITE, fill: { color: C_DARK }, fontSize: 8.5 } },
+        { text: 'ACUM. 2025 (USD)', options: { bold: true, color: C_WHITE, fill: { color: C_DARK }, fontSize: 8.5, align: 'right' } },
+      ],
+      ...CONSOLIDADO_2025_EXTERNOS_TOP_PROYECTOS.slice(0, 12).map((p, i) => [
+        { text: p.cuenta, options: { bold: true, color: C_NAVY, fill: { color: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }, fontSize: 8 } },
+        { text: p.nombre.slice(0, 52), options: { color: C_SLATE, fill: { color: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }, fontSize: 8 } },
+        { text: fmtUsd(p.total), options: { bold: true, color: C_DARK, fill: { color: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }, fontSize: 8, align: 'right' } },
+      ]),
+    ];
+    slide.addTable(topProjRows, {
+      x: 0.45, y: 1.95, w: 7.75, h: 4.85,
+      colW: [1.25, 4.85, 1.65],
+      border: { type: 'solid', color: C_BORDER, pt: 0.5 },
+      valign: 'middle',
+    });
+
+    // Right Table: Monthly Breakdown 2025 (Externos)
+    const mesRows: any[] = [
+      [
+        { text: 'MES 2025', options: { bold: true, color: C_WHITE, fill: { color: C_NAVY }, fontSize: 8.5 } },
+        { text: 'EXTERNOS (USD)', options: { bold: true, color: C_WHITE, fill: { color: C_NAVY }, fontSize: 8.5, align: 'right' } },
+        { text: '%', options: { bold: true, color: C_WHITE, fill: { color: C_NAVY }, fontSize: 8.5, align: 'right' } },
+      ],
+      ...CONSOLIDADO_2025_EXTERNOS_MESES.map((m, i) => [
+        { text: m.mes, options: { bold: true, color: C_SLATE, fill: { color: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }, fontSize: 8 } },
+        { text: fmtUsd(m.total), options: { bold: true, color: C_DARK, fill: { color: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }, fontSize: 8, align: 'right' } },
+        { text: `${((m.total / CONSOLIDADO_2025_RESUMEN.totalExternos2025) * 100).toFixed(1)}%`, options: { color: '64748B', fill: { color: i % 2 === 0 ? 'FFFFFF' : 'F8FAFC' }, fontSize: 8, align: 'right' } },
+      ]),
+      [
+        { text: 'TOTAL 2025', options: { bold: true, color: C_WHITE, fill: { color: C_DARK }, fontSize: 8.5 } },
+        { text: fmtUsd(CONSOLIDADO_2025_RESUMEN.totalExternos2025), options: { bold: true, color: C_WHITE, fill: { color: C_DARK }, fontSize: 8.5, align: 'right' } },
+        { text: '100%', options: { bold: true, color: C_WHITE, fill: { color: C_DARK }, fontSize: 8.5, align: 'right' } },
+      ],
+    ];
+    slide.addTable(mesRows, {
+      x: 8.38, y: 1.95, w: 4.5, h: 4.85,
+      colW: [1.55, 2.1, 0.85],
+      border: { type: 'solid', color: C_BORDER, pt: 0.5 },
+      valign: 'middle',
+    });
+
+    addSlideFooter(slide);
+  }
 
   // =========================================================================
   // BROWSER DOWNLOAD WITH OPENXML SPANISH LOCALIZATION (es-VE)
