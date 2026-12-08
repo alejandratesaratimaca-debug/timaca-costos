@@ -527,7 +527,7 @@ async function fetchCategoryData(category) {
 /**
  * Fetches cached or fresh Drive data for 'all', 'indirectos', 'mod', or 'horas-maquina'.
  */
-export async function getDriveCostos(categoria = 'all', forceRefresh = false, mode = 'full') {
+export async function getDriveCostos(categoria = 'all', forceRefresh = false, mode = 'full', mesFilter = '') {
   const cat = String(categoria || 'all').toLowerCase();
   const cached = !forceRefresh ? driveCache.get(cat) : null;
   let data;
@@ -565,14 +565,23 @@ export async function getDriveCostos(categoria = 'all', forceRefresh = false, mo
     driveCache.set(cat, { data, ts: Date.now() });
   }
 
+  const mesList = String(mesFilter || '')
+    .split(',')
+    .map((m) => m.trim().toLowerCase())
+    .filter((m) => m && m !== 'todos');
+
   if (mode === 'sabana') {
+    const rawRows = data.sabanaRows || [];
+    const filteredRows = mesList.length > 0
+      ? rawRows.filter((r) => mesList.includes(String(r.nombre_mes || '').toLowerCase()))
+      : rawRows;
     return {
       ok: true,
       syncedAt: data.syncedAt,
       categoria: cat,
       files: data.files || [],
-      sabanaRows: data.sabanaRows || [],
-      totalUsd: data.totalUsd || 0,
+      sabanaRows: filteredRows,
+      totalUsd: Math.round(filteredRows.reduce((s, r) => s + Number(r.total_usd || 0), 0) * 100) / 100,
     };
   }
 

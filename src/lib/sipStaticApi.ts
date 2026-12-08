@@ -48,7 +48,9 @@ function sortRows(rows: any[], sortBy: string, order: string, defaultCol = 'fech
     if (!Number.isNaN(na) && !Number.isNaN(nb) && String(va).trim() !== '' && String(vb).trim() !== '') {
       return (na - nb) * dir;
     }
-    return String(va).localeCompare(String(vb), 'es') * dir;
+    const sa = String(va);
+    const sb = String(vb);
+    return sa < sb ? -1 * dir : sa > sb ? 1 * dir : 0;
   });
 }
 
@@ -72,32 +74,54 @@ function applyPagoOverrides(items: any[]): any[] {
 }
 
 const DRIVE_CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+const driveInFlightMap = new Map<string, Promise<any>>();
 
-async function loadDriveCostosAll(): Promise<any> {
-  const cached = memoryCache['__drive_costos_all__'];
+async function loadDriveCostosAll(monthsToLoad: string[]): Promise<any> {
+  const isAllMonths = monthsToLoad.length >= MESES_ORDER.length || monthsToLoad.length === 0;
+  const mesKey = isAllMonths ? 'all' : [...monthsToLoad].sort().join(',');
+  const cacheKey = `__drive_costos_${mesKey}__`;
+
+  const cachedAll = memoryCache['__drive_costos_all__'];
+  if (cachedAll && Date.now() - cachedAll.ts < DRIVE_CLIENT_CACHE_TTL_MS) {
+    return cachedAll.data;
+  }
+
+  const cached = memoryCache[cacheKey];
   if (cached && Date.now() - cached.ts < DRIVE_CLIENT_CACHE_TTL_MS) {
     return cached.data;
   }
-  const cats = ['indirectos', 'horas-maquina', 'mod'];
-  const settled = await Promise.allSettled(
-    cats.map(async (cat) => {
-      const res = await fetch(`/api/drive-costos?categoria=${cat}&mode=sabana`, { cache: 'no-store' });
-      if (!res.ok) return [];
-      const json = await res.json();
-      return Array.isArray(json?.sabanaRows) ? json.sabanaRows : [];
-    })
-  );
-  const sabanaRows: any[] = [];
-  for (const r of settled) {
-    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-      sabanaRows.push(...r.value);
+
+  const existingPromise = driveInFlightMap.get(cacheKey);
+  if (existingPromise) return existingPromise;
+
+  const p = (async () => {
+    const mesParam = isAllMonths ? '' : `&mes=${encodeURIComponent(mesKey)}`;
+    const cats = ['indirectos', 'horas-maquina', 'mod'];
+    const settled = await Promise.allSettled(
+      cats.map(async (cat) => {
+        const res = await fetch(`/api/drive-costos?categoria=${cat}&mode=sabana${mesParam}`, { cache: 'default' });
+        if (!res.ok) return [];
+        const json = await res.json();
+        return Array.isArray(json?.sabanaRows) ? json.sabanaRows : [];
+      })
+    );
+    const sabanaRows: any[] = [];
+    for (const r of settled) {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        sabanaRows.push(...r.value);
+      }
     }
-  }
-  const data = { sabanaRows };
-  if (sabanaRows.length > 0) {
-    memoryCache['__drive_costos_all__'] = { data, ts: Date.now() };
-  }
-  return data;
+    const data = { sabanaRows };
+    if (sabanaRows.length > 0 || !isAllMonths) {
+      memoryCache[cacheKey] = { data, ts: Date.now() };
+    }
+    return data;
+  })().finally(() => {
+    driveInFlightMap.delete(cacheKey);
+  });
+
+  driveInFlightMap.set(cacheKey, p);
+  return p;
 }
 
 async function handleUnificada(params: URLSearchParams, isExport = false): Promise<Response> {
@@ -107,7 +131,7 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
 
   const [loaded, driveData] = await Promise.all([
     Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))),
-    loadDriveCostosAll(),
+    loadDriveCostosAll(monthsToLoad),
   ]);
 
   const driveRowsRaw = Array.isArray(driveData?.sabanaRows) ? driveData.sabanaRows : [];

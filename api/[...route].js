@@ -493,7 +493,11 @@ export default async function handler(req, res) {
       const categoria = urlObj.searchParams.get('categoria') || 'all';
       const refresh = urlObj.searchParams.get('refresh') === '1';
       const mode = urlObj.searchParams.get('mode') || 'full';
-      const data = await getDriveCostos(categoria, refresh, mode);
+      const mes = urlObj.searchParams.get('mes') || '';
+      const data = await getDriveCostos(categoria, refresh, mode, mes);
+      if (!refresh) {
+        res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+      }
       return res.status(200).json(data);
     }
 
