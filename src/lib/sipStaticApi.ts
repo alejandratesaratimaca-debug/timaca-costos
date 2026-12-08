@@ -345,7 +345,9 @@ function isComprasServ(r: any): boolean {
 
 async function handleCompras(params: URLSearchParams): Promise<Response> {
   const raw = await loadStaticJson('compras.json');
-  let items: any[] = applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : []);
+  let items: any[] = applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : []).filter(
+    (r) => !String(r.comprador || '').toUpperCase().includes('PROCESO ANULADO')
+  );
 
   const mesList = splitCsvParams(params.getAll('mes')).map((m) => m.toLowerCase());
   const fechaDesde = (params.get('fecha_desde') || '').trim();
