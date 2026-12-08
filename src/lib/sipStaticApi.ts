@@ -815,15 +815,8 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       const rawOv = localStorage.getItem('timaca_compras_recepcion_overrides');
       const mapOv = rawOv ? JSON.parse(rawOv) : {};
       const patch = limpiar
-        ? { recepcion: '', fecha_recepcion: '', recepcion_manual: 0, limpiar: true }
+        ? null
         : { recepcion: recepcionVal, fecha_recepcion: fechaVal, recepcion_manual: 1 };
-
-      if (aplicarOC && ocVal) {
-        mapOv[`OC:${ocVal}`] = patch;
-      } else if (recordId) {
-        mapOv[recordId] = patch;
-      }
-      localStorage.setItem('timaca_compras_recepcion_overrides', JSON.stringify(mapOv));
 
       // Registrar en auditoría local para que aparezca en Correcciones / Recepciones Manuales y Excel
       const comprasRaw = await loadStaticJson('compras.json');
@@ -838,6 +831,21 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
 
       const nowIso = new Date().toISOString().slice(0, 19).replace('T', ' ');
       const targetRows = matched.length > 0 ? matched : [{ id: recordId, oc: ocVal, sc: '', ano: 2026, nombre_mes: '', fecha: fechaVal, codigo: '', descripcion: '', total_usd: 0, recepcion: '' }];
+
+      // Limpiar cualquier clave heredada OC:<oc> y guardar/eliminar por recordId individual
+      if (ocVal) delete mapOv[`OC:${ocVal}`];
+      for (const r of targetRows) {
+        const rOc = String(r.oc || '').trim().toUpperCase();
+        if (rOc) delete mapOv[`OC:${rOc}`];
+        const rid = String(r.id || '').trim();
+        if (!rid) continue;
+        if (limpiar || !patch) {
+          delete mapOv[rid];
+        } else {
+          mapOv[rid] = patch;
+        }
+      }
+      localStorage.setItem('timaca_compras_recepcion_overrides', JSON.stringify(mapOv));
 
       const mesFromDate = (f: string, fb: string) => {
         if (f && f.length >= 7 && f[4] === '-') {
@@ -910,7 +918,7 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       if (tipo === 'recepcion_manual') {
         const rawOv = localStorage.getItem('timaca_compras_recepcion_overrides');
         const mapOv = rawOv ? JSON.parse(rawOv) : {};
-        if (recordId) mapOv[recordId] = { recepcion: '', fecha_recepcion: '', recepcion_manual: 0, limpiar: true };
+        if (recordId) delete mapOv[recordId];
         localStorage.setItem('timaca_compras_recepcion_overrides', JSON.stringify(mapOv));
 
         const rawAud = localStorage.getItem('timaca_correcciones_recepcion_manual');

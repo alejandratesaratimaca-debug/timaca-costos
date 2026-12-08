@@ -235,6 +235,12 @@ export async function pullCloudCorrecciones(emitEvent = true): Promise<any[]> {
 
         const rawOv = localStorage.getItem(COMPRAS_RECEPCION_OVERRIDES_KEY);
         const mapOv: Record<string, any> = rawOv ? JSON.parse(rawOv) : {};
+        // Purgar claves heredadas OC:* y registros revertidos para evitar que reaparezcan como recepcionados
+        for (const existingKey of Object.keys(mapOv)) {
+          if (existingKey.startsWith('OC:')) {
+            delete mapOv[existingKey];
+          }
+        }
         for (const rk of revertedRecKeys) {
           delete mapOv[rk];
         }
