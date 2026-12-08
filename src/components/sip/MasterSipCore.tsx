@@ -2748,6 +2748,7 @@ export function MasterSipCore({
         <button
           onClick={() => {
             setInformeCorrTipo('recepcion_manual');
+            setInformeCorrMes('todos');
             setActiveTab('correcciones');
           }}
           title="Ver materiales recepcionados manualmente sin número RC en SIP y descargar Excel"
@@ -6032,7 +6033,16 @@ export function MasterSipCore({
                     ) : !informeCorreccionesData || informeCorreccionesData.items.length === 0 ? (
                       <tr>
                         <td colSpan={11} className="py-8 text-center text-slate-400 italic">
-                          No hay correcciones registradas para el período y filtro seleccionado.
+                          <div>No hay correcciones registradas para el período y filtro seleccionado.</div>
+                          {informeCorrMes !== 'todos' && (
+                            <button
+                              type="button"
+                              onClick={() => setInformeCorrMes('todos')}
+                              className="mt-2 inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold not-italic cursor-pointer"
+                            >
+                              Ver todos los meses ({informeCorrAno})
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ) : (
