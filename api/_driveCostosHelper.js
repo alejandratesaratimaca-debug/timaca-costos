@@ -43,14 +43,14 @@ async function loadDriveBatchFromSupabase(cat, mode = 'full') {
   try {
     const cols = mode === 'sabana'
       ? 'batch_key,synced_at,master_items,compras_items,stats'
-      : mode === 'ui' && cat !== 'indirectos'
+      : mode === 'ui' && cat === 'horas-maquina'
         ? 'batch_key,synced_at,consumos_items,compras_items,stats'
         : 'batch_key,synced_at,master_items,consumos_items,compras_items,stats';
 
     const url = `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=eq.${encodeURIComponent(`drive-${cat}`)}&select=${cols}&limit=1`;
     const res = await fetch(url, {
       headers: supabaseHeaders(),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return null;
     const rows = await res.json();
@@ -62,16 +62,42 @@ async function loadDriveBatchFromSupabase(cat, mode = 'full') {
     }
 
     const stats = row.stats || {};
+    const masterItems = Array.isArray(row.master_items) ? row.master_items : [];
+    const registrosMod = cat === 'mod' && mode !== 'sabana'
+      ? (Array.isArray(row.consumos_items) && row.consumos_items.length > 0
+          ? row.consumos_items
+          : masterItems.map((r, i) => ({
+              id: r.id || `DRV-MOD-${i}`,
+              fecha: r.fecha,
+              mes: r.mes_num || 10,
+              diaSemana: 'Semanal',
+              semana: 40,
+              cedula: '',
+              trabajador: r.apellidos_nombres || 'TRABAJADOR',
+              cargo: String(r.descripcion || '').split(' - ')[0] || 'OPERADOR',
+              cuentaAuxiliar: r.cuenta_aux || '',
+              proyectoCorto: r.datos_descripcion || 'Proyecto Externo',
+              horasNormales: Number(r.cantidad || 40),
+              horasExtras: 0,
+              totalHoras: Number(r.cantidad || 40),
+              tarifaHoraUsd: Number(r.cantidad || 0) > 0 ? Number((Number(r.total_usd || 0) / Number(r.cantidad)).toFixed(2)) : 3.0,
+              montoNormalUsd: Number(r.total_usd || 0),
+              montoExtraUsd: 0,
+              totalPagarUsd: Number(r.total_usd || 0),
+              sourceFile: r.fuente || 'Google Drive',
+            })))
+      : undefined;
+
     return {
       ok: true,
       syncedAt: row.synced_at,
       fromSupabase: true,
       categoria: cat,
       files: Array.isArray(row.compras_items) ? row.compras_items : (stats.files || []),
-      sabanaRows: Array.isArray(row.master_items) ? row.master_items : [],
+      sabanaRows: masterItems,
       ...(cat === 'indirectos' ? { rubrosMensuales: Array.isArray(row.consumos_items) ? row.consumos_items : [] } : {}),
       ...(cat === 'horas-maquina' ? { hmEquipos: Array.isArray(row.consumos_items) ? row.consumos_items : [] } : {}),
-      ...(cat === 'mod' ? { registrosMod: Array.isArray(row.consumos_items) ? row.consumos_items : [] } : {}),
+      ...(cat === 'mod' && registrosMod ? { registrosMod } : {}),
       totalUsd: Number(stats.totalUsd || 0),
     };
   } catch {
@@ -85,7 +111,7 @@ async function saveDriveBatchToSupabase(cat, data) {
       ? (data.rubrosMensuales || [])
       : cat === 'horas-maquina'
         ? (data.hmEquipos || [])
-        : (data.registrosMod || []);
+        : [];
 
     const payload = {
       batch_key: `drive-${cat}`,
@@ -111,7 +137,7 @@ async function saveDriveBatchToSupabase(cat, data) {
       method: 'POST',
       headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(30000),
     });
     return res.ok;
   } catch {
