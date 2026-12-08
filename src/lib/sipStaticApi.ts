@@ -82,6 +82,41 @@ function applyPagoOverrides(items: any[]): any[] {
   }
 }
 
+function applyRecepcionOverrides(items: any[]): any[] {
+  try {
+    const raw = localStorage.getItem('timaca_compras_recepcion_overrides');
+    if (!raw) return items;
+    const map = JSON.parse(raw) as Record<
+      string,
+      { recepcion?: string; fecha_recepcion?: string; recepcion_manual?: number; limpiar?: boolean }
+    >;
+    return items.map((it) => {
+      const ov = map[String(it.id)] || (it.oc ? map[`OC:${String(it.oc).toUpperCase()}`] : undefined);
+      if (!ov) return it;
+      if (ov.limpiar) {
+        return {
+          ...it,
+          recepcion: '',
+          fecha_recepcion: '',
+          recepcion_manual: 0,
+        };
+      }
+      const cantObj = Number(it.cantidad_recibida || 0);
+      const cantFallback = Number(it.cantidad_oc || it.cantidad_solicitada || 0);
+      return {
+        ...it,
+        ...(ov.recepcion !== undefined ? { recepcion: ov.recepcion } : {}),
+        ...(ov.fecha_recepcion !== undefined ? { fecha_recepcion: ov.fecha_recepcion } : {}),
+        recepcion_manual: ov.recepcion_manual ?? 1,
+        cantidad_recibida: cantObj <= 0 && ov.recepcion ? cantFallback : cantObj,
+        cantidad_pendiente: cantObj <= 0 && ov.recepcion ? 0 : it.cantidad_pendiente,
+      };
+    });
+  } catch {
+    return items;
+  }
+}
+
 const DRIVE_CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
 const driveInFlightMap = new Map<string, Promise<any>>();
 
@@ -345,9 +380,9 @@ function isComprasServ(r: any): boolean {
 
 async function handleCompras(params: URLSearchParams): Promise<Response> {
   const raw = await loadStaticJson('compras.json');
-  let items: any[] = applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : []).filter(
-    (r) => !String(r.comprador || '').toUpperCase().includes('PROCESO ANULADO')
-  );
+  let items: any[] = applyRecepcionOverrides(
+    applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : [])
+  ).filter((r) => !String(r.comprador || '').toUpperCase().includes('PROCESO ANULADO'));
 
   const mesList = splitCsvParams(params.getAll('mes')).map((m) => m.toLowerCase());
   const fechaDesde = (params.get('fecha_desde') || '').trim();
@@ -575,6 +610,7 @@ async function handleCompras(params: URLSearchParams): Promise<Response> {
     estatusOC: r.estatus_oc || '',
     recepcion: r.recepcion && r.recepcion !== '-' && r.recepcion !== 'null' ? String(r.recepcion).trim() : '',
     fechaRecepcion: String(r.fecha_recepcion || r.fechaRecepcion || '').trim(),
+    recepcionManual: Boolean(r.recepcion_manual),
     codigo: r.codigo || '',
     descripcion: r.descripcion || '',
     categoria: r.categoria || (r.tipo === 'Servicios' ? 'SERVICIOS' : 'Materiales Directos'),
@@ -757,6 +793,95 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       return jsonResponse({ success: true, ...patch, updatedRows: 1 });
     }
 
+    if (path === '/api/compras/editar-recepcion' && init?.method === 'POST') {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const limpiar = Boolean(body.limpiar);
+      const recepcionVal = limpiar ? '' : String(body.recepcion || 'RECEPCIONADA').trim().toUpperCase() || 'RECEPCIONADA';
+      const fechaVal = limpiar ? '' : String(body.fechaRecepcion || '').trim();
+      const motivoVal = String(body.motivo || '').trim();
+      const aplicarOC = Boolean(body.aplicarATodaOC);
+      const ocVal = String(body.oc || '').trim().toUpperCase();
+      const recordId = String(body.recordId || '').trim();
+
+      if (recepcionVal && !fechaVal) {
+        return jsonResponse({ success: false, error: 'Debe indicar la fecha de recepción' }, 400);
+      }
+
+      const rawOv = localStorage.getItem('timaca_compras_recepcion_overrides');
+      const mapOv = rawOv ? JSON.parse(rawOv) : {};
+      const patch = limpiar
+        ? { recepcion: '', fecha_recepcion: '', recepcion_manual: 0, limpiar: true }
+        : { recepcion: recepcionVal, fecha_recepcion: fechaVal, recepcion_manual: 1 };
+
+      if (aplicarOC && ocVal) {
+        mapOv[`OC:${ocVal}`] = patch;
+      } else if (recordId) {
+        mapOv[recordId] = patch;
+      }
+      localStorage.setItem('timaca_compras_recepcion_overrides', JSON.stringify(mapOv));
+
+      // Registrar en auditoría local para que aparezca en Correcciones / Recepciones Manuales y Excel
+      const comprasRaw = await loadStaticJson('compras.json');
+      const comprasItems: any[] = Array.isArray(comprasRaw?.items) ? comprasRaw.items : [];
+      const matched = aplicarOC && ocVal
+        ? comprasItems.filter((x) => String(x.oc || '').trim().toUpperCase() === ocVal)
+        : comprasItems.filter((x) => String(x.id) === recordId);
+
+      const rawAud = localStorage.getItem('timaca_correcciones_recepcion_manual');
+      let audList: any[] = rawAud ? JSON.parse(rawAud) : [];
+      if (!Array.isArray(audList)) audList = [];
+
+      const nowIso = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      const targetRows = matched.length > 0 ? matched : [{ id: recordId, oc: ocVal, sc: '', ano: 2026, nombre_mes: '', fecha: fechaVal, codigo: '', descripcion: '', total_usd: 0, recepcion: '' }];
+
+      const mesFromDate = (f: string, fb: string) => {
+        if (f && f.length >= 7 && f[4] === '-') {
+          const idx = Number(f.slice(5, 7)) - 1;
+          if (idx >= 0 && idx < MESES_ORDER.length) return MESES_ORDER[idx];
+        }
+        return (fb || '').toLowerCase();
+      };
+
+      // Remover entradas previas del mismo recordId (o de la misma OC si aplicarOC) para mantener el estado vigente sin duplicar
+      const affectedIds = new Set(targetRows.map((r) => String(r.id)));
+      audList = audList.filter((a) => !affectedIds.has(String(a.recordId)));
+
+      if (!limpiar) {
+        for (const r of targetRows) {
+          const doc = `${r.sc || ''} / ${r.oc || ocVal || ''}`.replace(/^[\s/]+|[\s/]+$/g, '') || '-';
+          const mesRec = mesFromDate(fechaVal || r.fecha || '', r.nombre_mes || '');
+          const anoRec = fechaVal && fechaVal.length >= 4 && /^\d{4}/.test(fechaVal) ? Number(fechaVal.slice(0, 4)) : Number(r.ano || 2026);
+          audList.unshift({
+            id: `RECMAN-${r.id}`,
+            tipoCorreccion: 'recepcion_manual',
+            modulo: 'Compras SIP (Recepción Manual)',
+            recordId: String(r.id),
+            ano: anoRec,
+            nombreMes: mesRec,
+            fechaMovimiento: fechaVal || r.fecha || '',
+            fechaCorreccion: nowIso,
+            documento: doc,
+            codigo: r.codigo || '',
+            descripcion: r.descripcion || '',
+            valorAnterior: r.recepcion && r.recepcion !== '-' ? String(r.recepcion) : 'Sin recepción en SIP',
+            valorNuevo: `${recepcionVal} | Fecha: ${fechaVal}`,
+            montoUSD: Math.round(Number(r.total_usd || 0) * 100) / 100,
+            motivo: motivoVal || `Recepción manual (${targetRows.length} fila(s)${aplicarOC && ocVal ? ' - toda la OC' : ''})`,
+            usuario: String(body.usuario || 'drivero'),
+          });
+        }
+      }
+      localStorage.setItem('timaca_correcciones_recepcion_manual', JSON.stringify(audList));
+
+      return jsonResponse({
+        success: true,
+        updatedRows: targetRows.length,
+        recepcion: recepcionVal,
+        fechaRecepcion: fechaVal,
+        oc: aplicarOC && ocVal ? ocVal : '',
+      });
+    }
+
     if (path === '/api/servicios-ejecutados') {
       const raw = await loadStaticJson('servicios_ejecutados.json');
       let items: any[] = Array.isArray(raw?.items) ? raw.items : [];
@@ -841,12 +966,26 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
 
     if (path === '/api/informe-correcciones') {
       const data = await loadStaticJson('informe_correcciones.json');
+      const ano = (params.get('ano') || '2026').toLowerCase();
       const mes = (params.get('mes') || 'todos').toLowerCase();
       const tipo = (params.get('tipo') || 'todos').toLowerCase();
-      let items: any[] = Array.isArray(data?.items) ? data.items : [];
+      let localRecs: any[] = [];
+      try {
+        const rawAud = localStorage.getItem('timaca_correcciones_recepcion_manual');
+        if (rawAud) {
+          const parsed = JSON.parse(rawAud);
+          if (Array.isArray(parsed)) localRecs = parsed;
+        }
+      } catch {
+        localRecs = [];
+      }
+      const baseItems: any[] = Array.isArray(data?.items) ? data.items : [];
+      const localIds = new Set(localRecs.map((x) => String(x.id)));
+      let items: any[] = [...localRecs, ...baseItems.filter((x) => !localIds.has(String(x.id)))];
+      if (ano !== 'todos') items = items.filter((x) => String(x.ano || '2026') === ano);
       if (mes !== 'todos') items = items.filter((x) => String(x.nombreMes || '').toLowerCase() === mes);
       if (tipo !== 'todos') items = items.filter((x) => String(x.tipoCorreccion || '').toLowerCase() === tipo);
-      const porTipo = { cuenta_aux: 0, pago: 0, horas_hombre: 0, capex_flota: 0 } as Record<string, number>;
+      const porTipo = { cuenta_aux: 0, pago: 0, horas_hombre: 0, capex_flota: 0, recepcion_manual: 0 } as Record<string, number>;
       let usdTotal = 0;
       for (const it of items) {
         porTipo[it.tipoCorreccion] = (porTipo[it.tipoCorreccion] || 0) + 1;
@@ -854,7 +993,7 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       }
       return jsonResponse({
         success: true,
-        ano: params.get('ano') || '2026',
+        ano,
         mes,
         tipo,
         resumen: { total: items.length, porTipo, totalUsdImpactado: Math.round(usdTotal * 100) / 100 },
