@@ -882,6 +882,41 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       });
     }
 
+    if (path === '/api/correcciones/revertir' && init?.method === 'POST') {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const itemId = String(body.id || '').trim();
+      const tipo = String(body.tipoCorreccion || '').trim().toLowerCase();
+      const recordId = String(body.recordId || '').trim();
+
+      if (tipo === 'recepcion_manual') {
+        const rawOv = localStorage.getItem('timaca_compras_recepcion_overrides');
+        const mapOv = rawOv ? JSON.parse(rawOv) : {};
+        if (recordId) mapOv[recordId] = { recepcion: '', fecha_recepcion: '', recepcion_manual: 0, limpiar: true };
+        localStorage.setItem('timaca_compras_recepcion_overrides', JSON.stringify(mapOv));
+
+        const rawAud = localStorage.getItem('timaca_correcciones_recepcion_manual');
+        const audList: any[] = rawAud ? JSON.parse(rawAud) : [];
+        const filtered = audList.filter((a) => String(a.id) !== itemId && (!recordId || String(a.recordId) !== recordId));
+        localStorage.setItem('timaca_correcciones_recepcion_manual', JSON.stringify(filtered));
+        return jsonResponse({ success: true });
+      }
+
+      if (tipo === 'pago' && recordId) {
+        const rawPago = localStorage.getItem('timaca_compras_pago_overrides');
+        if (rawPago) {
+          const mapPago = JSON.parse(rawPago);
+          delete mapPago[recordId];
+          localStorage.setItem('timaca_compras_pago_overrides', JSON.stringify(mapPago));
+        }
+        return jsonResponse({ success: true });
+      }
+
+      return jsonResponse({
+        success: false,
+        error: 'Este cambio histórico proviene de la base de datos del servidor local; reviértalo desde el backend local o edite el registro directamente.',
+      }, 400);
+    }
+
     if (path === '/api/servicios-ejecutados') {
       const raw = await loadStaticJson('servicios_ejecutados.json');
       let items: any[] = Array.isArray(raw?.items) ? raw.items : [];

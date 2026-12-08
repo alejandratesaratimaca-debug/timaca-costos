@@ -539,6 +539,7 @@ export function MasterSipCore({
   const [informeCorrAno, setInformeCorrAno] = useState<string>('2026');
   const [informeCorrMes, setInformeCorrMes] = useState<string>('noviembre');
   const [informeCorrTipo, setInformeCorrTipo] = useState<string>('todos');
+  const [revertingCorrId, setRevertingCorrId] = useState<string | null>(null);
 
   // Modal editar Condición de Pago y % Anticipo en Compras
   const [pagoEditTarget, setPagoEditTarget] = useState<Compra | null>(null);
@@ -1832,6 +1833,77 @@ export function MasterSipCore({
       setRecepcionEditError(`Error de red: ${e.message}`);
     } finally {
       setIsSavingRecepcionEdit(false);
+    }
+  };
+
+  const handleRevertirInformeCorreccion = async (it: any) => {
+    const labelDoc = it.documento || it.codigo || it.id;
+    const confirmed = window.confirm(
+      `¿Seguro que deseas revertir esta corrección?\n\nDocumento: ${labelDoc}\nCambio actual: ${it.valorNuevo || '-'}\nVolverá a: ${it.valorAnterior || 'Original'}`
+    );
+    if (!confirmed) return;
+
+    setRevertingCorrId(String(it.id));
+    try {
+      let res: Response;
+      if (it.tipoCorreccion === 'recepcion_manual' && it.recordId) {
+        res = await sipApiFetch('/api/compras/editar-recepcion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recordId: it.recordId,
+            limpiar: true,
+            aplicarATodaOC: false,
+          }),
+        });
+      } else if (it.tipoCorreccion === 'cuenta_aux' && it.recordId) {
+        res = await sipApiFetch('/api/reclasificar/revertir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recordId: it.recordId }),
+        });
+      } else {
+        res = await sipApiFetch('/api/correcciones/revertir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: it.id,
+            tipoCorreccion: it.tipoCorreccion,
+            recordId: it.recordId,
+            ano: it.ano,
+            nombreMes: it.nombreMes,
+            codigo: it.codigo,
+          }),
+        });
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setGlobalToast({
+          type: 'error',
+          message: data.error || 'No se pudo revertir esta corrección.',
+        });
+        setTimeout(() => setGlobalToast(null), 5000);
+        return;
+      }
+
+      setGlobalToast({
+        type: 'success',
+        message: `✓ Corrección revertida para ${labelDoc}`,
+      });
+      setTimeout(() => setGlobalToast(null), 4000);
+      fetchInformeCorrecciones(true);
+      if (it.tipoCorreccion === 'recepcion_manual' || it.tipoCorreccion === 'pago') {
+        fetchCompras(true);
+      }
+    } catch (e: any) {
+      setGlobalToast({
+        type: 'error',
+        message: `Error al revertir: ${e.message}`,
+      });
+      setTimeout(() => setGlobalToast(null), 4500);
+    } finally {
+      setRevertingCorrId(null);
     }
   };
 
@@ -6019,20 +6091,21 @@ export function MasterSipCore({
                       <th className="py-2 px-3 border-r border-slate-200 whitespace-nowrap">Valor Nuevo</th>
                       <th className="py-2 px-3 border-r border-slate-200 text-right whitespace-nowrap">Monto USD</th>
                       <th className="py-2 px-3 border-r border-slate-200 min-w-[180px]">Motivo</th>
-                      <th className="py-2 px-3 whitespace-nowrap">Usuario</th>
+                      <th className="py-2 px-3 border-r border-slate-200 whitespace-nowrap">Usuario</th>
+                      <th className="py-2 px-3 text-center whitespace-nowrap">Acción</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-[11px]">
                     {isLoadingInformeCorr && !informeCorreccionesData ? (
                       <tr>
-                        <td colSpan={11} className="py-8 text-center text-slate-400">
+                        <td colSpan={12} className="py-8 text-center text-slate-400">
                           <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-1 text-blue-600" />
                           Cargando informe mensual...
                         </td>
                       </tr>
                     ) : !informeCorreccionesData || informeCorreccionesData.items.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="py-8 text-center text-slate-400 italic">
+                        <td colSpan={12} className="py-8 text-center text-slate-400 italic">
                           <div>No hay correcciones registradas para el período y filtro seleccionado.</div>
                           {informeCorrMes !== 'todos' && (
                             <button
@@ -6090,8 +6163,20 @@ export function MasterSipCore({
                           <td className="py-2 px-3 border-r border-slate-100 text-slate-600 max-w-[240px] truncate" title={it.motivo}>
                             {it.motivo || '-'}
                           </td>
-                          <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
+                          <td className="py-2 px-3 border-r border-slate-100 font-mono text-slate-600 whitespace-nowrap">
                             {it.usuario || 'drivero'}
+                          </td>
+                          <td className="py-2 px-3 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleRevertirInformeCorreccion(it)}
+                              disabled={revertingCorrId === String(it.id)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer disabled:opacity-50"
+                              title="Revertir esta corrección"
+                            >
+                              <RotateCcw className={`w-3 h-3 ${revertingCorrId === String(it.id) ? 'animate-spin' : ''}`} />
+                              {revertingCorrId === String(it.id) ? 'Revirtiendo...' : 'Revertir'}
+                            </button>
                           </td>
                         </tr>
                       ))
