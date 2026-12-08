@@ -190,9 +190,17 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
   const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
   const monthsToLoad = mesList.length > 0 ? mesList.filter((m) => MESES_ORDER.includes(m)) : MESES_ORDER;
 
-  const [loaded, driveData] = await Promise.all([
-    Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))),
-    loadDriveCostosAll(monthsToLoad),
+  const load2026 = !anoParam || anoParam === 'todos' || anoParam === '2026';
+  const load2025 = anoParam === '2025' || anoParam === 'todos';
+
+  const [loaded2026, loaded2025, driveData] = await Promise.all([
+    load2026
+      ? Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] }))))
+      : Promise.resolve([]),
+    load2025
+      ? Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_2025_${m}.json`).catch(() => ({ items: [] }))))
+      : Promise.resolve([]),
+    load2026 ? loadDriveCostosAll(monthsToLoad) : Promise.resolve({ sabanaRows: [] }),
   ]);
 
   const driveRowsRaw = Array.isArray(driveData?.sabanaRows) ? driveData.sabanaRows : [];
@@ -204,14 +212,16 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
   });
 
   const driveTypeMonthKeys = new Set(
-    driveRowsFiltered.map((r: any) => `${String(r.tipo || '').trim()}|${String(r.nombre_mes || '').toLowerCase()}`)
+    driveRowsFiltered.map((r: any) => `${String(r.tipo || '').trim()}|${String(r.nombre_mes || '').toLowerCase()}|${String(r.ano || '2026')}`)
   );
 
   let items: any[] = [];
-  for (const d of loaded) {
+  for (const d of [...loaded2026, ...loaded2025]) {
     if (Array.isArray(d?.items)) {
       for (const r of d.items) {
-        const key = `${String(r.tipo || '').trim()}|${String(r.nombre_mes || '').toLowerCase()}`;
+        const rAno = String(r.ano || '2026');
+        if (anoParam && anoParam !== 'todos' && rAno !== anoParam) continue;
+        const key = `${String(r.tipo || '').trim()}|${String(r.nombre_mes || '').toLowerCase()}|${rAno}`;
         if (!driveTypeMonthKeys.has(key)) items.push(r);
       }
     }
@@ -1022,7 +1032,31 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       });
     }
 
-    if (path === '/api/filtros') return jsonResponse(await loadStaticJson('filtros_2026.json'));
+    if (path === '/api/filtros') {
+      const anoF = (params.get('ano') || '2026').trim().toLowerCase();
+      if (anoF === '2025') return jsonResponse(await loadStaticJson('filtros_2025.json'));
+      const f26 = await loadStaticJson('filtros_2026.json');
+      if (anoF === 'todos') {
+        const f25 = await loadStaticJson('filtros_2025.json').catch(() => null);
+        if (f25) {
+          const ctaMap = new Map<string, any>();
+          for (const c of [...(f26.cuentas || []), ...(f25.cuentas || [])]) {
+            const k = String(c?.cuenta || '').toUpperCase();
+            if (k && !ctaMap.has(k)) ctaMap.set(k, c);
+          }
+          return jsonResponse({
+            ...f26,
+            anos: [2026, 2025],
+            tipos: Array.from(new Set([...(f26.tipos || []), ...(f25.tipos || [])])),
+            clasificaciones: Array.from(new Set([...(f26.clasificaciones || []), ...(f25.clasificaciones || [])])),
+            categorias: Array.from(new Set([...(f26.categorias || []), ...(f25.categorias || [])])),
+            tipos_equipo: Array.from(new Set([...(f26.tipos_equipo || []), ...(f25.tipos_equipo || [])])),
+            cuentas: Array.from(ctaMap.values()),
+          });
+        }
+      }
+      return jsonResponse({ ...f26, anos: [2026, 2025] });
+    }
     if (path === '/api/status') return jsonResponse(await loadStaticJson('status.json'));
     if (path === '/api/cuentas-auxiliares-definiciones') {
       try {
@@ -1121,7 +1155,8 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       }
       localStorage.setItem('timaca_eco_cuenta_overrides', JSON.stringify(map));
 
-      const all = await loadStaticJson('resumen_mensual.json');
+      const anoHh = String(body.ano || '2026').trim();
+      const all = await loadStaticJson(anoHh === '2025' ? 'resumen_mensual_2025.json' : 'resumen_mensual.json');
       const baseEntry = all?.[mesKey]?.['horas-hombre'] || all?.['todos']?.['horas-hombre'] || {};
       const updatedHh = applyEcoOverrides(baseEntry, mesKey);
       const regs = Array.isArray(updatedHh?.registrosDetalle) ? updatedHh.registrosDetalle : [];
@@ -1146,7 +1181,8 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
     ];
     for (const r of resumenRoutes) {
       if (path === `/api/${r}`) {
-        const all = await loadStaticJson('resumen_mensual.json');
+        const anoReq = (params.get('ano') || '2026').trim();
+        const all = await loadStaticJson(anoReq === '2025' ? 'resumen_mensual_2025.json' : 'resumen_mensual.json');
         const mes = (params.get('mes') || 'noviembre').toLowerCase();
         let entry = all?.[mes]?.[r] || all?.['todos']?.[r] || {};
         if (r === 'horas-hombre') entry = applyEcoOverrides(entry, mes);
