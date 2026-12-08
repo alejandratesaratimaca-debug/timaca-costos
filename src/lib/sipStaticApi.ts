@@ -763,6 +763,70 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       });
     }
 
+    const applyEcoOverrides = (entry: any, mesKey: string) => {
+      if (!entry || !Array.isArray(entry.registrosDetalle)) return entry;
+      try {
+        const raw = localStorage.getItem('timaca_eco_cuenta_overrides');
+        if (!raw) return entry;
+        const map = JSON.parse(raw) as Record<string, any>;
+        const patchedRegs = entry.registrosDetalle.map((row: any) => {
+          const cod = String(row.codigo || '').trim().toUpperCase();
+          const ov = map[`${mesKey}|ID:${row.id}`] || (cod ? map[`${mesKey}|COD:${cod}`] : undefined);
+          if (!ov) return row;
+          return {
+            ...row,
+            cuenta_aux: ov.cuentaAux || row.cuenta_aux,
+            datos_descripcion: ov.datosDescripcion || row.datos_descripcion,
+            datos_tipo_costo: ov.tipoCosto || row.datos_tipo_costo,
+            tipo_equipo: ov.tipoEquipo || row.tipo_equipo,
+          };
+        });
+        return { ...entry, registrosDetalle: patchedRegs };
+      } catch {
+        return entry;
+      }
+    };
+
+    if (path === '/api/horas-hombre/asignar-cuenta' && init?.method === 'POST') {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const mesKey = String(body.mes || 'noviembre').toLowerCase().trim();
+      const codigo = String(body.codigo || '').trim().toUpperCase();
+      const nuevaCuenta = String(body.cuentaAux || '').trim().toUpperCase();
+      const aplicarTodo = Boolean(body.aplicarATodoElEquipo);
+      const ov = {
+        cuentaAux: nuevaCuenta,
+        datosDescripcion: String(body.datosDescripcion || '').trim(),
+        tipoCosto: String(body.tipoCosto || '').trim(),
+        tipoEquipo: String(body.tipoEquipo || '').trim(),
+      };
+      const raw = localStorage.getItem('timaca_eco_cuenta_overrides');
+      const map = raw ? JSON.parse(raw) : {};
+      if (aplicarTodo && codigo) {
+        map[`${mesKey}|COD:${codigo}`] = ov;
+      } else if (body.id) {
+        map[`${mesKey}|ID:${body.id}`] = ov;
+      }
+      localStorage.setItem('timaca_eco_cuenta_overrides', JSON.stringify(map));
+
+      const all = await loadStaticJson('resumen_mensual.json');
+      const baseEntry = all?.[mesKey]?.['horas-hombre'] || all?.['todos']?.['horas-hombre'] || {};
+      const updatedHh = applyEcoOverrides(baseEntry, mesKey);
+      const regs = Array.isArray(updatedHh?.registrosDetalle) ? updatedHh.registrosDetalle : [];
+      const updatedCount = aplicarTodo && codigo
+        ? regs.filter((r: any) => String(r.codigo || '').trim().toUpperCase() === codigo).length
+        : (body.id ? 1 : 0);
+
+      return jsonResponse({
+        success: true,
+        updatedCount,
+        cuentaAux: nuevaCuenta,
+        datosDescripcion: ov.datosDescripcion,
+        tipoCosto: ov.tipoCosto,
+        tipoEquipo: ov.tipoEquipo,
+        horasHombre: updatedHh,
+      });
+    }
+
     const resumenRoutes = [
       'resumen-ejecutivo', 'capex', 'mantto-activos', 'mantto-gruas',
       'mantto-infra', 'admon', 'horas-hombre',
@@ -771,7 +835,8 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       if (path === `/api/${r}`) {
         const all = await loadStaticJson('resumen_mensual.json');
         const mes = (params.get('mes') || 'noviembre').toLowerCase();
-        const entry = all?.[mes]?.[r] || all?.['todos']?.[r] || {};
+        let entry = all?.[mes]?.[r] || all?.['todos']?.[r] || {};
+        if (r === 'horas-hombre') entry = applyEcoOverrides(entry, mes);
         return jsonResponse(entry);
       }
     }
