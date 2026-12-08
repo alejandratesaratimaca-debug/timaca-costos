@@ -24,7 +24,100 @@ const SUBFOLDER_CUENTA_HINT = {
 };
 
 const DRIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const SUPABASE_DRIVE_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas de caché persistente en Supabase
 const driveCache = new Map();
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://apwohxxbenrizyuibmst.supabase.co').replace(/\/+$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_rYUYypBWwijf6TI_bkjf6g_xAbfvx_k';
+
+function supabaseHeaders(extra = {}) {
+  return {
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+}
+
+async function loadDriveBatchFromSupabase(cat, mode = 'full') {
+  try {
+    const cols = mode === 'sabana'
+      ? 'batch_key,synced_at,master_items,compras_items,stats'
+      : mode === 'ui' && cat !== 'indirectos'
+        ? 'batch_key,synced_at,consumos_items,compras_items,stats'
+        : 'batch_key,synced_at,master_items,consumos_items,compras_items,stats';
+
+    const url = `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=eq.${encodeURIComponent(`drive-${cat}`)}&select=${cols}&limit=1`;
+    const res = await fetch(url, {
+      headers: supabaseHeaders(),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const row = rows[0];
+    const syncedAtMs = row.synced_at ? new Date(row.synced_at).getTime() : 0;
+    if (!syncedAtMs || (Date.now() - syncedAtMs > SUPABASE_DRIVE_TTL_MS)) {
+      return null;
+    }
+
+    const stats = row.stats || {};
+    return {
+      ok: true,
+      syncedAt: row.synced_at,
+      fromSupabase: true,
+      categoria: cat,
+      files: Array.isArray(row.compras_items) ? row.compras_items : (stats.files || []),
+      sabanaRows: Array.isArray(row.master_items) ? row.master_items : [],
+      ...(cat === 'indirectos' ? { rubrosMensuales: Array.isArray(row.consumos_items) ? row.consumos_items : [] } : {}),
+      ...(cat === 'horas-maquina' ? { hmEquipos: Array.isArray(row.consumos_items) ? row.consumos_items : [] } : {}),
+      ...(cat === 'mod' ? { registrosMod: Array.isArray(row.consumos_items) ? row.consumos_items : [] } : {}),
+      totalUsd: Number(stats.totalUsd || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function saveDriveBatchToSupabase(cat, data) {
+  try {
+    const uiItems = cat === 'indirectos'
+      ? (data.rubrosMensuales || [])
+      : cat === 'horas-maquina'
+        ? (data.hmEquipos || [])
+        : (data.registrosMod || []);
+
+    const payload = {
+      batch_key: `drive-${cat}`,
+      ano: 2026,
+      mes: `drive-${cat}`,
+      desde: '2026-01-01',
+      hasta: '2026-12-31',
+      synced_at: data.syncedAt || new Date().toISOString(),
+      synced_by: 'google-drive-sync',
+      via_operator: 'Google Drive Costos Master',
+      master_items: data.sabanaRows || [],
+      consumos_items: uiItems,
+      compras_items: data.files || [],
+      stats: {
+        filesCount: (data.files || []).length,
+        sabanaCount: (data.sabanaRows || []).length,
+        uiCount: uiItems.length,
+        totalUsd: data.totalUsd || 0,
+      },
+    };
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/costos_sip_live_batches?on_conflict=batch_key`, {
+      method: 'POST',
+      headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 function decodeHtmlEntities(str) {
   return String(str || '')
@@ -534,12 +627,22 @@ export async function getDriveCostos(categoria = 'all', forceRefresh = false, mo
 
   if (cached && (Date.now() - cached.ts <= DRIVE_CACHE_TTL_MS)) {
     data = cached.data;
-  } else {
+  } else if (!forceRefresh && cat !== 'all') {
+    const supaData = await loadDriveBatchFromSupabase(cat, mode);
+    if (supaData) {
+      data = supaData;
+      if (mode === 'full') {
+        driveCache.set(cat, { data, ts: Date.now() });
+      }
+    }
+  }
+
+  if (!data) {
     if (cat === 'all') {
       const [indirectos, mod, horasMaquina] = await Promise.all([
-        fetchCategoryData('indirectos'),
-        fetchCategoryData('mod'),
-        fetchCategoryData('horas-maquina'),
+        getDriveCostos('indirectos', forceRefresh, 'full'),
+        getDriveCostos('mod', forceRefresh, 'full'),
+        getDriveCostos('horas-maquina', forceRefresh, 'full'),
       ]);
       data = {
         ok: true,
@@ -561,6 +664,8 @@ export async function getDriveCostos(categoria = 'all', forceRefresh = false, mo
         categoria: cat,
         ...single,
       };
+      // Guardar en Supabase para que el resto del equipo cargue al instante (<400ms)
+      await saveDriveBatchToSupabase(cat, data);
     }
     driveCache.set(cat, { data, ts: Date.now() });
   }
