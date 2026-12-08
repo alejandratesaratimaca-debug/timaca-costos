@@ -24,13 +24,22 @@ function jsonResponse(data: any, status = 200): Response {
   });
 }
 
+function splitCsvParams(values: string[], upper = false): string[] {
+  const out: string[] = [];
+  for (const val of values) {
+    if (!val) continue;
+    for (const part of val.split(',')) {
+      const s = part.trim();
+      if (s && !['todos', 'todas'].includes(s.toLowerCase())) {
+        out.push(upper ? s.toUpperCase() : s);
+      }
+    }
+  }
+  return out;
+}
+
 function splitCsvParam(val: string | null, upper = false): string[] {
-  if (!val) return [];
-  return val
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s && !['todos', 'todas'].includes(s.toLowerCase()))
-    .map((s) => (upper ? s.toUpperCase() : s));
+  return val ? splitCsvParams([val], upper) : [];
 }
 
 function sortRows(rows: any[], sortBy: string, order: string, defaultCol = 'fecha'): any[] {
@@ -338,17 +347,17 @@ async function handleCompras(params: URLSearchParams): Promise<Response> {
   const raw = await loadStaticJson('compras.json');
   let items: any[] = applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : []);
 
-  const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
+  const mesList = splitCsvParams(params.getAll('mes')).map((m) => m.toLowerCase());
   const fechaDesde = (params.get('fecha_desde') || '').trim();
   const fechaHasta = (params.get('fecha_hasta') || '').trim();
-  const clasifList = splitCsvParam(params.get('clasificacion')).map((c) => c.toLowerCase());
-  const ctaList = splitCsvParam(params.get('cuenta_aux'), true);
-  const catList = splitCsvParam(params.get('categoria'));
-  const tipoList = splitCsvParam(params.get('tipo'));
-  const estOcList = splitCsvParam(params.get('estatus_oc'), true);
-  const adminList = splitCsvParam(params.get('administracion'), true);
-  const condList = splitCsvParam(params.get('condicion'), true);
-  const kpiList = splitCsvParam(params.get('estado_kpi'), true);
+  const clasifList = splitCsvParams(params.getAll('clasificacion')).map((c) => c.toLowerCase());
+  const ctaList = splitCsvParams([...params.getAll('cta'), ...params.getAll('cuenta_aux')], true);
+  const catList = splitCsvParams(params.getAll('categoria'));
+  const tipoList = splitCsvParams(params.getAll('tipo'));
+  const estOcList = splitCsvParams(params.getAll('estatus_oc'), true);
+  const adminList = splitCsvParams(params.getAll('administracion'), true);
+  const condList = splitCsvParams(params.getAll('condicion'), true);
+  const kpiList = splitCsvParams(params.getAll('estado_kpi'), true);
   const search = (params.get('search') || '').trim().toLowerCase();
 
   // Clasificación breakdown over base year
