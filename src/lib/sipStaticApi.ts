@@ -630,6 +630,93 @@ async function handleCompras(params: URLSearchParams): Promise<Response> {
   });
 }
 
+async function handleConsumos(params: URLSearchParams): Promise<Response> {
+  const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
+  const monthsToLoad = mesList.length > 0 ? mesList.filter((m) => MESES_ORDER.includes(m)) : MESES_ORDER;
+
+  const loaded = await Promise.all(
+    monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))
+  );
+  let items: any[] = [];
+  for (const d of loaded) {
+    if (Array.isArray(d?.items)) {
+      for (const r of d.items) {
+        const t = String(r.tipo || '');
+        if (t === 'Materiales Directos' || t === 'Consumos' || t === 'Consumos SIP') {
+          items.push(r);
+        }
+      }
+    }
+  }
+
+  const catList = splitCsvParam(params.get('categoria'));
+  const ctaList = splitCsvParam(params.get('cta') || params.get('cuenta_aux'), true);
+  const fechaDesde = (params.get('fecha_desde') || '').trim();
+  const fechaHasta = (params.get('fecha_hasta') || '').trim();
+  const search = (params.get('search') || '').trim().toLowerCase();
+
+  if (catList.length > 0) {
+    items = items.filter((r) => catList.includes(String(r.categoria || '').trim()));
+  }
+  if (ctaList.length > 0) {
+    items = items.filter((r) => {
+      const cta = String(r.cuenta_aux || '').trim().toUpperCase();
+      const mot = String(r.motivo || '').toUpperCase();
+      for (const c of ctaList) {
+        if (c === 'STOCK_ALMACEN' && !cta && (mot.includes('REPOSIC') || mot.includes('STOCK'))) return true;
+        if ((c === 'SIN_ASIGNAR' || c === 'SIN ASIGNAR') && !cta && !mot.includes('REPOSIC') && !mot.includes('STOCK')) return true;
+        if (cta === c) return true;
+      }
+      return false;
+    });
+  }
+  if (fechaDesde) items = items.filter((r) => String(r.fecha || '') >= fechaDesde);
+  if (fechaHasta) items = items.filter((r) => String(r.fecha || '') <= fechaHasta);
+  if (search) {
+    items = items.filter((r) =>
+      [r.numero, r.pedido, r.codigo, r.descripcion, r.motivo, r.solicitante, r.cuenta_aux, r.almacen]
+        .map((v) => String(v || '').toLowerCase())
+        .join(' ')
+        .includes(search)
+    );
+  }
+
+  const totalMontoUSD = items.reduce((sum, r) => sum + Number(r.total_usd || 0), 0);
+  const sorted = sortRows(items, params.get('sort_by') || 'fecha', params.get('order') || 'DESC', 'fecha');
+  const page = Math.max(1, Number(params.get('page') || 1));
+  const limit = Number(params.get('limit') || 100);
+  const sliced = limit > 1000 ? sorted : sorted.slice((page - 1) * limit, page * limit);
+
+  const mapped = sliced.map((r: any) => ({
+    id: r.id,
+    almacen: r.almacen || '',
+    numero: r.numero || '',
+    pedido: r.pedido || '',
+    fecha: r.fecha || '',
+    nombre_mes: r.nombre_mes || '',
+    codigo: r.codigo || '',
+    descripcion: r.descripcion || '',
+    cantidad: r.cantidad ?? 0,
+    unidad: r.unidad || 'UND',
+    cuentaAuxiliar: r.cuenta_aux || '',
+    solicitante: r.solicitante || '',
+    motivo: r.motivo || '',
+    categoria: r.categoria || 'Materiales Directos',
+    costoUnitario: r.precio_final ?? 0,
+    totalUSD: r.total_usd ?? 0,
+    esReclasificado: !!(r.ajuste && String(r.ajuste).includes('CORREGIDO')),
+  }));
+
+  return jsonResponse({
+    totalCount: sorted.length,
+    totalMontoUSD: Math.round(totalMontoUSD * 100) / 100,
+    page,
+    limit,
+    totalPages: Math.ceil(sorted.length / (limit || 100)),
+    items: mapped,
+  });
+}
+
 export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
   const u = new URL(urlStr, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
@@ -639,6 +726,7 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
   try {
     if (path === '/api/unificada') return await handleUnificada(params, false);
     if (path === '/api/unificada/export') return await handleUnificada(params, true);
+    if (path === '/api/consumos') return await handleConsumos(params);
     if (path === '/api/compras') return await handleCompras(params);
 
     if (path === '/api/compras/editar-pago' && init?.method === 'POST') {
