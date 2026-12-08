@@ -108,10 +108,22 @@ function applyRecepcionOverrides(items: any[]): any[] {
       }
       const cantObj = Number(it.cantidad_recibida || 0);
       const cantFallback = Number(it.cantidad_oc || it.cantidad_solicitada || 0);
+      let nextNombreMes = it.nombre_mes;
+      let nextAno = it.ano;
+      if (ov.fecha_recepcion) {
+        const mMatch = String(ov.fecha_recepcion).trim().match(/^(\d{4})-(\d{2})-\d{2}/);
+        if (mMatch) {
+          const mIdx = Number(mMatch[2]) - 1;
+          if (MESES_ORDER[mIdx]) nextNombreMes = MESES_ORDER[mIdx];
+          nextAno = Number(mMatch[1]) || it.ano;
+        }
+      }
       return {
         ...it,
         ...(ov.recepcion !== undefined ? { recepcion: ov.recepcion } : {}),
         ...(ov.fecha_recepcion !== undefined ? { fecha_recepcion: ov.fecha_recepcion } : {}),
+        nombre_mes: nextNombreMes,
+        ano: nextAno,
         recepcion_manual: ov.recepcion_manual ?? 1,
         cantidad_recibida: cantObj <= 0 && ov.recepcion ? cantFallback : cantObj,
         cantidad_pendiente: cantObj <= 0 && ov.recepcion ? 0 : it.cantidad_pendiente,
