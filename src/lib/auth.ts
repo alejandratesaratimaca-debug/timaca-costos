@@ -119,7 +119,11 @@ export async function restaurarSesion(): Promise<UsuarioSistema | null> {
       const { data } = await supabase.auth.getSession();
       if (data?.session) {
         const usuario = await cargarPerfil(data.session.user.id);
-        if (usuario.estado === 'Activo') return usuario;
+        if (usuario.estado === 'Activo') {
+          localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(usuario));
+          localStorage.setItem('TIMACA_ACTIVE_USER_ID', usuario.id);
+          return usuario;
+        }
       }
     } catch {}
   }

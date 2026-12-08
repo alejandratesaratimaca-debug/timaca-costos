@@ -1,4 +1,5 @@
 import { sipApiFetch } from '../../lib/sipStaticApi';
+import { getActiveCostosUsername } from '../../services/costosCloudSync';
 import { ServiciosEjecutadosModule } from './ServiciosEjecutadosModule';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
@@ -218,10 +219,13 @@ const MAINTENANCE_MODE = false;
 export function MasterSipCore({
   embeddedInSigma = false,
   initialSubTab,
+  currentUser,
 }: {
   embeddedInSigma?: boolean;
   initialSubTab?: 'unificada' | 'consumos' | 'compras' | 'servicios' | 'correcciones';
+  currentUser?: any;
 }) {
+  const activeUsername = currentUser?.usuario || currentUser?.correo || getActiveCostosUsername();
   const [activeTab, setActiveTabState] = useState<'resumen' | 'presentacion' | 'capex' | 'mantto_activos' | 'gruas' | 'mantto_infra' | 'horas_hombre' | 'admon' | 'cuentas_auxiliares' | 'unificada' | 'matriz' | 'consumos' | 'compras' | 'servicios' | 'correcciones' | 'cargas'>(() => {
     if (initialSubTab) return initialSubTab;
     try {
@@ -722,6 +726,18 @@ export function MasterSipCore({
       fetchInformeCorrecciones();
     }
   }, [informeCorrAno, informeCorrMes, informeCorrTipo]);
+
+  // Refrescar Compras e Informe de Correcciones cuando termine la sincronización desde Supabase
+  useEffect(() => {
+    const onCloudSync = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.source !== 'supabase_pull') return;
+      if (activeTab === 'correcciones') fetchInformeCorrecciones(true);
+      if (activeTab === 'compras') fetchCompras(true);
+    };
+    window.addEventListener('timaca:correccion-aplicada', onCloudSync);
+    return () => window.removeEventListener('timaca:correccion-aplicada', onCloudSync);
+  }, [activeTab, informeCorrAno, informeCorrMes, informeCorrTipo]);
 
   // Refetch consumos whenever tab or filters change
   useEffect(() => {
@@ -1229,7 +1245,7 @@ export function MasterSipCore({
       const res = await sipApiFetch('/api/capex/flota', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ano: anoQuery, mes: mesQuery, cuentaAux, esCapex, motivo, usuario: 'drivero' })
+        body: JSON.stringify({ ano: anoQuery, mes: mesQuery, cuentaAux, esCapex, motivo, usuario: activeUsername })
       });
       const payload = await res.json();
       if (res.ok && payload.success) {
@@ -1459,7 +1475,7 @@ export function MasterSipCore({
       'Valor Nuevo': it.valorNuevo || '',
       'Monto USD': it.montoUSD ?? 0,
       'Motivo': it.motivo || '',
-      'Usuario': it.usuario || 'drivero',
+      'Usuario': it.usuario || activeUsername,
     }));
     const wsDet = XLSX.utils.json_to_sheet(detRows);
     wsDet['!cols'] = [
@@ -1757,6 +1773,7 @@ export function MasterSipCore({
           condicion: pagoEditCondicion.trim(),
           anticipoPorcentaje: pagoEditAnticipo.trim(),
           aplicarATodaOC: pagoEditAplicarOC,
+          usuario: activeUsername,
         }),
       });
       const data = await res.json();
@@ -1809,6 +1826,7 @@ export function MasterSipCore({
           motivo: recepcionEditMotivo.trim(),
           aplicarATodaOC: recepcionEditAplicarOC,
           limpiar,
+          usuario: activeUsername,
         }),
       });
       const data = await res.json();

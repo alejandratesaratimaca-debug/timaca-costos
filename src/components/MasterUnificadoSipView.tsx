@@ -2,7 +2,7 @@ import React from 'react';
 import { MasterSipCore } from './sip/MasterSipCore';
 
 export function MasterUnificadoSipView({
-  currentUser: _currentUser,
+  currentUser,
   initialSubTab,
 }: {
   currentUser?: any;
@@ -10,7 +10,7 @@ export function MasterUnificadoSipView({
 }) {
   return (
     <div className="w-full min-h-screen bg-white">
-      <MasterSipCore embeddedInSigma={true} initialSubTab={initialSubTab} />
+      <MasterSipCore embeddedInSigma={true} initialSubTab={initialSubTab} currentUser={currentUser} />
     </div>
   );
 }

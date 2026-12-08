@@ -1,5 +1,10 @@
 // Adaptador estático/híbrido para ejecutar MasterUnificadoSipView en Vercel
 // con los mismos datos exactos y lógica de filtrado de sistema-costos-timaca.
+import {
+  getActiveCostosUsername,
+  upsertCloudRecepcionesManuales,
+  revertCloudRecepcionesManuales,
+} from '../services/costosCloudSync';
 
 const MESES_ORDER = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -846,12 +851,15 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       const affectedIds = new Set(targetRows.map((r) => String(r.id)));
       audList = audList.filter((a) => !affectedIds.has(String(a.recordId)));
 
+      const usuarioVal = String(body.usuario || getActiveCostosUsername()).trim() || getActiveCostosUsername();
+      const newEntries: any[] = [];
+
       if (!limpiar) {
         for (const r of targetRows) {
           const doc = `${r.sc || ''} / ${r.oc || ocVal || ''}`.replace(/^[\s/]+|[\s/]+$/g, '') || '-';
           const mesRec = mesFromDate(fechaVal || r.fecha || '', r.nombre_mes || '');
           const anoRec = fechaVal && fechaVal.length >= 4 && /^\d{4}/.test(fechaVal) ? Number(fechaVal.slice(0, 4)) : Number(r.ano || 2026);
-          audList.unshift({
+          const entry = {
             id: `RECMAN-${r.id}`,
             tipoCorreccion: 'recepcion_manual',
             modulo: 'Compras SIP (Recepción Manual)',
@@ -863,15 +871,26 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
             documento: doc,
             codigo: r.codigo || '',
             descripcion: r.descripcion || '',
+            cuentaAuxiliar: r.cuenta_aux || '',
+            recepcion: recepcionVal,
+            fechaRecepcion: fechaVal,
             valorAnterior: r.recepcion && r.recepcion !== '-' ? String(r.recepcion) : 'Sin recepción en SIP',
             valorNuevo: `${recepcionVal} | Fecha: ${fechaVal}`,
             montoUSD: Math.round(Number(r.total_usd || 0) * 100) / 100,
             motivo: motivoVal || `Recepción manual (${targetRows.length} fila(s)${aplicarOC && ocVal ? ' - toda la OC' : ''})`,
-            usuario: String(body.usuario || 'drivero'),
-          });
+            usuario: usuarioVal,
+          };
+          audList.unshift(entry);
+          newEntries.push(entry);
         }
       }
       localStorage.setItem('timaca_correcciones_recepcion_manual', JSON.stringify(audList));
+
+      if (limpiar) {
+        await revertCloudRecepcionesManuales(Array.from(affectedIds));
+      } else if (newEntries.length > 0) {
+        await upsertCloudRecepcionesManuales(newEntries);
+      }
 
       return jsonResponse({
         success: true,
@@ -898,6 +917,7 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
         const audList: any[] = rawAud ? JSON.parse(rawAud) : [];
         const filtered = audList.filter((a) => String(a.id) !== itemId && (!recordId || String(a.recordId) !== recordId));
         localStorage.setItem('timaca_correcciones_recepcion_manual', JSON.stringify(filtered));
+        await revertCloudRecepcionesManuales([recordId || itemId]);
         return jsonResponse({ success: true });
       }
 

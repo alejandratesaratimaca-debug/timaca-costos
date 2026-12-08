@@ -331,16 +331,22 @@ function AppContent() {
     };
   }, []);
 
-  // Hidratar cambios compartidos desde Supabase (reclasificaciones, CAPEX/flota, MDO, precios)
+  // Hidratar cambios compartidos desde Supabase (reclasificaciones, recepciones manuales, CAPEX/flota, MDO, precios)
   useEffect(() => {
     if (!isAuthenticated) return;
+    try {
+      if (currentUser) {
+        localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(currentUser));
+        localStorage.setItem('TIMACA_ACTIVE_USER_ID', currentUser.id);
+      }
+    } catch {}
     void Promise.all([
       pullCloudCorrecciones(true),
       pullCloudCapexFlotaOverrides(),
       pullCloudMdoAsignaciones(),
       pullCloudPreciosManuales(),
     ]);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, currentUser]);
 
   const handleLoginSuccess = (
     user: UsuarioSistema, 

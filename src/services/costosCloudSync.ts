@@ -1,10 +1,16 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { USUARIOS_INICIALES_TIMACA } from '../types/usuarios';
 import type { ResumenEjecutivoData } from '../components/daniela/ResumenEjecutivo';
 import type { CapexModuleData } from '../components/daniela/CapexModule';
 import type { ManttoActivosData } from '../components/daniela/ManttoActivosModule';
 import type { HorasHombreData, HorasHombreIntervencion } from '../components/daniela/HorasHombreModule';
 
 export const CORRECCIONES_LOCAL_KEY = 'timaca_correcciones_locales';
+export const CORRECCIONES_REVERTED_KEY = 'timaca_correcciones_reverted';
+export const COMPRAS_RECEPCION_OVERRIDES_KEY = 'timaca_compras_recepcion_overrides';
+export const COMPRAS_RECEPCION_AUDIT_KEY = 'timaca_correcciones_recepcion_manual';
+export const COMPRAS_PAGO_OVERRIDES_KEY = 'timaca_compras_pago_overrides';
+export const COMPRAS_PAGO_AUDIT_KEY = 'timaca_correcciones_pago_manual';
 export const PRECIOS_MANUALES_LOCAL_KEY = 'timaca_precios_manuales_v1';
 export const CAPEX_FLOTA_LOCAL_KEY = 'TIMACA_DANIELA_CAPEX_FLOTA_OVERRIDES_V1';
 export const MDO_ASIGNACIONES_LOCAL_KEY = 'TIMACA_MDO_ASIGNACIONES_V1';
@@ -55,7 +61,16 @@ export function getActiveCostosUsername(): string {
     const raw = localStorage.getItem('TIMACA_AUTH_USER');
     if (raw) {
       const u = JSON.parse(raw);
-      return u?.usuario || u?.correo || u?.nombre || 'usuario';
+      if (u?.usuario || u?.correo || u?.nombre) {
+        return String(u.usuario || u.correo || u.nombre).trim();
+      }
+    }
+    const activeId =
+      localStorage.getItem('TIMACA_ACTIVE_USER_ID') ||
+      localStorage.getItem('TIMACA_ACTIVE_USER_ID_V7_PERMISOS_HSE');
+    if (activeId) {
+      const found = USUARIOS_INICIALES_TIMACA.find((u) => u.id === activeId);
+      if (found) return String(found.usuario || found.correo || found.nombre).trim();
     }
   } catch {
     // ignore
@@ -135,9 +150,31 @@ export async function pullCloudCorrecciones(emitEvent = true): Promise<any[]> {
 
     const cloudMap = new Map<string, any>();
     const revertedKeys = new Set<string>();
+    const cloudRecMap = new Map<string, any>();
+    const revertedRecKeys = new Set<string>();
 
     for (const row of data || []) {
       const k = String(row.record_key);
+      const isRecMan = String(row.tipo_item || '') === 'recepcion_manual' || k.startsWith('RECMAN-');
+      if (isRecMan) {
+        if (row.activo === false) {
+          revertedRecKeys.add(k);
+          revertedRecKeys.add(k.replace(/^RECMAN-/, ''));
+          continue;
+        }
+        const p = (row.payload && typeof row.payload === 'object') ? row.payload : {};
+        cloudRecMap.set(k, {
+          ...p,
+          id: p.id || k,
+          recordId: String(p.recordId || k.replace(/^RECMAN-/, '')),
+          tipoCorreccion: 'recepcion_manual',
+          usuario: p.usuario || row.usuario || getActiveCostosUsername(),
+          cloudSynced: true,
+          updated_at: row.updated_at,
+        });
+        continue;
+      }
+
       if (row.activo === false) {
         revertedKeys.add(k);
         continue;
@@ -163,6 +200,65 @@ export async function pullCloudCorrecciones(emitEvent = true): Promise<any[]> {
     const merged = Array.from(cloudMap.values());
     if (typeof window !== 'undefined') {
       localStorage.setItem(CORRECCIONES_LOCAL_KEY, JSON.stringify(merged));
+
+      // Sincronizar Recepciones Manuales (auditoría + overrides) entre usuarios
+      try {
+        const rawRec = localStorage.getItem(COMPRAS_RECEPCION_AUDIT_KEY);
+        const localRecs: any[] = rawRec ? JSON.parse(rawRec) : [];
+        const activeUser = getActiveCostosUsername();
+        const unsyncedRecs: any[] = [];
+
+        if (Array.isArray(localRecs)) {
+          for (const item of localRecs) {
+            const recId = String(item?.recordId || '').trim();
+            const recKey = String(item?.id || '').startsWith('RECMAN-')
+              ? String(item.id)
+              : `RECMAN-${recId}`;
+            if (!recKey || revertedRecKeys.has(recKey) || (recId && revertedRecKeys.has(recId))) continue;
+            if (!cloudRecMap.has(recKey)) {
+              // Corregir atribuciones locales previas que cayeron en 'drivero' por defecto cuando el usuario activo es otro
+              const fixedItem = {
+                ...item,
+                usuario:
+                  (!item.usuario || item.usuario === 'drivero') && activeUser && activeUser !== 'drivero' && activeUser !== 'usuario'
+                    ? activeUser
+                    : (item.usuario || activeUser),
+              };
+              cloudRecMap.set(recKey, fixedItem);
+              unsyncedRecs.push(fixedItem);
+            }
+          }
+        }
+
+        const mergedRecs = Array.from(cloudRecMap.values());
+        localStorage.setItem(COMPRAS_RECEPCION_AUDIT_KEY, JSON.stringify(mergedRecs));
+
+        const rawOv = localStorage.getItem(COMPRAS_RECEPCION_OVERRIDES_KEY);
+        const mapOv: Record<string, any> = rawOv ? JSON.parse(rawOv) : {};
+        for (const rk of revertedRecKeys) {
+          delete mapOv[rk];
+        }
+        for (const rec of mergedRecs) {
+          const rid = String(rec?.recordId || '').trim();
+          if (!rid) continue;
+          const valParts = String(rec?.valorNuevo || '').split('|');
+          const recepcionVal = String(rec?.recepcion || valParts[0] || 'RECEPCIONADA').trim() || 'RECEPCIONADA';
+          const fechaVal = String(rec?.fechaRecepcion || rec?.fechaMovimiento || '').trim();
+          mapOv[rid] = {
+            recepcion: recepcionVal,
+            fecha_recepcion: fechaVal,
+            recepcion_manual: 1,
+          };
+        }
+        localStorage.setItem(COMPRAS_RECEPCION_OVERRIDES_KEY, JSON.stringify(mapOv));
+
+        if (unsyncedRecs.length > 0) {
+          void upsertCloudRecepcionesManuales(unsyncedRecs);
+        }
+      } catch {
+        // ignore localStorage errors
+      }
+
       if (emitEvent) {
         window.dispatchEvent(new CustomEvent('timaca:correccion-aplicada', { detail: { source: 'supabase_pull' } }));
       }
@@ -171,6 +267,77 @@ export async function pullCloudCorrecciones(emitEvent = true): Promise<any[]> {
   } catch (err: any) {
     handleSupabaseError(err);
     return localList;
+  }
+}
+
+export async function upsertCloudRecepcionesManuales(entries: any[]): Promise<{ ok: boolean; cloudSynced: boolean; count: number }> {
+  if (!entries || entries.length === 0) return { ok: true, cloudSynced: true, count: 0 };
+  if (!supabase) return { ok: true, cloudSynced: false, count: entries.length };
+
+  try {
+    const activeUser = getActiveCostosUsername();
+    const nowIso = new Date().toISOString();
+    const rows = entries.map((e) => {
+      const recId = String(e?.recordId || '').trim();
+      const recordKey = String(e?.id || '').startsWith('RECMAN-') ? String(e.id) : `RECMAN-${recId}`;
+      const usuario = String(e?.usuario || activeUser);
+      return {
+        record_key: recordKey,
+        tipo_item: 'recepcion_manual',
+        documento: String(e?.documento || ''),
+        codigo: String(e?.codigo || ''),
+        nueva_cuenta: String(e?.cuentaAuxiliar || e?.nuevaCuenta || ''),
+        nuevo_proyecto: String(e?.nuevoProyecto || ''),
+        nuevo_mes: String(e?.nombreMes || ''),
+        motivo: String(e?.motivo || ''),
+        usuario,
+        payload: { ...e, id: recordKey, recordId: recId, usuario, cloudSynced: true },
+        activo: true,
+        updated_at: nowIso,
+      };
+    });
+
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200);
+      const { error } = await supabase
+        .from('costos_correcciones')
+        .upsert(chunk, { onConflict: 'record_key' });
+      if (error) {
+        handleSupabaseError(error);
+        return { ok: false, cloudSynced: false, count: rows.length };
+      }
+    }
+    syncState.schemaMissing = false;
+    syncState.lastSyncedAt = nowIso;
+    return { ok: true, cloudSynced: true, count: rows.length };
+  } catch (err: any) {
+    handleSupabaseError(err);
+    return { ok: false, cloudSynced: false, count: entries.length };
+  }
+}
+
+export async function revertCloudRecepcionesManuales(recordIds: string[]): Promise<{ ok: boolean; cloudSynced: boolean }> {
+  if (!recordIds || recordIds.length === 0) return { ok: true, cloudSynced: true };
+  if (!supabase) return { ok: true, cloudSynced: false };
+  try {
+    const keys = recordIds
+      .map((id) => String(id || '').trim())
+      .filter(Boolean)
+      .map((id) => (id.startsWith('RECMAN-') ? id : `RECMAN-${id}`));
+    if (keys.length === 0) return { ok: true, cloudSynced: true };
+    const { error } = await supabase
+      .from('costos_correcciones')
+      .update({ activo: false, updated_at: new Date().toISOString() })
+      .in('record_key', keys);
+    if (error) {
+      handleSupabaseError(error);
+      return { ok: false, cloudSynced: false };
+    }
+    syncState.lastSyncedAt = new Date().toISOString();
+    return { ok: true, cloudSynced: true };
+  } catch (err: any) {
+    handleSupabaseError(err);
+    return { ok: false, cloudSynced: false };
   }
 }
 
