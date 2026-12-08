@@ -447,17 +447,40 @@ function parseHorasMaquinaWorkbook(wb, file) {
   return { hmEquipos, sabanaRows };
 }
 
+async function mapInBatches(items, batchSize, fn) {
+  const results = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const chunk = items.slice(i, i + batchSize);
+    const chunkResults = await Promise.all(chunk.map(fn));
+    results.push(...chunkResults);
+  }
+  return results;
+}
+
+function aggregateHmEquipos(hmList) {
+  const map = new Map();
+  for (const hm of hmList) {
+    const key = `${hm.equipo}|${hm.cuenta_aux || ''}|${hm.mes_num}`;
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, { ...hm });
+    } else {
+      prev.horas = Math.round((prev.horas + hm.horas) * 100) / 100;
+      prev.total_usd = Math.round((prev.total_usd + hm.total_usd) * 100) / 100;
+    }
+  }
+  return Array.from(map.values());
+}
+
 async function fetchCategoryData(category) {
   if (category === 'indirectos') {
     const files = await collectDriveFiles(DRIVE_FOLDERS.indirectos);
-    const sabanaRows = [];
-    const rubrosMensuales = [];
-    for (const file of files) {
+    const parsedList = await mapInBatches(files, 8, async (file) => {
       const wb = await downloadDriveWorkbook(file);
-      const parsed = parseIndirectosWorkbook(wb, file);
-      sabanaRows.push(...parsed.sabanaRows);
-      rubrosMensuales.push(...parsed.rubrosMensuales);
-    }
+      return parseIndirectosWorkbook(wb, file);
+    });
+    const sabanaRows = parsedList.flatMap((p) => p.sabanaRows);
+    const rubrosMensuales = parsedList.flatMap((p) => p.rubrosMensuales);
     return {
       files: files.map((f) => ({ id: f.id, name: f.name, folderPath: f.folderPath })),
       sabanaRows,
@@ -468,14 +491,12 @@ async function fetchCategoryData(category) {
 
   if (category === 'mod') {
     const files = await collectDriveFiles(DRIVE_FOLDERS.mod);
-    const registrosMod = [];
-    const sabanaRows = [];
-    for (const file of files) {
+    const parsedList = await mapInBatches(files, 12, async (file) => {
       const wb = await downloadDriveWorkbook(file);
-      const parsed = parseModWorkbook(wb, file);
-      registrosMod.push(...parsed.registrosMod);
-      sabanaRows.push(...parsed.sabanaRows);
-    }
+      return parseModWorkbook(wb, file);
+    });
+    const registrosMod = parsedList.flatMap((p) => p.registrosMod);
+    const sabanaRows = parsedList.flatMap((p) => p.sabanaRows);
     return {
       files: files.map((f) => ({ id: f.id, name: f.name, folderPath: f.folderPath })),
       registrosMod,
@@ -486,14 +507,12 @@ async function fetchCategoryData(category) {
 
   if (category === 'horas-maquina') {
     const files = await collectDriveFiles(DRIVE_FOLDERS.horasMaquina);
-    const hmEquipos = [];
-    const sabanaRows = [];
-    for (const file of files) {
+    const parsedList = await mapInBatches(files, 12, async (file) => {
       const wb = await downloadDriveWorkbook(file);
-      const parsed = parseHorasMaquinaWorkbook(wb, file);
-      hmEquipos.push(...parsed.hmEquipos);
-      sabanaRows.push(...parsed.sabanaRows);
-    }
+      return parseHorasMaquinaWorkbook(wb, file);
+    });
+    const hmEquipos = aggregateHmEquipos(parsedList.flatMap((p) => p.hmEquipos));
+    const sabanaRows = parsedList.flatMap((p) => p.sabanaRows);
     return {
       files: files.map((f) => ({ id: f.id, name: f.name, folderPath: f.folderPath })),
       hmEquipos,
@@ -508,42 +527,68 @@ async function fetchCategoryData(category) {
 /**
  * Fetches cached or fresh Drive data for 'all', 'indirectos', 'mod', or 'horas-maquina'.
  */
-export async function getDriveCostos(categoria = 'all', forceRefresh = false) {
+export async function getDriveCostos(categoria = 'all', forceRefresh = false, mode = 'full') {
   const cat = String(categoria || 'all').toLowerCase();
   const cached = !forceRefresh ? driveCache.get(cat) : null;
-  if (cached && (Date.now() - cached.ts <= DRIVE_CACHE_TTL_MS)) {
-    return cached.data;
-  }
-
   let data;
-  if (cat === 'all') {
-    const [indirectos, mod, horasMaquina] = await Promise.all([
-      fetchCategoryData('indirectos'),
-      fetchCategoryData('mod'),
-      fetchCategoryData('horas-maquina'),
-    ]);
-    data = {
-      ok: true,
-      syncedAt: new Date().toISOString(),
-      indirectos,
-      mod,
-      horasMaquina,
-      sabanaRows: [
-        ...indirectos.sabanaRows,
-        ...mod.sabanaRows,
-        ...horasMaquina.sabanaRows,
-      ],
-    };
+
+  if (cached && (Date.now() - cached.ts <= DRIVE_CACHE_TTL_MS)) {
+    data = cached.data;
   } else {
-    const single = await fetchCategoryData(cat);
-    data = {
+    if (cat === 'all') {
+      const [indirectos, mod, horasMaquina] = await Promise.all([
+        fetchCategoryData('indirectos'),
+        fetchCategoryData('mod'),
+        fetchCategoryData('horas-maquina'),
+      ]);
+      data = {
+        ok: true,
+        syncedAt: new Date().toISOString(),
+        indirectos,
+        mod,
+        horasMaquina,
+        sabanaRows: [
+          ...indirectos.sabanaRows,
+          ...mod.sabanaRows,
+          ...horasMaquina.sabanaRows,
+        ],
+      };
+    } else {
+      const single = await fetchCategoryData(cat);
+      data = {
+        ok: true,
+        syncedAt: new Date().toISOString(),
+        categoria: cat,
+        ...single,
+      };
+    }
+    driveCache.set(cat, { data, ts: Date.now() });
+  }
+
+  if (mode === 'sabana') {
+    return {
       ok: true,
-      syncedAt: new Date().toISOString(),
+      syncedAt: data.syncedAt,
       categoria: cat,
-      ...single,
+      files: data.files || [],
+      sabanaRows: data.sabanaRows || [],
+      totalUsd: data.totalUsd || 0,
     };
   }
 
-  driveCache.set(cat, { data, ts: Date.now() });
+  if (mode === 'ui') {
+    return {
+      ok: true,
+      syncedAt: data.syncedAt,
+      categoria: cat,
+      files: data.files || [],
+      ...(data.rubrosMensuales ? { rubrosMensuales: data.rubrosMensuales } : {}),
+      ...(data.hmEquipos ? { hmEquipos: data.hmEquipos } : {}),
+      ...(data.registrosMod ? { registrosMod: data.registrosMod } : {}),
+      ...(cat === 'indirectos' ? { sabanaRows: data.sabanaRows || [] } : {}),
+      totalUsd: data.totalUsd || 0,
+    };
+  }
+
   return data;
 }

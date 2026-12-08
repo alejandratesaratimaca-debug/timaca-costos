@@ -223,8 +223,8 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
     try {
       const qs = forceRefresh ? '&refresh=1' : '';
       const [resInd, resHm] = await Promise.all([
-        fetch(`/api/drive-costos?categoria=indirectos${qs}`, { cache: 'no-store' }),
-        fetch(`/api/drive-costos?categoria=horas-maquina${qs}`, { cache: 'no-store' }),
+        fetch(`/api/drive-costos?categoria=indirectos&mode=ui${qs}`, { cache: 'no-store' }),
+        fetch(`/api/drive-costos?categoria=horas-maquina&mode=ui${qs}`, { cache: 'no-store' }),
       ]);
       if (resInd.ok) {
         const dInd = await resInd.json();

@@ -492,7 +492,8 @@ export default async function handler(req, res) {
     if (pathname === 'drive-costos') {
       const categoria = urlObj.searchParams.get('categoria') || 'all';
       const refresh = urlObj.searchParams.get('refresh') === '1';
-      const data = await getDriveCostos(categoria, refresh);
+      const mode = urlObj.searchParams.get('mode') || 'full';
+      const data = await getDriveCostos(categoria, refresh, mode);
       return res.status(200).json(data);
     }
 

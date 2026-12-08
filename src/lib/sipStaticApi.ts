@@ -78,15 +78,26 @@ async function loadDriveCostosAll(): Promise<any> {
   if (cached && Date.now() - cached.ts < DRIVE_CLIENT_CACHE_TTL_MS) {
     return cached.data;
   }
-  try {
-    const res = await fetch('/api/drive-costos?categoria=all', { cache: 'no-store' });
-    if (!res.ok) return { sabanaRows: [] };
-    const data = await res.json();
-    memoryCache['__drive_costos_all__'] = { data, ts: Date.now() };
-    return data;
-  } catch {
-    return { sabanaRows: [] };
+  const cats = ['indirectos', 'horas-maquina', 'mod'];
+  const settled = await Promise.allSettled(
+    cats.map(async (cat) => {
+      const res = await fetch(`/api/drive-costos?categoria=${cat}&mode=sabana`, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return Array.isArray(json?.sabanaRows) ? json.sabanaRows : [];
+    })
+  );
+  const sabanaRows: any[] = [];
+  for (const r of settled) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      sabanaRows.push(...r.value);
+    }
   }
+  const data = { sabanaRows };
+  if (sabanaRows.length > 0) {
+    memoryCache['__drive_costos_all__'] = { data, ts: Date.now() };
+  }
+  return data;
 }
 
 async function handleUnificada(params: URLSearchParams, isExport = false): Promise<Response> {
