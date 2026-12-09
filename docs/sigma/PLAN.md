@@ -1,0 +1,27 @@
+# PLAN · Reestructuración SIGMA
+
+Rama de integración: `reestructuracion-sigma` · Nada se fusiona en `main` sin aprobación de las tres.
+
+Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
+
+| Etapa | Tema | Depende de | Responsable | Estado | Rama | Archivos en uso |
+|---|---|---|---|---|---|---|
+| 0 | Preparación, coordinación y diagnóstico | — | | En curso | reestructuracion-sigma | docs/sigma/* |
+| 1 | Estructura, navegación, filtros y formato | 0 | | Pendiente | | |
+| 2 | Servicio central de costos y Explorador de Detalle | 1 | | Pendiente | | |
+| 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |
+| 4 | Proyectos TIMACA e histórico | 2 | | Pendiente | | |
+| 5A | Mano de Obra (MOD) | 2 | | Pendiente | | |
+| 5B | Horas Máquina | 2 | | Pendiente | | |
+| 5C | Costos Indirectos | 5A | | Pendiente | | |
+| 6 | Proyectos Internos | 2 | | Pendiente | | |
+| 7 | SIP · Uso interno: Precios SIP y Correcciones | 2 | | Pendiente | | |
+| 8 | Informe PPT Proyectos Externos | 3, 4, 5A, 5B, 5C | | Pendiente | | |
+| 9 | Informe PPT Proyectos Internos y generación conjunta | 6, 8 | | Pendiente | | |
+| 10 | Roles, validación final y documentación | todas | | Pendiente | | |
+
+## Solicitudes
+Cambios que una etapa necesita en componentes comunes o en archivos que otra etapa tiene en uso.
+
+| Fecha | Quién | Etapa | Solicitud | Estado |
+|---|---|---|---|---|

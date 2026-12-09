@@ -24,3 +24,7 @@ public/data/sip/valorizaciones_sip_historicas.json
 
 cloudflared*.exe
 scripts/tunel-sip/*.log
+
+# SIGMA · archivos solo locales (plantillas PPT y capturas con cifras; no se suben)
+templates/
+docs/sigma/referencias/
