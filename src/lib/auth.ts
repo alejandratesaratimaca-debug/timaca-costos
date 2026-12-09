@@ -83,7 +83,7 @@ export async function iniciarSesion(correo: string, clave: string): Promise<Usua
       if (!error && data.user) {
         const usuario = await cargarPerfil(data.user.id);
         if (usuario.estado === 'Inactivo') throw new Error('Este usuario está inactivo. Contacta a la administradora.');
-        await supabase.rpc('sigma_marcar_acceso').catch(() => {});
+        try { await supabase.rpc('sigma_marcar_acceso'); } catch {}
         localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(usuario));
         localStorage.setItem('TIMACA_ACTIVE_USER_ID', usuario.id);
         return usuario;
