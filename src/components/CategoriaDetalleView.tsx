@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo } from 'react';
 import { useCostos } from '../context/CostosContext';
 import { 
@@ -1417,7 +1418,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>
-                    ★ Solo Proyectos Externos (${montoActual.toLocaleString('de-DE')} USD)
+                    ★ Solo Proyectos Externos (${formatLocaleVE(montoActual)} USD)
                   </span>
                 </button>
                 <button
@@ -1711,51 +1712,51 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                       )}
                     {is8Months && (filtroMesMatriz === 'todos' || filtroMesMatriz === '1') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.ene && fila.ene > 0 ? fila.ene.toLocaleString('de-DE') : '-'}
+                        {fila.ene && fila.ene > 0 ? formatLocaleVE(fila.ene) : '-'}
                       </td>
                     )}
                     {is8Months && (filtroMesMatriz === 'todos' || filtroMesMatriz === '2') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.feb && fila.feb > 0 ? fila.feb.toLocaleString('de-DE') : '-'}
+                        {fila.feb && fila.feb > 0 ? formatLocaleVE(fila.feb) : '-'}
                       </td>
                     )}
                     {is8Months && (filtroMesMatriz === 'todos' || filtroMesMatriz === '3') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.mar && fila.mar > 0 ? fila.mar.toLocaleString('de-DE') : '-'}
+                        {fila.mar && fila.mar > 0 ? formatLocaleVE(fila.mar) : '-'}
                       </td>
                     )}
                     {(filtroMesMatriz === 'todos' || filtroMesMatriz === '4') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.abr > 0 ? fila.abr.toLocaleString('de-DE') : '-'}
+                        {fila.abr > 0 ? formatLocaleVE(fila.abr) : '-'}
                       </td>
                     )}
                     {(filtroMesMatriz === 'todos' || filtroMesMatriz === '5') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.may > 0 ? fila.may.toLocaleString('de-DE') : '-'}
+                        {fila.may > 0 ? formatLocaleVE(fila.may) : '-'}
                       </td>
                     )}
                     {(filtroMesMatriz === 'todos' || filtroMesMatriz === '6') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.jun > 0 ? fila.jun.toLocaleString('de-DE') : '-'}
+                        {fila.jun > 0 ? formatLocaleVE(fila.jun) : '-'}
                       </td>
                     )}
                     {(filtroMesMatriz === 'todos' || filtroMesMatriz === '7') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.jul > 0 ? fila.jul.toLocaleString('de-DE') : '-'}
+                        {fila.jul > 0 ? formatLocaleVE(fila.jul) : '-'}
                       </td>
                     )}
                     {(filtroMesMatriz === 'todos' || filtroMesMatriz === '8') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.ago > 0 ? fila.ago.toLocaleString('de-DE') : '-'}
+                        {fila.ago > 0 ? formatLocaleVE(fila.ago) : '-'}
                       </td>
                     )}
                     {(filtroMesMatriz === 'todos' || filtroMesMatriz === '9') && (
                       <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                        {fila.sep && fila.sep > 0 ? fila.sep.toLocaleString('de-DE') : '-'}
+                        {fila.sep && fila.sep > 0 ? formatLocaleVE(fila.sep) : '-'}
                       </td>
                     )}
                     <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-neutral-900 bg-neutral-50/70">
-                      {fila.total > 0 ? fila.total.toLocaleString('de-DE') : '0'}
+                      {fila.total > 0 ? formatLocaleVE(fila.total) : '0'}
                     </td>
                   </tr>
                 );
@@ -1773,51 +1774,51 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                   )}
                   {is8Months && (filtroMesMatriz === 'todos' || filtroMesMatriz === '1') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.ene > 0 ? totalesMatriz.ene.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.ene > 0 ? formatLocaleVE(totalesMatriz.ene) : '-'}
                     </td>
                   )}
                   {is8Months && (filtroMesMatriz === 'todos' || filtroMesMatriz === '2') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.feb > 0 ? totalesMatriz.feb.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.feb > 0 ? formatLocaleVE(totalesMatriz.feb) : '-'}
                     </td>
                   )}
                   {is8Months && (filtroMesMatriz === 'todos' || filtroMesMatriz === '3') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.mar > 0 ? totalesMatriz.mar.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.mar > 0 ? formatLocaleVE(totalesMatriz.mar) : '-'}
                     </td>
                   )}
                   {(filtroMesMatriz === 'todos' || filtroMesMatriz === '4') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.abr > 0 ? totalesMatriz.abr.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.abr > 0 ? formatLocaleVE(totalesMatriz.abr) : '-'}
                     </td>
                   )}
                   {(filtroMesMatriz === 'todos' || filtroMesMatriz === '5') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.may > 0 ? totalesMatriz.may.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.may > 0 ? formatLocaleVE(totalesMatriz.may) : '-'}
                     </td>
                   )}
                   {(filtroMesMatriz === 'todos' || filtroMesMatriz === '6') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.jun > 0 ? totalesMatriz.jun.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.jun > 0 ? formatLocaleVE(totalesMatriz.jun) : '-'}
                     </td>
                   )}
                   {(filtroMesMatriz === 'todos' || filtroMesMatriz === '7') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.jul > 0 ? totalesMatriz.jul.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.jul > 0 ? formatLocaleVE(totalesMatriz.jul) : '-'}
                     </td>
                   )}
                   {(filtroMesMatriz === 'todos' || filtroMesMatriz === '8') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.ago > 0 ? totalesMatriz.ago.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.ago > 0 ? formatLocaleVE(totalesMatriz.ago) : '-'}
                     </td>
                   )}
                   {(filtroMesMatriz === 'todos' || filtroMesMatriz === '9') && (
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {totalesMatriz.sep > 0 ? totalesMatriz.sep.toLocaleString('de-DE') : '-'}
+                      {totalesMatriz.sep > 0 ? formatLocaleVE(totalesMatriz.sep) : '-'}
                     </td>
                   )}
                   <td className="py-2.5 px-4 text-right font-mono tabular-nums text-sm text-amber-300 bg-slate-900">
-                    {totalesMatriz.total.toLocaleString('de-DE')}
+                    {formatLocaleVE(totalesMatriz.total)}
                   </td>
                 </tr>
               </tfoot>
@@ -1829,7 +1830,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-neutral-500 pt-1">
           <span>
             Total acumulado de <strong>{selectedCat}</strong> en {proyectoInfoSeleccionado.nombreCorto}:{' '}
-            <strong className="text-neutral-900 font-mono">${totalesMatriz.total.toLocaleString('de-DE')} USD</strong>
+            <strong className="text-neutral-900 font-mono">${formatLocaleVE(totalesMatriz.total)} USD</strong>
           </span>
           <span className="italic">
             {selectedProyectoCodigo === 'TTE-C-0706' && selectedCat === 'Materiales Directos'
@@ -1865,7 +1866,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
             {mesActualObj?.mesLabel || 'Mes Actual'}
           </span>
           <span className="text-2xl font-black font-mono tabular-nums text-neutral-900 block mt-1">
-            ${montoActual.toLocaleString('de-DE')} USD
+            ${formatLocaleVE(montoActual)} USD
           </span>
           <span className="text-[11px] text-neutral-500 mt-1 block">
             {selectedProyectoCodigo === 'TODOS'
@@ -1880,7 +1881,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
             {mesAnteriorObj?.mesLabel || 'Mes Anterior'} (Comparativa)
           </span>
           <span className="text-2xl font-black font-mono tabular-nums text-neutral-600 block mt-1">
-            ${montoAnterior.toLocaleString('de-DE')} USD
+            ${formatLocaleVE(montoAnterior)} USD
           </span>
           <span className="text-[11px] text-neutral-500 mt-1 block">
             {selectedProyectoCodigo === 'TODOS'
@@ -1907,7 +1908,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
             </span>
           </div>
           <span className="text-[11px] text-neutral-500 mt-1 block font-mono tabular-nums">
-            {diferenciaMonto >= 0 ? '+' : '-'}${Math.abs(diferenciaMonto).toLocaleString('de-DE')} USD
+            {diferenciaMonto >= 0 ? '+' : '-'}${formatLocaleVE(Math.abs(diferenciaMonto))} USD
           </span>
         </div>
 
@@ -1946,7 +1947,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
             Evolución Mensual en 2026: {selectedCat} (Cifras en USD)
           </h3>
           <span className="text-xs font-mono font-bold text-neutral-900">
-            Total Acumulado 2026: ${pptCatRow.total2026.toLocaleString('de-DE')} USD
+            Total Acumulado 2026: ${formatLocaleVE(pptCatRow.total2026)} USD
           </span>
         </div>
 
@@ -1975,7 +1976,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                   ${Math.round(val / 1000)}k
                 </span>
                 <span className={`text-[9px] block mt-0.5 font-mono ${isCurrent ? 'text-amber-300' : 'text-neutral-400'}`}>
-                  ${val.toLocaleString('de-DE')}
+                  ${formatLocaleVE(val)}
                 </span>
               </div>
             );
@@ -2031,22 +2032,22 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                       {row.ctaAuxiliar}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono font-bold text-neutral-900 bg-neutral-50/70 text-sm">
-                      ${row.modUsd.toLocaleString('de-DE')}
+                      ${formatLocaleVE(row.modUsd)}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono font-semibold text-neutral-600">
                       {row.porcentaje.toFixed(2)}%
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                      ${row.sem31.toLocaleString('de-DE')}
+                      ${formatLocaleVE(row.sem31)}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                      ${row.sem32.toLocaleString('de-DE')}
+                      ${formatLocaleVE(row.sem32)}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                      ${row.sem33.toLocaleString('de-DE')}
+                      ${formatLocaleVE(row.sem33)}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums text-neutral-700">
-                      ${row.sem34.toLocaleString('de-DE')}
+                      ${formatLocaleVE(row.sem34)}
                     </td>
                   </tr>
                 ))}
@@ -2060,22 +2061,22 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                     10 Cuentas Oficiales
                   </td>
                   <td className="py-3 px-4 text-right font-mono text-base text-amber-300 bg-slate-900">
-                    ${TOTALES_NOMINA_SEMANAL_AGOSTO.totalGeneral.toLocaleString('de-DE')}
+                    ${formatLocaleVE(TOTALES_NOMINA_SEMANAL_AGOSTO.totalGeneral)}
                   </td>
                   <td className="py-3 px-4 text-right font-mono">
                     100.00%
                   </td>
                   <td className="py-3 px-3 text-right font-mono">
-                    ${TOTALES_NOMINA_SEMANAL_AGOSTO.sem31.toLocaleString('de-DE')}
+                    ${formatLocaleVE(TOTALES_NOMINA_SEMANAL_AGOSTO.sem31)}
                   </td>
                   <td className="py-3 px-3 text-right font-mono">
-                    ${TOTALES_NOMINA_SEMANAL_AGOSTO.sem32.toLocaleString('de-DE')}
+                    ${formatLocaleVE(TOTALES_NOMINA_SEMANAL_AGOSTO.sem32)}
                   </td>
                   <td className="py-3 px-3 text-right font-mono">
-                    ${TOTALES_NOMINA_SEMANAL_AGOSTO.sem33.toLocaleString('de-DE')}
+                    ${formatLocaleVE(TOTALES_NOMINA_SEMANAL_AGOSTO.sem33)}
                   </td>
                   <td className="py-3 px-3 text-right font-mono">
-                    ${TOTALES_NOMINA_SEMANAL_AGOSTO.sem34.toLocaleString('de-DE')}
+                    ${formatLocaleVE(TOTALES_NOMINA_SEMANAL_AGOSTO.sem34)}
                   </td>
                 </tr>
               </tfoot>
@@ -2147,10 +2148,10 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                         {p.cliente}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-neutral-900">
-                        ${p.montoActual.toLocaleString('de-DE')}
+                        ${formatLocaleVE(p.montoActual)}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-neutral-600">
-                        ${p.montoAnterior.toLocaleString('de-DE')}
+                        ${formatLocaleVE(p.montoAnterior)}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
                         <span className={p.variacionPct > 0 ? 'text-amber-600' : p.variacionPct < 0 ? 'text-emerald-600' : 'text-neutral-500'}>
@@ -2201,7 +2202,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
 
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-slate-800 text-amber-300 border border-slate-700">
-                                  Total Imputado: ${Math.round(p.montoActual).toLocaleString('de-DE')} USD
+                                  Total Imputado: ${formatLocaleVE(Math.round(p.montoActual))} USD
                                 </span>
                                 {(selectedCat === 'Costos Indirectos' || p.salidasActuales.length > 0) && (
                                   <button
@@ -2398,10 +2399,10 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                                                     {r.concepto}
                                                   </td>
                                                   <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">
-                                                    ${r.mActual.toLocaleString('de-DE')}
+                                                    ${formatLocaleVE(r.mActual)}
                                                   </td>
                                                   <td className="py-2.5 px-3 text-right font-mono text-slate-600 tabular-nums">
-                                                    ${r.mAnterior.toLocaleString('de-DE')}
+                                                    ${formatLocaleVE(r.mAnterior)}
                                                   </td>
                                                   <td className="py-2.5 px-3 text-right font-mono font-semibold tabular-nums">
                                                     <span className={r.varPct > 0 ? 'text-amber-600' : r.varPct < 0 ? 'text-emerald-600' : 'text-slate-500'}>
@@ -2421,10 +2422,10 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                                               <tr>
                                                 <td colSpan={2} className="py-2.5 px-4">TOTAL COSTOS INDIRECTOS {p.codigo}:</td>
                                                 <td className="py-2.5 px-3 text-right font-mono text-blue-700">
-                                                  ${p.montoActual.toLocaleString('de-DE')}
+                                                  ${formatLocaleVE(p.montoActual)}
                                                 </td>
                                                 <td className="py-2.5 px-3 text-right font-mono text-slate-600">
-                                                  ${p.montoAnterior.toLocaleString('de-DE')}
+                                                  ${formatLocaleVE(p.montoAnterior)}
                                                 </td>
                                                 <td className="py-2.5 px-3 text-right font-mono text-xs">
                                                   <span className={p.variacionPct > 0 ? 'text-amber-700' : 'text-emerald-700'}>
@@ -2502,7 +2503,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
                                           </div>
                                           <div className="flex items-center gap-2">
                                             <span className="text-xs font-mono font-bold text-slate-900">
-                                              ${Math.round(group.total).toLocaleString('de-DE')} USD
+                                              ${formatLocaleVE(Math.round(group.total))} USD
                                             </span>
                                             <span className="text-[10px] font-mono font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
                                               {pct}%
@@ -2581,10 +2582,10 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
               <tr>
                 <td colSpan={3} className="py-2.5 px-3">TOTAL CATEGORÍA ({selectedCat.toUpperCase()}):</td>
                 <td className="py-2.5 px-3 text-right font-mono text-blue-700 text-sm">
-                  ${montoActual.toLocaleString('de-DE')}
+                  ${formatLocaleVE(montoActual)}
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono text-neutral-600 text-sm">
-                  ${montoAnterior.toLocaleString('de-DE')}
+                  ${formatLocaleVE(montoAnterior)}
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono text-xs">
                   <span className={esIncremento ? 'text-amber-700' : 'text-emerald-700'}>

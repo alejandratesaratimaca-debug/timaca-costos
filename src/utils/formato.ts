@@ -14,6 +14,18 @@
 export const PENDIENTE_DE_CARGA = 'Pendiente de carga';
 export const INFORMACION_NO_DISPONIBLE = 'Información no disponible';
 
+let _mostrarDecimalesGlobal = false;
+
+/** Activa o desactiva el modo ".00 Decimales" de forma global (§4.3). */
+export function setMostrarDecimalesGlobal(activo: boolean): void {
+  _mostrarDecimalesGlobal = Boolean(activo);
+}
+
+/** Devuelve si el modo ".00 Decimales" global está activo. */
+export function getMostrarDecimalesGlobal(): boolean {
+  return _mostrarDecimalesGlobal;
+}
+
 /** Convierte de forma segura cualquier valor a número finito. */
 export function toFiniteNumber(value: unknown, fallback = 0): number {
   if (value === null || value === undefined || value === '') return fallback;
@@ -88,12 +100,19 @@ export interface FormatUSDOptions {
  */
 export function formatUSDVE(
   value: unknown,
-  decimalesOrOptions: boolean | FormatUSDOptions = false
+  decimalesOrOptions?: boolean | FormatUSDOptions
 ): string {
   const opts: FormatUSDOptions =
-    typeof decimalesOrOptions === 'boolean'
+    decimalesOrOptions === undefined
+      ? { decimales: _mostrarDecimalesGlobal, simbolo: '$', sufijo: '' }
+      : typeof decimalesOrOptions === 'boolean'
       ? { decimales: decimalesOrOptions, simbolo: '$', sufijo: '' }
-      : { simbolo: '$', sufijo: '', ...decimalesOrOptions };
+      : {
+          decimales: decimalesOrOptions.decimales ?? _mostrarDecimalesGlobal,
+          simbolo: '$',
+          sufijo: '',
+          ...decimalesOrOptions,
+        };
 
   const num = toFiniteNumber(value, 0);
   const dec = opts.decimales ? 2 : 0;
@@ -103,6 +122,52 @@ export function formatUSDVE(
   const sym = opts.simbolo ?? '$';
   const suf = opts.sufijo ? ` ${opts.sufijo}` : '';
   return `${sign}${sym}${absFormatted}${suf}`;
+}
+
+/**
+ * Reemplazo unificado en formato venezolano para llamadas a toLocaleString / Intl.NumberFormat.
+ * Garantiza separador de miles con punto (.) incluso en 4 dígitos y coma (,) para decimales.
+ * Si `esMoneda` o `style === 'currency'`, respeta el botón global ".00 Decimales" cuando no se
+ * solicitan decimales fijos mayores que 0.
+ */
+export function formatLocaleVE(
+  value: unknown,
+  options?: {
+    style?: string;
+    currency?: string;
+    minimumFractionDigits?: number;
+    maximumFractionDigits?: number;
+    respetarToggleDecimales?: boolean;
+  }
+): string {
+  const isCurrency = options?.style === 'currency';
+  let minD = options?.minimumFractionDigits;
+  let maxD = options?.maximumFractionDigits;
+
+  if (options?.respetarToggleDecimales || (isCurrency && maxD === 0)) {
+    if (_mostrarDecimalesGlobal) {
+      minD = 2;
+      maxD = 2;
+    }
+  }
+
+  if (maxD === undefined && minD === undefined) {
+    // Por defecto: si es moneda usa toggle global; si es número entero o decimal, hasta 2 decimales sin ceros extra
+    if (isCurrency) {
+      return formatUSDVE(value, _mostrarDecimalesGlobal);
+    }
+    const num = toFiniteNumber(value, 0);
+    const hasFrac = Math.abs(num % 1) > 1e-6;
+    return formatNumeroVE(num, hasFrac ? 2 : 0, 0);
+  }
+
+  const finalMax = maxD ?? minD ?? 0;
+  const finalMin = minD ?? 0;
+  const formatted = formatNumeroVE(value, finalMax, finalMin);
+  if (isCurrency) {
+    return formatted.startsWith('-') ? `-$${formatted.slice(1)}` : `$${formatted}`;
+  }
+  return formatted;
 }
 
 /**

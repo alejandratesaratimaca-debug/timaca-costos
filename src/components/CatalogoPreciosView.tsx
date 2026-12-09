@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -326,7 +327,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
 
       setCompras(rawCompras);
       setConsumos(rawConsumos);
-      showFlash(`Cargados ${rawConsumos.length.toLocaleString()} consumos y ${rawCompras.length.toLocaleString()} compras del SIP.`, 'info');
+      showFlash(`Cargados ${formatLocaleVE(rawConsumos.length)} consumos y ${formatLocaleVE(rawCompras.length)} compras del SIP.`, 'info');
     } catch (error) {
       console.error('Error al obtener datos de compras/consumos:', error);
     } finally {
@@ -881,7 +882,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                 tipoInsumo === 'materiales' ? 'bg-blue-100 text-blue-800 font-bold' : 'bg-slate-200 text-slate-600'
               }`}>
-                {conteoMateriales.toLocaleString()}
+                {formatLocaleVE(conteoMateriales)}
               </span>
             </button>
 
@@ -897,7 +898,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                 tipoInsumo === 'servicios' ? 'bg-amber-100 text-amber-800 font-bold' : 'bg-slate-200 text-slate-600'
               }`}>
-                {conteoServicios.toLocaleString()}
+                {formatLocaleVE(conteoServicios)}
               </span>
             </button>
 
@@ -911,7 +912,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
             >
               <span>🌐 Todos los Conceptos</span>
               <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-200 text-slate-600">
-                {catalogoArticulos.length.toLocaleString()}
+                {formatLocaleVE(catalogoArticulos.length)}
               </span>
             </button>
           </div>
@@ -946,7 +947,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <Layers className="w-4 h-4 text-blue-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-slate-900 mt-1">
-              {metricas.totalArticulos.toLocaleString()}
+              {formatLocaleVE(metricas.totalArticulos)}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Base activa de materiales</div>
           </div>
@@ -965,7 +966,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <AlertTriangle className="w-4 h-4 text-amber-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-amber-700 mt-1">
-              {metricas.desfasados.toLocaleString()}
+              {formatLocaleVE(metricas.desfasados)}
             </div>
             <div className="text-[11px] text-amber-700/80 mt-0.5">Diferencia vs última OC</div>
           </div>
@@ -984,7 +985,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <AlertCircle className="w-4 h-4 text-rose-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-rose-700 mt-1">
-              {metricas.criticos.toLocaleString()}
+              {formatLocaleVE(metricas.criticos)}
             </div>
             <div className="text-[11px] text-rose-700/80 mt-0.5">Requieren asignación de precio</div>
           </div>
@@ -1003,7 +1004,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-emerald-700 mt-1">
-              {metricas.conformes.toLocaleString()}
+              {formatLocaleVE(metricas.conformes)}
             </div>
             <div className="text-[11px] text-emerald-700/80 mt-0.5">Variación dentro de ±5%</div>
           </div>
@@ -1022,7 +1023,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <ShieldCheck className="w-4 h-4 text-cyan-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-cyan-700 mt-1">
-              {metricas.ajustados.toLocaleString()}
+              {formatLocaleVE(metricas.ajustados)}
             </div>
             <div className="text-[11px] text-cyan-700/80 mt-0.5">Precios fijados en pantalla</div>
           </div>
@@ -1099,7 +1100,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
           </div>
 
           <div className="text-xs text-slate-500 font-mono pl-2">
-            Mostrando <span className="text-slate-900 font-bold">{articulosFiltrados.length.toLocaleString()}</span> de {catalogoArticulos.length.toLocaleString()} artículos
+            Mostrando <span className="text-slate-900 font-bold">{formatLocaleVE(articulosFiltrados.length)}</span> de {formatLocaleVE(catalogoArticulos.length)} artículos
           </div>
         </div>
       </div>
@@ -1262,10 +1263,10 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                         ) : (
                           <div>
                             <div className="font-bold text-slate-900">
-                              {item.cantidadConsumida.toLocaleString()} {item.unidad}
+                              {formatLocaleVE(item.cantidadConsumida)} {item.unidad}
                             </div>
                             <div className="text-[10px] text-slate-500">
-                              {item.totalConsumos} salidas (${item.totalMontoConsumosUSD.toLocaleString()})
+                              {item.totalConsumos} salidas (${formatLocaleVE(item.totalMontoConsumosUSD)})
                             </div>
                           </div>
                         )}
@@ -1722,7 +1723,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                               {c.proveedor || '-'}
                             </td>
                             <td className="py-2 px-3 text-right text-slate-700">
-                              {(c.cantidadOC || c.cantidadRecepcionada || 1).toLocaleString()} {c.unidad || articuloSeleccionado.unidad}
+                              {formatLocaleVE((c.cantidadOC || c.cantidadRecepcionada || 1))} {c.unidad || articuloSeleccionado.unidad}
                             </td>
                             <td className="py-2 px-3 text-right font-bold text-emerald-700">
                               ${pu.toFixed(2)}
@@ -1733,7 +1734,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                               )}
                             </td>
                             <td className="py-2 px-3 text-right text-slate-900 font-semibold">
-                              ${(c.totalUSD || 0).toLocaleString()}
+                              ${formatLocaleVE((c.totalUSD || 0))}
                             </td>
                             <td className="py-2.5 px-4 text-xs font-sans max-w-sm">
                               {c.cuentaAuxiliar && (

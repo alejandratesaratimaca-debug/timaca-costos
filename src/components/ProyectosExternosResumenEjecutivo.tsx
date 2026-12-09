@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -128,7 +129,7 @@ export const ProyectosExternosResumenEjecutivo: React.FC<ProyectosExternosResume
 
   // Formato monetario dinamico
   const formatUSD = (val: number) => {
-    return val.toLocaleString('en-US', {
+    return formatLocaleVE(val, {
       style: 'currency',
       currency: 'USD',
       minimumFractionDigits: showDecimals ? 2 : 0,

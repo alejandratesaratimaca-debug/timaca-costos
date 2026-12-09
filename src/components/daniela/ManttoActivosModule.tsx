@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { buildSmoothPath } from './ResumenEjecutivo';
@@ -192,7 +193,7 @@ const MONTH_META = [
 
 const fmtUsd = (val: number | null | undefined, decimals = 0) => {
   const n = Number(val || 0);
-  return `$${n.toLocaleString('en-US', {
+  return `$${formatLocaleVE(n, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}`;
@@ -646,7 +647,7 @@ export default function ManttoActivosModule({
             HH MANTTO ACTIVOS (OPEX)
           </div>
           <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight">
-            {Number(kpiHh?.valor || 0).toLocaleString('en-US', { maximumFractionDigits: 1 })}{' '}
+            {formatLocaleVE(Number(kpiHh?.valor || 0), { maximumFractionDigits: 1 })}{' '}
             <span className="text-sm font-bold text-slate-500">Hrs</span>
           </div>
           <div className="mt-1.5 text-xs font-semibold flex items-center justify-center gap-1">
@@ -662,11 +663,11 @@ export default function ManttoActivosModule({
               >
                 {(kpiHh.diff ?? 0) > 0 ? '▲' : (kpiHh.diff ?? 0) < 0 ? '▼' : '•'}{' '}
                 {kpiHh.pct != null ? `${Math.abs(kpiHh.pct).toFixed(0)}%` : 'N/A'} vs {data.prevMesNombre} (
-                {Number(kpiHh.prevValor || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} Hrs)
+                {formatLocaleVE(Number(kpiHh.prevValor || 0), { maximumFractionDigits: 0 })} Hrs)
               </span>
             ) : (
               <span className="text-slate-400 text-[11px]">
-                Acumulado: {Number(kpiHh?.acumulado || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} Hrs
+                Acumulado: {formatLocaleVE(Number(kpiHh?.acumulado || 0), { maximumFractionDigits: 0 })} Hrs
               </span>
             )}
           </div>

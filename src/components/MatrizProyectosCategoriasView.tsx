@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   PROYECTOS_CATEGORIAS_OCTUBRE_2026,
@@ -333,16 +334,16 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
             </div>
             <p className="text-xs text-neutral-500 mt-0.5">
               {vistaActiva === 'categorias'
-                ? `Distribución consolidada en USD · 10 meses auditados (Enero - Octubre 2026) · Total Acumulado: $${Math.round(totalAnualGlobal).toLocaleString('de-DE')} USD`
+                ? `Distribución consolidada en USD · 10 meses auditados (Enero - Octubre 2026) · Total Acumulado: $${formatLocaleVE(Math.round(totalAnualGlobal))} USD`
                 : periodo === 'anual'
-                ? `Matriz oficial auditada Enero - Octubre 2026 (5 Rubros Completos) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
+                ? `Matriz oficial auditada Enero - Octubre 2026 (5 Rubros Completos) · Total: $${formatLocaleVE(Math.round(totalesProyectos.totalProyecto))} USD`
                 : periodo === 'agosto'
-                ? `Base oficial auditada de Agosto 2026 (5 Rubros Oficiales) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
+                ? `Base oficial auditada de Agosto 2026 (5 Rubros Oficiales) · Total: $${formatLocaleVE(Math.round(totalesProyectos.totalProyecto))} USD`
                 : periodo === 'septiembre'
-                ? `Cierre operativo de Septiembre 2026 (5 Rubros Oficiales) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
+                ? `Cierre operativo de Septiembre 2026 (5 Rubros Oficiales) · Total: $${formatLocaleVE(Math.round(totalesProyectos.totalProyecto))} USD`
                 : periodo === 'octubre'
-                ? `Octubre 2026 preliminar en curso (Compras y Despachos SIP) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
-                : `Solo compras y consumos directos de inventario SIP (Todo el Año) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
+                ? `Octubre 2026 preliminar en curso (Compras y Despachos SIP) · Total: $${formatLocaleVE(Math.round(totalesProyectos.totalProyecto))} USD`
+                : `Solo compras y consumos directos de inventario SIP (Todo el Año) · Total: $${formatLocaleVE(Math.round(totalesProyectos.totalProyecto))} USD`
               }
             </p>
           </div>
@@ -489,7 +490,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 Total Acumulado 2026
               </span>
               <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${totalAnualGlobal.toLocaleString('de-DE')} USD
+                ${formatLocaleVE(totalAnualGlobal)} USD
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">10 meses oficiales (Ene - Oct)</span>
             </div>
@@ -504,7 +505,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 </span>
               </div>
               <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${(totalesMensualesOficiales[5] || 2663899).toLocaleString('de-DE')} USD
+                ${formatLocaleVE((totalesMensualesOficiales[5] || 2663899))} USD
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">
                 {totalAnualGlobal > 0 ? (((totalesMensualesOficiales[5] || 2663899) / totalAnualGlobal) * 100).toFixed(1) : '18.1'}% del total anual consolidado
@@ -521,7 +522,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 </span>
               </div>
               <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${(totalesMensualesOficiales[9] || 2024040.10).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
+                ${formatLocaleVE((totalesMensualesOficiales[9] || 2024040.10), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">
                 {totalAnualGlobal > 0 ? (((totalesMensualesOficiales[9] || 2024040.10) / totalAnualGlobal) * 100).toFixed(1) : '13.7'}% del total anual consolidado
@@ -538,7 +539,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 </span>
               </div>
               <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${(TABLA_PPT_DISTRIBUCION_2026[0]?.total2026 || 4589214).toLocaleString('de-DE')} USD
+                ${formatLocaleVE((TABLA_PPT_DISTRIBUCION_2026[0]?.total2026 || 4589214))} USD
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block truncate" title="Materiales Directos · 10 meses auditados (Ene - Oct)">
                 Materiales Directos · 10 meses auditados (Ene - Oct)
@@ -634,13 +635,13 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                               setSelectedMesModal({ mesIndex: idx, mesNombre: MESES_NOMBRES[idx] });
                             }}
                             className="py-3.5 px-3 text-right font-mono tabular-nums text-neutral-700 cursor-pointer hover:bg-blue-100/70 hover:text-blue-900 transition-colors font-medium min-w-[95px] whitespace-nowrap"
-                            title={`Ver desglose de ${MESES_NOMBRES[idx]} (${row.categoria}: $${val.toLocaleString('de-DE')})`}
+                            title={`Ver desglose de ${MESES_NOMBRES[idx]} (${row.categoria}: $${formatLocaleVE(val)})`}
                           >
-                            ${val.toLocaleString('de-DE')}
+                            ${formatLocaleVE(val)}
                           </td>
                         ))}
                         <td className="py-3.5 px-3.5 text-right font-mono font-bold tabular-nums text-neutral-900 bg-slate-50/70 text-xs sm:text-sm min-w-[130px] whitespace-nowrap">
-                          ${row.total2026.toLocaleString('de-DE')}
+                          ${formatLocaleVE(row.total2026)}
                         </td>
                         <td className="py-3.5 px-2.5 text-right font-mono font-semibold tabular-nums text-neutral-600 text-[11px] min-w-[80px] whitespace-nowrap">
                           {pct}%
@@ -669,11 +670,11 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                     </td>
                     {totalesMensualesOficiales.map((val, idx) => (
                       <td key={idx} className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[95px] whitespace-nowrap">
-                        ${val.toLocaleString('de-DE')}
+                        ${formatLocaleVE(val)}
                       </td>
                     ))}
                     <td className="py-3.5 px-3.5 text-right font-mono text-xs sm:text-sm font-black text-slate-900 bg-slate-200/70 tabular-nums min-w-[130px] whitespace-nowrap">
-                      ${totalAnualGlobal.toLocaleString('de-DE')}
+                      ${formatLocaleVE(totalAnualGlobal)}
                     </td>
                     <td className="py-3.5 px-2.5 text-right font-mono text-slate-700 font-bold text-[11px] tabular-nums min-w-[80px] whitespace-nowrap">
                       100.00%
@@ -704,7 +705,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 Total Proyectos
               </span>
               <span className="text-base font-black font-mono text-[#0b2545] block mt-0.5 tabular-nums">
-                ${totalesProyectos.totalProyecto.toLocaleString('de-DE')} USD
+                ${formatLocaleVE(totalesProyectos.totalProyecto)} USD
               </span>
               <span className="text-[10px] text-neutral-400 mt-0.5 block">{filasFiltradasProyectos.length} cuentas activas</span>
             </div>
@@ -714,7 +715,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 Materiales Directos
               </span>
               <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.materiales.toLocaleString('de-DE')}
+                ${formatLocaleVE(totalesProyectos.materiales)}
               </span>
               <span className="text-[10px] text-blue-600 font-semibold mt-0.5 block">
                 {((totalesProyectos.materiales / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
@@ -726,7 +727,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 Servicios
               </span>
               <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.servicios.toLocaleString('de-DE')}
+                ${formatLocaleVE(totalesProyectos.servicios)}
               </span>
               <span className="text-[10px] text-orange-600 font-semibold mt-0.5 block">
                 {((totalesProyectos.servicios / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
@@ -738,7 +739,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 Mano de Obra Directa
               </span>
               <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.manoDeObra.toLocaleString('de-DE')}
+                ${formatLocaleVE(totalesProyectos.manoDeObra)}
               </span>
               <span className="text-[10px] text-emerald-600 font-semibold mt-0.5 block">
                 {((totalesProyectos.manoDeObra / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
@@ -762,7 +763,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                 Costos Indirectos
               </span>
               <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.indirectos.toLocaleString('de-DE')}
+                ${formatLocaleVE(totalesProyectos.indirectos)}
               </span>
               <span className="text-[10px] text-amber-600 font-semibold mt-0.5 block">
                 {((totalesProyectos.indirectos / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
@@ -836,29 +837,29 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.materiales > 0 ? `$${p.materiales.toLocaleString('de-DE')}` : '-'}
+                          {p.materiales > 0 ? `$${formatLocaleVE(p.materiales)}` : '-'}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.servicios > 0 ? `$${p.servicios.toLocaleString('de-DE')}` : '-'}
+                          {p.servicios > 0 ? `$${formatLocaleVE(p.servicios)}` : '-'}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.manoDeObra > 0 ? `$${p.manoDeObra.toLocaleString('de-DE')}` : '-'}
+                          {p.manoDeObra > 0 ? `$${formatLocaleVE(p.manoDeObra)}` : '-'}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[100px]">
                           {p.horasMaquina > 0 ? `$${p.horasMaquina.toLocaleString('de-DE')}` : '-'}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.indirectos > 0 ? `$${p.indirectos.toLocaleString('de-DE')}` : '-'}
+                          {p.indirectos > 0 ? `$${formatLocaleVE(p.indirectos)}` : '-'}
                         </td>
                         <td className="py-3 px-3.5 text-right font-mono font-bold tabular-nums text-slate-950 bg-slate-100/70 text-xs min-w-[130px]">
-                          ${p.totalProyecto.toLocaleString('de-DE')}
+                          ${formatLocaleVE(p.totalProyecto)}
                         </td>
                         <td className="py-3 px-2.5 text-right font-mono font-semibold text-neutral-600 text-[11px] min-w-[80px]">
                           {p.porcentaje.toFixed(2)}%
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs text-slate-700 min-w-[125px]">
                           {pObj && pObj.totalPresupuesto > 0 
-                            ? `$${pObj.totalPresupuesto.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` 
+                            ? `$${formatLocaleVE(pObj.totalPresupuesto, { maximumFractionDigits: 0 })}` 
                             : '-'}
                         </td>
                         <td className="py-3 px-3 text-center min-w-[90px]">
@@ -886,28 +887,28 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                       TOTAL GENERAL ({filasFiltradasProyectos.length} CUENTAS AUXILIARES)
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.materiales.toLocaleString('de-DE')}
+                      ${formatLocaleVE(totalesProyectos.materiales)}
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.servicios.toLocaleString('de-DE')}
+                      ${formatLocaleVE(totalesProyectos.servicios)}
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.manoDeObra.toLocaleString('de-DE')}
+                      ${formatLocaleVE(totalesProyectos.manoDeObra)}
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[100px]">
                       ${totalesProyectos.horasMaquina.toLocaleString('de-DE')}
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.indirectos.toLocaleString('de-DE')}
+                      ${formatLocaleVE(totalesProyectos.indirectos)}
                     </td>
                     <td className="py-3.5 px-3.5 text-right font-mono tabular-nums font-black text-blue-950 bg-blue-100 text-xs min-w-[130px]">
-                      ${totalesProyectos.totalProyecto.toLocaleString('de-DE')}
+                      ${formatLocaleVE(totalesProyectos.totalProyecto)}
                     </td>
                     <td className="py-3.5 px-2.5 text-right font-mono text-slate-700 font-bold text-[11px] min-w-[80px]">
                       100.00%
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono text-slate-900 font-bold text-xs min-w-[125px]">
-                      ${filasFiltradasProyectos.reduce((acc, p) => acc + (getPresupuestoPorCuenta(p.cuentaAuxiliar)?.totalPresupuesto || 0), 0).toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                      ${formatLocaleVE(filasFiltradasProyectos.reduce((acc, p) => acc + (getPresupuestoPorCuenta(p.cuentaAuxiliar)?.totalPresupuesto || 0), 0), { maximumFractionDigits: 0 })}
                     </td>
                     <td className="py-3.5 px-3 text-center font-mono text-blue-900 font-bold text-[11px] min-w-[90px]">
                       {(() => {
@@ -967,7 +968,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Proyecto</span>
                 <span className="text-lg font-black font-mono text-slate-900 block mt-0.5">
-                  ${selectedProyectoModal.totalProyecto.toLocaleString('de-DE')} <span className="text-xs text-slate-500">USD</span>
+                  ${formatLocaleVE(selectedProyectoModal.totalProyecto)} <span className="text-xs text-slate-500">USD</span>
                 </span>
                 <span className="text-[10px] text-slate-500">Cifras purificadas sin normalización</span>
               </div>
@@ -993,7 +994,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                     return (
                       <>
                         <span className="text-lg font-black font-mono text-purple-900 block mt-0.5">
-                          ${met.totalPresupuesto.toLocaleString('de-DE')} <span className="text-xs text-purple-600">USD</span>
+                          ${formatLocaleVE(met.totalPresupuesto)} <span className="text-xs text-purple-600">USD</span>
                         </span>
                         <span className="text-[10px] text-purple-800 font-bold block mt-0.5">
                           Uso: {met.porcentajeUso}% {met.oc ? `(OC: ${met.oc})` : ''}
@@ -1037,7 +1038,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                         <div className="flex items-center gap-3">
                           <span className="font-mono text-slate-500 font-medium text-[11px]">{pct}%</span>
                           <span className="font-mono font-bold text-slate-900 text-xs">
-                            ${c.monto.toLocaleString('de-DE')} USD
+                            ${formatLocaleVE(c.monto)} USD
                           </span>
                         </div>
                       </div>
@@ -1115,7 +1116,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Desembolsado en {selectedMesModal.mesNombre}</span>
                 <span className="text-xl font-black font-mono text-slate-900 block mt-0.5">
-                  ${totalesMensualesOficiales[selectedMesModal.mesIndex]?.toLocaleString('de-DE')} USD
+                  ${formatLocaleVE(totalesMensualesOficiales[selectedMesModal.mesIndex] ?? 0)} USD
                 </span>
               </div>
               <div className="text-right">
@@ -1150,7 +1151,7 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
                       <div className="flex items-center gap-3">
                         <span className="font-mono text-slate-500 text-[11px]">{pct}%</span>
                         <span className="font-mono font-bold text-slate-900 text-xs">
-                          ${montoMes.toLocaleString('de-DE')} USD
+                          ${formatLocaleVE(montoMes)} USD
                         </span>
                       </div>
                     </div>

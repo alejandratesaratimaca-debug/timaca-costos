@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -175,16 +176,16 @@ interface Props {
 }
 
 const fmtHrs = (val: number | undefined | null) =>
-  `${Math.round(Number(val || 0)).toLocaleString('en-US')} Hrs`;
+  `${formatLocaleVE(Math.round(Number(val || 0)))} Hrs`;
 
 const fmtInt = (val: number | undefined | null) =>
-  Math.round(Number(val || 0)).toLocaleString('en-US');
+  formatLocaleVE(Math.round(Number(val || 0)));
 
 const fmtRate = (val: number | undefined | null) =>
-  Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  formatLocaleVE(Number(val || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const fmtUsd = (val: number | undefined | null, decimals = 0) =>
-  `$${Number(val || 0).toLocaleString('en-US', {
+  `$${formatLocaleVE(Number(val || 0), {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}`;
@@ -418,7 +419,7 @@ export default function HorasHombreModule({
             {(data?.mesesDisponibles || []).length > 0 ? (
               data!.mesesDisponibles.map((m) => (
                 <option key={m.key} value={m.key}>
-                  {m.nombre} {m.hh > 0 ? `(${Math.round(m.hh).toLocaleString('en-US')} Hrs)` : '(Sin HH)'}
+                  {m.nombre} {m.hh > 0 ? `(${formatLocaleVE(Math.round(m.hh))} Hrs)` : '(Sin HH)'}
                 </option>
               ))
             ) : (

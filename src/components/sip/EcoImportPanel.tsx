@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import { sipApiFetch } from '../../lib/sipStaticApi';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -74,10 +75,10 @@ interface Props {
 }
 
 const fmtUsd = (v: number, dec = 2) =>
-  `$${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+  `$${formatLocaleVE(Number(v || 0), { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
 
 const fmtHrs = (v: number) =>
-  `${Math.round(Number(v || 0)).toLocaleString('en-US')} Hrs`;
+  `${formatLocaleVE(Math.round(Number(v || 0)))} Hrs`;
 
 export default function EcoImportPanel({
   compact = false,
@@ -505,12 +506,12 @@ export default function EcoImportPanel({
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
             <div>
               <div className="font-bold">
-                Carga aplicada en {commitSuccess.mesLabel}: {commitSuccess.insertedRows.toLocaleString('en-US')}{' '}
+                Carga aplicada en {commitSuccess.mesLabel}: {formatLocaleVE(commitSuccess.insertedRows)}{' '}
                 registros guardados ({fmtHrs(commitSuccess.totalHh)} · {fmtUsd(commitSuccess.totalUsd)}).
               </div>
               {commitSuccess.deletedRows > 0 && (
                 <div className="text-[11px] text-emerald-800 mt-0.5">
-                  Se reemplazaron {commitSuccess.deletedRows.toLocaleString('en-US')} filas ECO previas del rango seleccionado.
+                  Se reemplazaron {formatLocaleVE(commitSuccess.deletedRows)} filas ECO previas del rango seleccionado.
                 </div>
               )}
             </div>
@@ -568,7 +569,7 @@ export default function EcoImportPanel({
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <div className="text-[10px] font-bold uppercase text-slate-500">Filas a insertar</div>
                 <div className="text-base font-extrabold text-slate-900 tabular-nums">
-                  {preview.rowCount.toLocaleString('en-US')}
+                  {formatLocaleVE(preview.rowCount)}
                 </div>
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -612,7 +613,7 @@ export default function EcoImportPanel({
                   {preview.existingOnSameDatesRows > 0 && (
                     <div>
                       • En exactamente estas {preview.datesCount} fechas:{' '}
-                      <strong>{preview.existingOnSameDatesRows.toLocaleString('en-US')} filas</strong> (
+                      <strong>{formatLocaleVE(preview.existingOnSameDatesRows)} filas</strong> (
                       {fmtHrs(preview.existingOnSameDatesHh)}).
                     </div>
                   )}
@@ -621,7 +622,7 @@ export default function EcoImportPanel({
                     .map((m) => (
                       <div key={`${m.ano}-${m.mes}`}>
                         • Mes completo <strong className="capitalize">{m.mes} {m.ano}</strong>:{' '}
-                        <strong>{m.existingRows.toLocaleString('en-US')} filas</strong> ({fmtHrs(m.existingHh)} ·{' '}
+                        <strong>{formatLocaleVE(m.existingRows)} filas</strong> ({fmtHrs(m.existingHh)} ·{' '}
                         {fmtUsd(m.existingUsd)}).
                       </div>
                     ))}
@@ -768,7 +769,7 @@ export default function EcoImportPanel({
                 className="inline-flex items-center gap-2 rounded-lg bg-[#0f2952] text-white px-4 py-2 text-xs font-bold hover:bg-[#193d75] cursor-pointer disabled:opacity-50 shadow-xs"
               >
                 {isCommitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                Confirmar e Importar {preview.rowCount.toLocaleString('en-US')} filas
+                Confirmar e Importar {formatLocaleVE(preview.rowCount)} filas
               </button>
             </div>
           </div>

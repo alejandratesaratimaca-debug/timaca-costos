@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -191,19 +192,19 @@ const PIE_COLORS: Record<string, string> = {
 };
 
 function fmtUsd(val: number, decimals = false): string {
-  return new Intl.NumberFormat('en-US', {
+  return formatLocaleVE(val || 0, {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: decimals ? 2 : 0,
     maximumFractionDigits: decimals ? 2 : 0,
-  }).format(val || 0);
+  });
 }
 
 function fmtNum(val: number): string {
-  return new Intl.NumberFormat('en-US', {
+  return formatLocaleVE(val || 0, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(val || 0);
+  });
 }
 
 function buildSmoothPath(pts: Array<{ x: number; y: number }>, minY: number, maxY: number): string {

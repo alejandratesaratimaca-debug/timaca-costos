@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { generateMockManoObraDiaria, CUENTAS_CORTAS_MAP } from '../data/mockManoObraDiaria';
 import { RegistroManoObraDiaria } from '../types/manoObra';
@@ -605,7 +606,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
             </span>
           </div>
           <span className="text-2xl font-black font-mono tabular-nums text-neutral-900 block mt-1">
-            ${Math.round(totalMonto).toLocaleString('de-DE')} USD
+            ${formatLocaleVE(Math.round(totalMonto))} USD
           </span>
           <span className="text-[11px] text-neutral-500 mt-1 block">
             {selectedMes === 10
@@ -696,7 +697,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-bold bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg border border-purple-200">
-                  Total Acumulado (Ene - Oct): ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)).toLocaleString('de-DE')} USD
+                  Total Acumulado (Ene - Oct): ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)))} USD
                 </span>
               </div>
             </div>
@@ -729,33 +730,33 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                         {d.diasCal} días
                       </td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-800 bg-blue-50/50 whitespace-nowrap">
-                        {(personasPorMes.get(d.mesNum) || d.personas).toLocaleString('de-DE')} trab.
+                        {formatLocaleVE((personasPorMes.get(d.mesNum) || d.personas))} trab.
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-slate-700 font-medium leading-relaxed">
                         {d.dinamicaOperativa}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 bg-emerald-50/40 whitespace-nowrap">
-                        ${Math.round(d.devengoReal).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.devengoReal))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-700 whitespace-nowrap">
-                        ${Math.round(d.semRRHH).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.semRRHH))}
                       </td>
                       <td className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap ${
                         d.dif > 0 ? 'text-emerald-700' : d.dif < 0 ? 'text-amber-700' : 'text-neutral-500'
                       }`}>
-                        {d.dif > 0 ? `+$${Math.round(d.dif).toLocaleString('de-DE')}` : `-$${Math.round(Math.abs(d.dif)).toLocaleString('de-DE')}`}
+                        {d.dif > 0 ? `+$${formatLocaleVE(Math.round(d.dif))}` : `-$${formatLocaleVE(Math.round(Math.abs(d.dif)))}`}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.pellas).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.pellas))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.bg).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.bg))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.briquetas).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.briquetas))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.pmh).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.pmh))}
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-neutral-500">
                         {d.nota}
@@ -768,31 +769,31 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                     <td className="py-2.5 px-3 uppercase">TOTAL 2026</td>
                     <td className="py-2.5 px-3 text-center">273 días</td>
                     <td className="py-2.5 px-3 text-center font-mono font-black text-blue-900 bg-blue-100/70">
-                      {trabajadoresUnicosTotal.toLocaleString('de-DE')} pers.
+                      {formatLocaleVE(trabajadoresUnicosTotal)} pers.
                     </td>
                     <td className="py-2.5 px-3 text-[11px] text-slate-600 font-bold">
                       Media anual: ~396 trabajadores activos por mes
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-emerald-900 bg-emerald-100/60">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)).toLocaleString('de-DE')} USD
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)))} USD
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.semRRHH, 0)).toLocaleString('de-DE')} USD
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.semRRHH, 0)))} USD
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-600">
                       $0 USD (Exacto)
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pellas, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pellas, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.bg, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.bg, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.briquetas, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.briquetas, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pmh, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pmh, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-neutral-500 font-medium">
                       Conciliación matemática perfecta al centavo
@@ -957,7 +958,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                     <div className="flex items-center justify-between text-[10px] text-neutral-500 mt-1">
                       <span>{c.registrosCount} pagos</span>
                       <strong className="font-mono text-emerald-700">
-                        ${Math.round(c.montoTotal).toLocaleString('de-DE')} USD
+                        ${formatLocaleVE(Math.round(c.montoTotal))} USD
                       </strong>
                     </div>
                   </button>
@@ -994,7 +995,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                             conPago ? 'bg-emerald-200 text-emerald-900' : 'bg-slate-100 text-slate-600'
                           }`}>
-                            {conPago ? `Nómina: $${Math.round(conPago.montoTotal).toLocaleString('de-DE')} USD` : pmh.estado}
+                            {conPago ? `Nómina: $${formatLocaleVE(Math.round(conPago.montoTotal))} USD` : pmh.estado}
                           </span>
                         </div>
                         <p className="text-[10px] text-slate-700 font-medium line-clamp-2 mt-1" title={pmh.nombre}>
@@ -1054,7 +1055,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                       </td>
 
                       <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-neutral-900 bg-emerald-50/30 whitespace-nowrap">
-                        ${Math.round(r.totalPagarUsd).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(r.totalPagarUsd))}
                       </td>
 
                       <td className="py-2 px-3 text-[10px] font-mono text-neutral-500 whitespace-nowrap truncate max-w-[200px]" title={r.sourceFile}>
@@ -1069,7 +1070,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                       TOTAL CONSOLIDADO ({registrosFiltrados.length} ASIGNACIONES):
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-sm text-emerald-800 bg-emerald-100/60 whitespace-nowrap min-w-[140px] font-black">
-                      ${Math.round(totalMonto).toLocaleString('de-DE')} USD
+                      ${formatLocaleVE(Math.round(totalMonto))} USD
                     </td>
                     <td></td>
                   </tr>

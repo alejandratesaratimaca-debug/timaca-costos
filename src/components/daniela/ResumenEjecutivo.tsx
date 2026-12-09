@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -174,12 +175,12 @@ const SERIES_META: Array<{
 ];
 
 function fmtUsd(val: number, decimals = false): string {
-  return new Intl.NumberFormat('en-US', {
+  return formatLocaleVE(val || 0, {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: decimals ? 2 : 0,
     maximumFractionDigits: decimals ? 2 : 0,
-  }).format(val || 0);
+  });
 }
 
 export function buildSmoothPath(
