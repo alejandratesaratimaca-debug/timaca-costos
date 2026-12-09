@@ -22,15 +22,19 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | D15 | **MOD = pagado (D3) solo de julio de 2026 en adelante.** Hasta junio manda la MOD del Master. Resuelve P10. | 2026-12-09 |
 | D16 | El Master debe **cuadrar con la presentación de junio** (enero a junio de 2026). Se usan solo la presentación y el Master. Los ajustes por mes, cuenta y categoría están en `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` (solo local). Junio: reparto aprobado por el equipo. Enero a mayo: mismo método, aprobado. | 2026-12-09 |
 | D17 | **Las cifras no se suben al repositorio** (es público). Viven en `datos_fuente/` de cada PC: `LINEA_BASE.md`, los Excel de conciliación y el CSV de ajustes. | 2026-12-09 |
+| D18 | **Prorrateo de Costos Indirectos:** desde julio de 2026, la base es la **MOD pagada** del mes (el archivo de nómina pagada está en Drive). Hasta junio se mantiene lo del Master (D11). Resuelve P1. | 2026-12-09 |
+| D19 | Sincronizar un precio SIP con la última OC **no recalcula meses cerrados**. Resuelve P2. | 2026-12-09 |
+| D20 | **Rol Gerencia:** lo tienen las 3 usuarias (Alejandra, Daniela y Jessica) para ver el sistema como la gerencia, sin perder su rol actual de edición. Resuelve P4. | 2026-12-09 |
+| D21 | **Proyectos detallados en el informe de Externos:** rotan cada mes. Se detallan los proyectos **activos (con imputación) en el mes** del informe. Resuelve P5. | 2026-12-09 |
 
 ## Pendientes: preguntar antes de implementar
 | ID | Pregunta | Respuesta |
 |---|---|---|
-| P1 | Base del prorrateo de Costos Indirectos: ¿se mantiene la actual o pasa a MOD pagada (D3)? | |
-| P2 | ¿La sincronización de precios SIP recalcula meses cerrados? Por defecto, no. | |
+| P1 | ~~Base del prorrateo de Costos Indirectos~~ | Resuelta por D18 |
+| P2 | ~~¿La sincronización de precios SIP recalcula meses cerrados?~~ | Resuelta por D19 |
 | P3 | ~~Fecha de cierre por mes~~ | Definida por D14 |
-| P4 | ¿Qué usuarios tendrán rol Gerencia? | |
-| P5 | Proyectos que se detallan en el informe de Externos: automático (top 80 %, máx. 3) o elegidos cada mes. | |
+| P4 | ~~Usuarios con rol Gerencia~~ | Resuelta por D20 |
+| P5 | ~~Proyectos que se detallan en el informe de Externos~~ | Resuelta por D21 |
 | P6 | ~~¿Contra qué se valida junio?~~ | Resuelta por D12 |
 | P7 | ~~Fuente oficial de los totales de Externos~~ | Resuelta por D11 |
 | P8 | ~~Normalizaciones~~ | Resuelta por D13 |

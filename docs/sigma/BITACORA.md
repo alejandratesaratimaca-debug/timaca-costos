@@ -134,3 +134,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: Preview de Vercel de `reestructuracion-sigma`.
 - Diferencias vs. línea base: ninguna (las verificó la Etapa 1 bloque por bloque).
 - Pendientes: Alejandra aplica en Supabase la migración `20261209_sigma_cierres_y_nombres_cortos.sql` cuando el equipo lo apruebe. Queda habilitada la Etapa 2 (dependencias 1 y 1B cerradas).
+
+## 2026-12-09 · Decisiones D18–D21 · Jessica, con apoyo de Claude
+- Qué cambió: se respondieron P1 (prorrateo con MOD pagada desde julio), P2 (no se recalculan meses cerrados), P4 (rol Gerencia para las 3 usuarias) y P5 (los proyectos del informe rotan según los activos del mes).
+- Archivos: `docs/sigma/DECISIONES.md`.
+- Cómo probar: no aplica.
+- Diferencias vs. línea base: no aplica.
+- Pendientes: ninguna pregunta abierta en `DECISIONES.md`.
