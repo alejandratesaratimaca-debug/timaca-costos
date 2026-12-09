@@ -8,6 +8,11 @@ import {
   fetchLiveCuentasAuxiliares
 } from './_sipLiveHelper.js';
 import { getDriveCostos } from './_driveCostosHelper.js';
+import {
+  authorizePreliminarSync,
+  runPreliminarSync,
+  getPreliminarStatus,
+} from './_preliminarSyncHelper.js';
 
 const CDN_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CDN_CACHE_ENTRIES = 8;
@@ -499,6 +504,37 @@ export default async function handler(req, res) {
         res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
       }
       return res.status(200).json(data);
+    }
+
+    // L2. SINCRONIZACIÓN INCREMENTAL DRIVE + SIP -> SUPABASE (Etapa 2B)
+    if (pathname === 'preliminar/status' && req.method === 'GET') {
+      const auth = await authorizePreliminarSync(req);
+      if (!auth.ok) {
+        return res.status(auth.status).json({ ok: false, error: auth.error });
+      }
+      const statusData = await getPreliminarStatus();
+      return res.status(statusData.configMissing ? 500 : 200).json(statusData);
+    }
+
+    if (pathname === 'preliminar/sync' && req.method === 'POST') {
+      const auth = await authorizePreliminarSync(req);
+      if (!auth.ok) {
+        return res.status(auth.status).json({ ok: false, error: auth.error });
+      }
+      let bodyObj = {};
+      if (req.body && typeof req.body === 'object') {
+        bodyObj = req.body;
+      } else if (typeof req.body === 'string' && req.body.trim()) {
+        try { bodyObj = JSON.parse(req.body); } catch {}
+      }
+      const result = await runPreliminarSync({
+        origen: auth.origen,
+        usuario: auth.usuario,
+        force: Boolean(bodyObj.force || query.force === '1'),
+        maxFiles: Number(bodyObj.maxFiles || query.maxFiles || 12),
+        fileMetadata: bodyObj.fileMetadata && typeof bodyObj.fileMetadata === 'object' ? bodyObj.fileMetadata : {},
+      });
+      return res.status(result.status || 200).json(result);
     }
 
     // M. DANIELA / INTERNOS & GRÚAS (Opcional proxy a túnel vivo si DANIELA_TUNNEL_URL está configurado, o redirección a snapshot estático CDN)
