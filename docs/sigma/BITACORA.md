@@ -43,7 +43,7 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
   - El Excel no se sube.
 - Archivos: `docs/sigma/FUENTE_MASTER.md`, `docs/sigma/LINEA_BASE.md`, `docs/sigma/DECISIONES.md`, `docs/sigma/CONTEXTO.md`, `AGENTS.md`, `.gitignore`.
 - Cómo probar: con el Excel en `datos_fuente/`, recalcular los totales de §4 de `FUENTE_MASTER.md`.
-- Diferencias vs. línea base: el Master supera al Tablero en 1.783.631 USD de enero a junio de 2026 (§9).
+- Diferencias vs. línea base: el Master supera al Tablero de enero a junio de 2026 (ver `datos_fuente/LINEA_BASE.md` §9).
 - Pendientes: P7 (fuente oficial y tratamiento de las normalizaciones) y decidir si se cargan las 403 filas de 2023.
 
 ## 2026-12-09 · Decisión de fuente oficial · Jessica, con apoyo de Claude
@@ -67,5 +67,16 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
   - Se abrió P11: falta el archivo fuente de la presentación.
 - Archivos: `docs/sigma/DECISIONES.md`, `docs/sigma/LINEA_BASE.md`.
 - Cómo probar: no aplica.
-- Diferencias vs. línea base: junio, Master frente a la presentación: +14.371 USD (§10).
+- Diferencias vs. línea base: junio, Master frente a la presentación (ver `datos_fuente/LINEA_BASE.md` §10).
 - Pendientes: P11, y luego las líneas de "Ajuste de conciliación" de junio en la Etapa 1B.
+
+## 2026-12-09 · Cifras fuera del repositorio y conciliación de enero a junio · Jessica, con apoyo de Claude
+- Qué cambió:
+  - A pedido del equipo, se sacaron las cifras de los documentos del repositorio. Ahora están en `datos_fuente/LINEA_BASE.md` (solo local).
+  - Se calcularon los ajustes de conciliación de enero a junio con la presentación (D16): `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` y el Excel de conciliación, ambos solo locales.
+  - Los ajustes de junio quedaron aprobados.
+  - Se actualizaron `LINEA_BASE.md` (ahora un índice), `FUENTE_MASTER.md`, `CONTEXTO.md`, `DECISIONES.md` y `AGENTS.md`.
+- Archivos: `docs/sigma/*`, `AGENTS.md`.
+- Cómo probar: no aplica.
+- Diferencias vs. línea base: no aplica.
+- Pendientes: las cifras anteriores siguen en el historial de GitHub mientras el repositorio sea público.

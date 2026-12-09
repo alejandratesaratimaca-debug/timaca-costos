@@ -148,7 +148,7 @@ SIGMA
 - Antes de reemplazar un filtro existente, comprueba que el resultado sea idéntico.
 
 ### §4.3 Formato
-- Formato venezolano: `1.234.567` y `65,4 %`. Hoy se mezclan `$475,060`, `$262.849 USD` y `2.090`.
+- Formato venezolano: `1.234.567` y `65,4 %`. Hoy se mezclan formatos con coma y con punto de miles, y con y sin "USD".
 - Montos en USD sin decimales en tarjetas y tablas; el botón ".00 Decimales" muestra 2 decimales con coma.
 - Nunca "%%".
 - Variaciones con ▲ / ▼; en pantalla, ▲ en rojo (el costo sube) y ▼ en verde.
@@ -333,7 +333,7 @@ Objetivo: revisar **todo** el catálogo y verificar que cada precio SIP esté si
 1. Seleccionar Año, Mes o Período y el tipo de informe: Proyectos Externos, Proyectos Internos o **ambos** con el mismo período.
 2. Elegir los proyectos a detallar (P5).
 3. **Vista previa** lámina por lámina, con cuadros de comentario editables.
-   - Los cuadros se prellenan solo con **reglas verificables**, por ejemplo: "Servicios Directos ▲ 1.320 %: ítem principal Importación de la caldera, TTE-C-0694, 1.339.345 USD".
+   - Los cuadros se prellenan solo con **reglas verificables**, por ejemplo: "Servicios Directos ▲ {variación}: ítem principal {ítem}, {cuenta}, {monto}".
    - **No se inventan explicaciones.** Si no hay información, el cuadro dice "Información no disponible".
    - Los comentarios se guardan por mes.
 4. Generar y descargar `.pptx` **editable**: títulos, textos y tablas reales y gráficos nativos, sin láminas convertidas en imagen.
@@ -433,8 +433,8 @@ Se aplican los parámetros de §10.2 salvo donde la plantilla de Internos difier
 
 ### §10.6 Errores de la plantilla de junio que no se repiten
 - En la lámina 3, la segunda tarjeta dice "Total Jun" pero muestra la variación: debe decir "Variación {Mes}". La leyenda de barras "May / May" debe ser "{mes anterior} / {mes actual}".
-- En la lámina 2, la línea marca 2.730.309 en junio y la tabla 2.720.461. Gráfico y tabla deben salir del mismo cálculo.
-- Etiquetas de gráficos en `2,567,942` y tablas en `2.567.942`: todo va en formato venezolano.
+- En la lámina 2, la línea y la tabla de junio no dan el mismo total. Gráfico y tabla deben salir del mismo cálculo.
+- Las etiquetas de los gráficos usan coma de miles y las tablas punto: todo va en formato venezolano.
 
 ### §10.7 Validación antes de entregar un informe
 - Los importes coinciden con SIGMA.
@@ -463,9 +463,7 @@ Se aplican los parámetros de §10.2 salvo donde la plantilla de Internos difier
 3. Totales antes y después: iguales, salvo los cambios aprobados (D3), que se documentan con su conciliación.
 4. En cualquier KPI, el doble clic abre un detalle que cuadra exactamente.
 5. No se pierden datos ni filtros al cambiar de sección. Las exportaciones funcionan.
-6. **Prueba de junio 2026, Proyectos Externos.** Por D12 se valida contra el **Master**: Materiales 480.876 · Servicios 1.645.192 · MOD 202.303 · HM 69.063 · Indirectos 185.129 · **Total 2.582.563** (`LINEA_BASE.md` §9). Las cifras de abajo son las de la presentación, solo como referencia:
-   - Materiales 469.382 · Servicios 1.637.468 · HM 55.854 · Indirectos 185.129.
-   - MOD (220.109 en el informe) y Total (2.567.942) solo pueden variar por D3, con la conciliación a la vista.
+6. **Prueba de junio 2026, Proyectos Externos:** el resultado (Master + ajustes de conciliación, D16) debe coincidir con la presentación de junio por categoría y por proyecto. Las cifras están en `datos_fuente/LINEA_BASE.md` §12 y §13 (solo local).
 7. Se genera un informe de prueba de cada tipo. Se compara visualmente con las plantillas de junio, debe abrir en PowerPoint sin reparaciones y los gráficos deben ser editables.
 8. El rol Gerencia no ve SIP · Uso interno.
 9. Se documentan los componentes modificados.
@@ -474,7 +472,7 @@ Se aplican los parámetros de §10.2 salvo donde la plantilla de Internos difier
 ---
 
 ## §13. Hallazgos y datos pendientes
-- **TTE-C-0706 (Línea 1 Pellas):** la ficha del proyecto muestra $71 de MOD en octubre porque suma solo vales SIP, y la MOD no pasa por vales. No es un error de mapeo: es una tercera fuente de datos (`DIAGNOSTICO.md` §1.4).
+- **TTE-C-0706 (Línea 1 Pellas):** la ficha del proyecto muestra una MOD casi nula en octubre porque suma solo vales SIP, y la MOD no pasa por vales. No es un error de mapeo: es una tercera fuente de datos (`DIAGNOSTICO.md` §1.4).
 - El botón "Solo Proyectos Externos" de Horas Máquina muestra el total de Materiales (`LINEA_BASE.md` §8).
 - Aparecen "%%" en las tarjetas de la ficha de proyecto y hay formatos de número mezclados.
 - Hay textos cortados: "Acum 2026: $14,403,…" y "Planta de …".

@@ -26,31 +26,18 @@
 | Período | `Año` · `Nombre del mes` |
 | Datos personales (**no publicar**) | `Apellidos y Nombres` · `Cargo` · `Supervisor` · `solicitante` |
 
-## 4. Cobertura (USD, todas las clasificaciones)
-| Año | Filas | Externo | Interno | Mantto Flota (OPEX) | Mantto Infraestructura (OPEX) | Admon | Socio | Otros-Otros | Total |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2023 | 403 | 63.507 | — | 9.473 | 3.334 | 62.705 | 1.001 | 8 | 140.028 |
-| 2024 | 21.726 | 5.192.997 | 325.734 | 202.420 | 186.378 | 250.709 | 10.572 | 1.509 | 6.170.319 |
-| 2025 | 43.418 | 9.249.605 | 851.656 | 522.226 | 271.951 | 509.573 | 14.469 | — | 11.419.480 |
-| 2026 (ene–jun) | 50.529 | 9.936.728 | 1.152.999 | 510.052 | 469.930 | 328.315 | 4.269 | 5.600 | 12.407.896 |
-
-### Proyectos Externos por categoría
-| Año | Materiales Directos | Servicios Directos | Mano de Obra Directa | Horas Máquina | Costos Indirectos | Total Externos |
-|---|---:|---:|---:|---:|---:|---:|
-| 2024 | 2.120.721 | 3.056.984 | 15.291 | — | — | 5.192.997 |
-| 2025 | 4.805.994 | 1.249.905 | 1.487.259 | 199.528 | 1.506.918 | 9.249.605 |
-| 2026 (ene–jun) | 4.201.962 | 2.489.651 | 1.530.960 | 661.628 | 1.052.527 | 9.936.728 |
-
-**Observaciones:**
+## 4. Cobertura
+- Años: 2023 (403 filas sueltas), 2024, 2025 y enero a junio de 2026. Las filas y los montos por año y clasificación están en `datos_fuente/LINEA_BASE.md` §11 (solo local).
 - **2024 está incompleto para Externos:** no tiene Horas Máquina ni Costos Indirectos, y la MOD es casi nula.
-- Hay 403 filas de 2023. Hay que decidir si se cargan.
+- Hay que decidir si se cargan las filas de 2023.
 - Todas las cuentas de Externos son `TTE-C-`.
 - 2.535 filas son "Normalización" (con tres formas de escritura) y 11 son "MANUAL". Hay que unificar el texto al cargar.
-- En 2025, el sistema tiene 9.100.565 USD de Externos (`realConsolidado2025Externos.ts`) y el Master da 9.249.605 USD: 149.040 USD de diferencia.
+- El total 2025 de Externos del Master no coincide con el que tiene hoy el sistema (`realConsolidado2025Externos.ts`). La diferencia está en `datos_fuente/LINEA_BASE.md` §11.
 
 ## 5. Reglas de carga (para la Etapa 4)
 1. Leer solo la hoja `Unificada`. Mapear `Tipo` a las 5 categorías oficiales ("Servicios" → Servicios Directos y "Horas Maquina" → Horas Máquina) y `Datos.Tipo Costo` a la clasificación.
 2. Las filas de "Normalización" se conservan y quedan marcadas; cómo se presentan (sumadas o como línea "Ajuste") se decide con P8. Hoy el sistema las excluye (`isNormalizacion`) y el Master las suma.
 3. **Sin datos personales en archivos públicos:** las columnas de personas no van a `public/data/` ni a `src/data/`. Para MOD se cargan agregados por cuenta, mes y semana. El detalle por trabajador queda fuera mientras el repositorio y la web sean públicos.
-4. Antes de cargar, se hace una corrida en seco: totales por año, mes y categoría comparados con las tablas de este documento y con `LINEA_BASE.md` §9. Se carga solo con aprobación.
-5. Por D11, para los meses hasta junio de 2026 el Master **reemplaza como fuente oficial** a las tablas actuales (`TABLA_PPT_DISTRIBUCION_2026`, `MATRIZ_REAL_PROYECTOS_MENSUAL_2026`). Esas tablas no se borran: quedan como referencia interna. Los totales oficiales deben coincidir al centavo con §4 de este documento y con `LINEA_BASE.md` §9.
+4. Antes de cargar, se hace una corrida en seco: totales por año, mes y categoría comparados con `datos_fuente/LINEA_BASE.md` §9 y §11. Se carga solo con aprobación.
+5. **Conciliación (D16):** después de cargar el Master, se aplican las líneas de `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` (solo local) como registros marcados "Ajuste de conciliación". Con ellas, enero a junio de 2026 coincide con la presentación de junio.
+6. Por D11, para los meses hasta junio de 2026 el Master **reemplaza como fuente oficial** a las tablas actuales (`TABLA_PPT_DISTRIBUCION_2026`, `MATRIZ_REAL_PROYECTOS_MENSUAL_2026`). Esas tablas no se borran: quedan como referencia interna. Los totales oficiales, con los ajustes de conciliación, deben coincidir con `datos_fuente/LINEA_BASE.md` §12.

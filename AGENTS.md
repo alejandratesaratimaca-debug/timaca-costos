@@ -8,7 +8,7 @@ SIGMA – Sistema de Gestión y Auditoría de Costos TIMACA. React + TypeScript 
 - Mapa del código: `docs/sigma/DIAGNOSTICO.md`. Úsalo en vez de explorar todo el repositorio.
 
 ## Archivos locales (no se suben al repositorio)
-El repositorio es **público**. Las plantillas PPT y las capturas con cifras viven **solo en la PC de cada una**: `templates/` (las 2 presentaciones de junio), `docs/sigma/referencias/` (pizarra y capturas) y `datos_fuente/` (Master Unificado, con datos personales). Las tres carpetas están en `.gitignore`. Nunca subas archivos con cifras, contraseñas ni datos de personal. Si una etapa necesita una plantilla que no está en tu PC, pídela al usuario.
+El repositorio es **público**. Las plantillas PPT y las capturas con cifras viven **solo en la PC de cada una**: `templates/` (las 2 presentaciones de junio), `docs/sigma/referencias/` (pizarra y capturas) y `datos_fuente/` (Master Unificado, `LINEA_BASE.md` con todas las cifras, Excel de conciliación y `AJUSTES_CONCILIACION_2026_ENE_JUN.csv`). Las tres carpetas están en `.gitignore`. **Nunca subas cifras de costos, contraseñas ni datos de personal**: ni en archivos, ni en mensajes de commit, ni en pull requests (D17). Si una etapa necesita una plantilla que no está en tu PC, pídela al usuario.
 
 ## Documentos previos del repositorio
 `PROMPT_CONTINUACION_ANTIGRAVITY_TIMACA.md`, `RESUMEN_SISTEMA_WEB_TIMACA_DANIELA.md` e `INTEGRACION_DOTACION.md` contienen reglas de negocio vigentes. Respétalas. Si contradicen a `CONTEXTO.md`, pregunta antes de decidir. La raíz del repositorio tiene cientos de scripts sueltos (`check_*`, `audit_*`, `patch_*`…): no los recorras salvo que la etapa lo requiera; `DIAGNOSTICO.md` indica cuáles importan.
@@ -20,7 +20,7 @@ El repositorio es **público**. Las plantillas PPT y las capturas con cifras viv
 | `DECISIONES.md` | Decisiones aprobadas (D) y pendientes (P). No las cambies; si una pendiente te bloquea, pregunta. |
 | `PLAN.md` | Etapas, dependencias, responsable, estado, rama, archivos en uso y solicitudes. |
 | `BITACORA.md` | Registro de cambios. Solo se agregan entradas al final; nunca se borra nada. |
-| `LINEA_BASE.md` | Totales antes de la reestructuración, para comparar. |
+| `LINEA_BASE.md` | Índice. Las cifras están en `datos_fuente/LINEA_BASE.md` (solo local). |
 | `DIAGNOSTICO.md` | Mapa de la arquitectura actual. |
 
 ## Protocolo de cada etapa

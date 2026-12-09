@@ -20,7 +20,8 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | D13 | **Normalizaciones:** se muestran como una línea **"Ajuste"** aparte, sumada al total, como en los informes ("Total mes" + "Total Ajuste" = "Total"). Resuelve P8. | 2026-12-09 |
 | D14 | **De julio de 2026 en adelante:** un mes pasa a **Cerrado** cuando se carga su Master aprobado por la gerencia. Mientras tanto, SIGMA lo muestra como **Preliminar (uso interno)**. Resuelve P9 y define P3: la fecha de cierre es la de carga del Master aprobado. | 2026-12-09 |
 | D15 | **MOD = pagado (D3) solo de julio de 2026 en adelante.** Hasta junio manda la MOD del Master. Resuelve P10. | 2026-12-09 |
-| D16 | El Master debe **cuadrar con la presentación de junio**. La diferencia está explicada en `LINEA_BASE.md` §10. El cuadre exacto se hará con el archivo fuente de la presentación (P11). Mientras tanto, las cifras de la presentación de junio son las de referencia para junio. | 2026-12-09 |
+| D16 | El Master debe **cuadrar con la presentación de junio** (enero a junio de 2026). Se usan solo la presentación y el Master. Los ajustes por mes, cuenta y categoría están en `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` (solo local). Junio: reparto aprobado por el equipo. Enero a mayo: mismo método, aprobado. | 2026-12-09 |
+| D17 | **Las cifras no se suben al repositorio** (es público). Viven en `datos_fuente/` de cada PC: `LINEA_BASE.md`, los Excel de conciliación y el CSV de ajustes. | 2026-12-09 |
 
 ## Pendientes: preguntar antes de implementar
 | ID | Pregunta | Respuesta |
@@ -35,4 +36,4 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | P8 | ~~Normalizaciones~~ | Resuelta por D13 |
 | P9 | ~~Cifra oficial desde julio~~ | Resuelta por D14 |
 | P10 | ~~Alcance de D3 frente a D11~~ | Resuelta por D15 |
-| P11 | Para cuadrar exactamente el Master con la presentación de junio, hace falta el archivo que alimenta las tablas de la presentación: `Dashboard - Proyectos Externos.xlsx` (en `\\dc01timaca\Costos\Costos Master\1 Informe\`). Se guarda solo en `datos_fuente/`. | |
+| P11 | ~~Aprobar la conciliación y extenderla a enero–mayo~~ | Resuelta por D16 |
