@@ -141,3 +141,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: no aplica.
 - Diferencias vs. línea base: no aplica.
 - Pendientes: ninguna pregunta abierta en `DECISIONES.md`.
+
+## 2026-12-09 · Corrección de inicio de sesión Supabase Auth · Alejandra
+- Qué cambió:
+  - Se corrigió el fallo en `src/lib/auth.ts` donde `supabase.rpc('sigma_marcar_acceso').catch(...)` lanzaba `TypeError` porque `PostgrestBuilder` no expone `.catch()`, bloqueando cualquier inicio de sesión con contraseñas de Supabase Auth.
+  - Se hizo compatible `perfilAUsuario`, `cargarPerfil` y `restaurarSesion` con las columnas actuales de `public.sigma_perfiles` en `timaca-suite-v2` sin alterar tablas ni columnas de Supabase.
+  - Se eliminó el respaldo local con contraseña fija en `src/lib/auth.ts` y la restauración de sesión desde `localStorage` sin sesión activa en Supabase Auth (esto también habilita la sesión `authenticated` necesaria para leer las tablas `sigma_oficial_*` de la Etapa 1B).
+  - En el panel de Supabase (`timaca-suite-v2`) se desactivó el registro público, se crearon las 3 cuentas del equipo con contraseñas nuevas y se cargaron sus perfiles en `public.sigma_perfiles`.
+- Archivos: `src/lib/auth.ts`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de Vercel de la rama `fix-auth-supabase`, iniciar sesión con el correo registrado en Supabase Auth y la nueva contraseña; comprobar que la clave anterior ya no permite entrar y que recargar la página conserva la sesión.
+- Diferencias vs. línea base: no aplica (solo autenticación; no modifica cifras ni consultas de costos).
+- Pendientes: alinear columnas faltantes de `public.sigma_perfiles` (`correo`, `estado`, `permisos`, `rol_dotacion`) mediante migración aditiva aprobada en Etapa 10, y decidir entre las tres si este arreglo puntual se lleva luego a `main`.
