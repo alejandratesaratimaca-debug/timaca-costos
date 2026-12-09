@@ -90,3 +90,35 @@ Estas pantallas calculan sus números en el momento, con datos de Drive o de JSO
 | Costos Indirectos · "Total General TIMACA" | | | Por completar |
 | Ficha del proyecto TTE-C-0706 · Costo total ejecutado | 250.255 | Matriz oct: 792.850 | **Tercera fuente:** la ficha (`ProyectosView` → `sipDataService`) suma solo vales SIP |
 | Ficha del proyecto TTE-C-0706 · MOD | 71 | Matriz oct: 131.190 | La MOD no pasa por vales SIP; por eso la ficha casi no la muestra. No es un error de mapeo de nómina |
+
+## 9. Master Unificado frente al sistema (Externos, enero a junio de 2026)
+Fuente: `datos_fuente/Master_Unificado_Junio_2026.xlsx`, hoja `Unificada` (ver `FUENTE_MASTER.md`).
+
+| Categoría | Ene | Feb | Mar | Abr | May | Jun | Total ene–jun |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Materiales Directos | 1.204.740 | 888.379 | 846.359 | 480.039 | 301.568 | 480.876 | 4.201.962 |
+| Servicios Directos | 144.566 | 178.897 | 296.831 | 108.933 | 115.232 | 1.645.192 | 2.489.651 |
+| Mano de Obra Directa | 312.530 | 269.666 | 255.366 | 229.531 | 261.564 | 202.303 | 1.530.960 |
+| Horas Máquina | 145.113 | 113.686 | 149.030 | 55.110 | 129.625 | 69.063 | 661.628 |
+| Costos Indirectos | 171.125 | 171.125 | 171.125 | 173.433 | 180.590 | 185.129 | 1.052.527 |
+| **Total Master** | **1.978.074** | **1.621.753** | **1.718.712** | **1.047.047** | **988.579** | **2.582.563** | **9.936.728** |
+| Total Tablero (sistema) | 1.027.830 | 1.250.858 | 1.399.893 | 1.009.467 | 874.248 | 2.590.801 | 8.153.097 |
+| Diferencia Master − Tablero | +950.244 | +370.895 | +318.819 | +37.580 | +114.331 | −8.238 | +1.783.631 |
+| De la diferencia: filas "Normalización" | 588.207 | 200.701 | 193.871 | 106.992 | 1.874 | 250 | 1.091.895 |
+
+Diferencia por categoría (Master − Tablero):
+
+| Categoría | Ene | Feb | Mar | Abr | May | Jun |
+|---|---:|---:|---:|---:|---:|---:|
+| Materiales Directos | +936.095 | +356.435 | +281.015 | +15.028 | +117.879 | +7.528 |
+| Servicios Directos | +16.421 | +16.811 | +65.965 | +17.528 | +39.498 | +5.860 |
+| Mano de Obra Directa | 0 | 0 | 0 | 0 | 0 | 0 |
+| Horas Máquina | 0 | 0 | 0 | 0 | 0 | 0 |
+| Costos Indirectos | −2.272 | −2.351 | −28.162 | +5.023 | −43.046 | −21.626 |
+
+**Lectura:**
+- La MOD y las Horas Máquina coinciden exactamente con el sistema.
+- La diferencia está en Materiales (sobre todo de enero a marzo), en Servicios y en Costos Indirectos.
+- Casi dos tercios de la diferencia (1.091.895 USD) son filas de "Normalización", que el sistema excluye y el Master suma.
+- El resto todavía no tiene explicación y debe revisarse antes de elegir la fuente oficial (P7).
+- En junio, el Master da 2.582.563 USD, el informe 2.567.942 USD y el Tablero 2.590.801 USD.

@@ -20,6 +20,7 @@ Actúa como arquitecto de software senior, especialista en UX/UI para sistemas E
 - `docs/sigma/referencias/`: foto de la pizarra con la estructura acordada y capturas del estado actual.
 - `templates/6 Informe Costos Jun 2026 - Proyectos Externo.pptx`
 - `templates/6 Informe Costos Jun 2026 - Proyectos Internos.pptx`
+- `datos_fuente/Master_Unificado_Junio_2026.xlsx`: fuente del histórico (ver `docs/sigma/FUENTE_MASTER.md`).
 
 Los archivos de `templates/` no se modifican nunca y no se suben al repositorio.
 

@@ -28,3 +28,4 @@ scripts/tunel-sip/*.log
 # SIGMA · archivos solo locales (plantillas PPT y capturas con cifras; no se suben)
 templates/
 docs/sigma/referencias/
+datos_fuente/

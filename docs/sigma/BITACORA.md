@@ -33,3 +33,15 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
   - Alejandra completa §8 de `LINEA_BASE.md` con lo que ve en pantalla.
   - Las tres revisan la etapa y responden P1 a P7, sobre todo P7, que bloquea la Etapa 2.
   - Los riesgos de seguridad y privacidad (repositorio público) se comunicaron por privado.
+
+## 2026-12-09 · Etapa 0 (Master Unificado) · Jessica, con apoyo de Claude
+- Qué cambió:
+  - Se documentó el Master Unificado en `FUENTE_MASTER.md` (hojas, columnas, cobertura y reglas de carga).
+  - Se agregó la comparación Master frente al sistema en `LINEA_BASE.md` §9.
+  - Se ajustaron D9 y P7 en `DECISIONES.md`.
+  - Se agregó `datos_fuente/` a `.gitignore` y se mencionó en `AGENTS.md` y en `CONTEXTO.md`.
+  - El Excel no se sube.
+- Archivos: `docs/sigma/FUENTE_MASTER.md`, `docs/sigma/LINEA_BASE.md`, `docs/sigma/DECISIONES.md`, `docs/sigma/CONTEXTO.md`, `AGENTS.md`, `.gitignore`.
+- Cómo probar: con el Excel en `datos_fuente/`, recalcular los totales de §4 de `FUENTE_MASTER.md`.
+- Diferencias vs. línea base: el Master supera al Tablero en 1.783.631 USD de enero a junio de 2026 (§9).
+- Pendientes: P7 (fuente oficial y tratamiento de las normalizaciones) y decidir si se cargan las 403 filas de 2023.
