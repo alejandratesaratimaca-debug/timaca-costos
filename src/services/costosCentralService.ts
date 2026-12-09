@@ -629,7 +629,7 @@ async function obtenerRegistrosPreliminaresMes(
   const out: ExploradorRegistroFuente[] = [];
   let hasHmEnUnificada = false;
   let hasIndEnUnificada = false;
-  let hasModEnUnificada = false;
+  let modUsdEnUnificada = 0;
 
   for (const { mesArchivo, items } of cargas) {
     for (const r of items) {
@@ -644,7 +644,12 @@ async function obtenerRegistrosPreliminaresMes(
       if (cat === 'Mano de Obra Directa') {
         const fechaPagoMes = r.fecha && /^\d{4}-\d{2}/.test(r.fecha) ? Number(r.fecha.slice(5, 7)) : mesArchivo;
         if (fechaPagoMes !== mes) continue;
-        hasModEnUnificada = true;
+        // En octubre unificada_octubre.json tiene solo 7 filas ($71) incompletas; se usa la nómina de octubre (D15)
+        if (mes === 10) {
+          modUsdEnUnificada += Number(r.total_usd) || 0;
+          continue;
+        }
+        modUsdEnUnificada += Number(r.total_usd) || 0;
       } else {
         // Las demás categorías pertenecen al archivo del mes consultado
         if (mesArchivo !== mes) continue;
@@ -686,7 +691,7 @@ async function obtenerRegistrosPreliminaresMes(
   // Complementar desde las fuentes actuales existentes (MOD pagada oct + Matriz actual HM/Indirectos).
   const permiteExterno = !clasifs || clasifs.includes('Externo');
   if (permiteExterno && mes === 10) {
-    if (!hasModEnUnificada) {
+    if (modUsdEnUnificada < 1000) {
       const modOct = await cargarOctubreMod();
       for (const r of modOct) {
         const cta = r.cuentaAuxiliar || 'Sin cuenta';
