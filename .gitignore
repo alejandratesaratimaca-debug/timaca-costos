@@ -29,3 +29,6 @@ scripts/tunel-sip/*.log
 templates/
 docs/sigma/referencias/
 datos_fuente/
+
+# Respaldos locales (pueden tener cifras; nunca subirlos, D17)
+*.bak
