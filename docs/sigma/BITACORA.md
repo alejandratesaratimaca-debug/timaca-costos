@@ -87,3 +87,16 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: no aplica (documentación).
 - Diferencias vs. línea base: no aplica.
 - Pendientes: ninguno nuevo; las preguntas abiertas siguen en `DECISIONES.md`.
+
+
+## 2026-12-09 · Etapa 1B · Jessica
+- Qué cambió:
+  - Se creó el script `scripts/oficial/master_oficial.ts` para procesar la hoja `Unificada` de `datos_fuente/Master_Unificado_Junio_2026.xlsx` (2024 a junio de 2026; se excluyen las filas de 2023) sin columnas personales (`Apellidos y Nombres`, `Cargo`, `Supervisor`, `solicitante`).
+  - Se normalizaron las categorías oficiales y las variantes de `Normalizacion` a `Normalización` (`tipo_linea = 'Ajuste'`, D13).
+  - Se generaron agregados de MOD (`cuenta × semana` con monto, horas y cantidad de trabajadores distintos, y soporte por `tipo_equipo × semana` para cuentas internas) y de HM (`cuenta × tipo_equipo`), además de totales por mes y por cuenta auxiliar.
+  - Se aplicó `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` (D16) como registros marcados `Ajuste de conciliación`.
+  - Se preparó la migración aditiva `supabase/migrations/20261209_sigma_oficial_master.sql` (solo tablas nuevas `sigma_oficial_*`, lectura solo `authenticated`, sin acceso `anon` y sin políticas de escritura; aplica Alejandra tras revisión) y el cargador `scripts/oficial/cargar_supabase.ts`.
+- Archivos: `scripts/oficial/master_oficial.ts`, `scripts/oficial/cargar_supabase.ts`, `scripts/oficial/README.md`, `supabase/migrations/20261209_sigma_oficial_master.sql`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: con `datos_fuente/Master_Unificado_Junio_2026.xlsx` y `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` en local, ejecutar `npx tsx scripts/oficial/master_oficial.ts` y revisar `datos_fuente/salida_1b/corrida_en_seco.md`.
+- Diferencias vs. línea base: coincide con `datos_fuente/LINEA_BASE.md` §9, §11 y §12, con 0 discrepancias entre el CSV de conciliación y el Master. Quedan 2 filas del Master con `Datos.Tipo Costo` vacío marcadas como `Sin clasificar`.
+- Pendientes: revisión de la migración por Jessica y ejecución de la migración + `cargar_supabase.ts` por Alejandra con su `.env` local.
