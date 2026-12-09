@@ -173,3 +173,11 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: ejecutar `npm run build` y consultar en `MaterialesDirectosPiloto` (o directamente `getCostos`) Externos para julio, agosto, septiembre y octubre de 2026 (deben coincidir con `TABLA_PPT_DISTRIBUCION_2026` con etiqueta `"Preliminar (uso interno)"`), y noviembre/diciembre de 2026 (`"Pendiente de carga"`).
 - Diferencias vs. línea base: 0 diferencias en los totales de Externos julio–octubre 2026 frente a `TABLA_PPT_DISTRIBUCION_2026` (`LINEA_BASE.md` §2); ene–jun 2026 sin cambios (0 diferencias frente a `LINEA_BASE.md` §12).
 - Pendientes: push de la rama `etapa-2-servicio-costos-explorador` y revisión/cierre de la Etapa 2.
+
+## 2026-12-09 · Cierre Etapa 2 · Jessica (con Claude)
+- Qué cambió: revisión y fusión del PR #4 (`etapa-2-servicio-costos-explorador`) en `reestructuracion-sigma`. Etapa 2 pasa a Cerrada. La Etapa 2B queda desbloqueada y la toma Jessica; se le agrega la sincronización automática desde Drive (Apps Script cada 10 minutos que llama a un endpoint protegido en `api/`, botón "Sincronizar ahora" y alertas de fechas o nombres raros en SIP · Uso interno → Importaciones y sincronización).
+- Archivos: `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Revisión: sin cifras de costos, claves ni datos personales en el código (D17); migración `20261209_sigma_perfiles_columnas.sql` aditiva; `src/lib/auth.ts` cambia solo la línea 86 y conserva el respaldo local; D22 aplicada; `npm run build` en verde sobre la rama fusionada.
+- Cómo probar: Preview de `reestructuracion-sigma` → Análisis por Categoría → Materiales Directos → doble clic en un KPI o una fila.
+- Diferencias vs. línea base: las reportadas por Alejandra (ene–jun 0; Externos jul–oct 0 frente al Tablero actual).
+- Pendientes: Etapa 2B (Jessica). Corregir en la fuente el registro de nómina de octubre con año 2029.
