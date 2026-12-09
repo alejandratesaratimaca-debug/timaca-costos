@@ -135,6 +135,20 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Diferencias vs. línea base: ninguna (las verificó la Etapa 1 bloque por bloque).
 - Pendientes: Alejandra aplica en Supabase la migración `20261209_sigma_cierres_y_nombres_cortos.sql` cuando el equipo lo apruebe. Queda habilitada la Etapa 2 (dependencias 1 y 1B cerradas).
 
+## 2026-12-09 · Decisiones D18–D21 · Jessica, con apoyo de Claude
+- Qué cambió: se respondieron P1 (prorrateo con MOD pagada desde julio), P2 (no se recalculan meses cerrados), P4 (rol Gerencia para las 3 usuarias) y P5 (los proyectos del informe rotan según los activos del mes).
+- Archivos: `docs/sigma/DECISIONES.md`.
+- Cómo probar: no aplica.
+- Diferencias vs. línea base: no aplica.
+- Pendientes: ninguna pregunta abierta en `DECISIONES.md`.
+
+## 2026-12-09 · Decisión D22 y Etapa 2B · Jessica, con apoyo de Claude
+- Qué cambió: D22 (julio a octubre de Externos se muestran con las cifras del Tablero mientras tanto). Se agrega al plan la Etapa 2B (traer de Google Drive la información completa de julio a noviembre de 2026).
+- Archivos: `docs/sigma/DECISIONES.md`, `docs/sigma/PLAN.md`.
+- Cómo probar: no aplica.
+- Diferencias vs. línea base: no aplica.
+- Pendientes: Etapa 2B (Daniela). Corregir en la fuente un registro de nómina de octubre con año 2029.
+
 ## 2026-12-09 · Etapa 2 · Alejandra
 - Qué cambió:
   - **Bloque (a) Acceso y perfiles:** se preparó la migración aditiva e idempotente `supabase/migrations/20261209_sigma_perfiles_columnas.sql` (solo archivo, para ejecutar antes que la migración de Etapa 1), agregando las columnas faltantes en `public.sigma_perfiles` (`correo`, `estado`, `permisos`, `departamento`, `avatar_color`, `cuentas_asignadas`, `proyectos_nombres`, `rol_dotacion`, `ultimo_acceso`), asignando permisos completos a las 3 usuarias del equipo y creando `sigma_es_admin()` y `sigma_marcar_acceso()` solo si no existen. En `src/lib/auth.ts` se corrigió únicamente la línea 86 (`try { await supabase.rpc('sigma_marcar_acceso'); } catch {}`) conservando intacto el respaldo local.
