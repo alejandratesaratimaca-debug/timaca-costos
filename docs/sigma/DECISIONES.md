@@ -16,18 +16,23 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | D9 | El histórico (2024, 2025 y enero a junio de 2026) se carga desde `datos_fuente/Master_Unificado_Junio_2026.xlsx`, hoja `Unificada`, junto con los presupuestos de cada proyecto. El archivo es solo local y no se sube (ver `FUENTE_MASTER.md`). | 2026-12-09 |
 | D10 | El repositorio es público: las plantillas PPT y las capturas quedan solo en local (`.gitignore`). | 2026-12-09 |
 | D11 | **Fuente oficial:** de 2024 a junio de 2026, la cifra oficial es la del **Master Unificado** (`datos_fuente/Master_Unificado_Junio_2026.xlsx`), porque es la versión que aprobó la gerencia. Los demás datos de SIGMA (tablas del Tablero y de la Matriz, ficha por vales SIP, sábana, consumos y compras) son **de uso interno de las analistas**. Resuelve P7. Decidido por Jessica. | 2026-12-09 |
-| D12 | La validación de junio 2026 se hace **contra el Master** (Externos: 2.582.563 USD), no contra la presentación ni contra el Tablero actual. Resuelve P6. | 2026-12-09 |
+| D12 | La validación de junio 2026 se hace contra el Master **ya conciliado con la presentación de junio** (ver D16). Resuelve P6. | 2026-12-09 |
+| D13 | **Normalizaciones:** se muestran como una línea **"Ajuste"** aparte, sumada al total, como en los informes ("Total mes" + "Total Ajuste" = "Total"). Resuelve P8. | 2026-12-09 |
+| D14 | **De julio de 2026 en adelante:** un mes pasa a **Cerrado** cuando se carga su Master aprobado por la gerencia. Mientras tanto, SIGMA lo muestra como **Preliminar (uso interno)**. Resuelve P9 y define P3: la fecha de cierre es la de carga del Master aprobado. | 2026-12-09 |
+| D15 | **MOD = pagado (D3) solo de julio de 2026 en adelante.** Hasta junio manda la MOD del Master. Resuelve P10. | 2026-12-09 |
+| D16 | El Master debe **cuadrar con la presentación de junio**. La diferencia está explicada en `LINEA_BASE.md` §10. El cuadre exacto se hará con el archivo fuente de la presentación (P11). Mientras tanto, las cifras de la presentación de junio son las de referencia para junio. | 2026-12-09 |
 
 ## Pendientes: preguntar antes de implementar
 | ID | Pregunta | Respuesta |
 |---|---|---|
 | P1 | Base del prorrateo de Costos Indirectos: ¿se mantiene la actual o pasa a MOD pagada (D3)? | |
 | P2 | ¿La sincronización de precios SIP recalcula meses cerrados? Por defecto, no. | |
-| P3 | ¿Existe una fecha de cierre por mes? Si no existe, ¿dónde se registra? | |
+| P3 | ~~Fecha de cierre por mes~~ | Definida por D14 |
 | P4 | ¿Qué usuarios tendrán rol Gerencia? | |
 | P5 | Proyectos que se detallan en el informe de Externos: automático (top 80 %, máx. 3) o elegidos cada mes. | |
 | P6 | ~~¿Contra qué se valida junio?~~ | Resuelta por D12 |
 | P7 | ~~Fuente oficial de los totales de Externos~~ | Resuelta por D11 |
-| P8 | Filas de "Normalización" del Master: ¿se suman en el mes o se muestran como una línea **"Ajuste"** aparte, como en los informes (por ejemplo, "Total Ajuste" en la lámina 5 de Externos)? Propuesta: línea aparte y sumada al total. | |
-| P9 | **De julio de 2026 en adelante**, ¿la cifra oficial será el Master de cada mes cuando la gerencia lo apruebe? Propuesta: un mes queda **Cerrado** cuando se carga su Master aprobado (conecta con P3); mientras tanto, SIGMA muestra ese mes como **Preliminar (uso interno)**. | |
-| P10 | D3 (MOD = pagado) frente a D11 (manda el Master): hasta junio de 2026 la MOD oficial es la del Master. ¿D3 aplica solo de julio en adelante y en la vista del módulo MOD? Mientras se decide, **hasta junio se muestra la MOD del Master**. | |
+| P8 | ~~Normalizaciones~~ | Resuelta por D13 |
+| P9 | ~~Cifra oficial desde julio~~ | Resuelta por D14 |
+| P10 | ~~Alcance de D3 frente a D11~~ | Resuelta por D15 |
+| P11 | Para cuadrar exactamente el Master con la presentación de junio, hace falta el archivo que alimenta las tablas de la presentación: `Dashboard - Proyectos Externos.xlsx` (en `\\dc01timaca\Costos\Costos Master\1 Informe\`). Se guarda solo en `datos_fuente/`. | |

@@ -122,3 +122,39 @@ Diferencia por categoría (Master − Tablero):
 - Casi dos tercios de la diferencia (1.091.895 USD) son filas de "Normalización", que el sistema excluye y el Master suma.
 - El resto todavía no tiene explicación. **Por D11 manda el Master**; la diferencia queda documentada como ajuste de las tablas internas.
 - En junio, el Master da 2.582.563 USD, el informe 2.567.942 USD y el Tablero 2.590.801 USD.
+
+## 10. Conciliación de junio 2026: Master frente a la presentación de junio (Externos)
+Se compara sin las filas de "Normalización", que por D13 van como línea "Ajuste" aparte. El Master tiene 250 USD de Ajuste y la presentación 249: coinciden.
+
+| Categoría | Presentación | Master | Diferencia |
+|---|---:|---:|---:|
+| Materiales Directos | 469.382 | 480.626 | +11.244 |
+| Servicios Directos | 1.637.468 | 1.645.192 | +7.724 |
+| Mano de Obra Directa | 220.109 | 202.303 | −17.806 |
+| Horas Máquina | 55.854 | 69.063 | +13.209 |
+| Costos Indirectos | 185.129 | 185.129 | 0 |
+| **Total mes** | **2.567.942** | **2.582.312** | **+14.371** |
+
+**Por proyecto (diferencias de más de 1.000 USD):**
+
+| Cuenta | Presentación | Master | Diferencia | Dónde está |
+|---|---:|---:|---:|---|
+| TTE-C-0706 Línea 1 Pellas | 433.878 | 390.593 | −43.285 | MOD −44.303 · HM +6.748 · Servicios −3.651 · Materiales −2.080 · Indirectos = |
+| TTE-C-0668 Fase 2 Briquetas | 85.013 | 103.275 | +18.262 | El Master le asigna más MOD y materiales |
+| TTE-C-0656 Bandas torre #3 | 59.880 | 74.718 | +14.838 | Ídem (MOD 22.978 en el Master) |
+| TTE-C-0680 Mantenimiento BG II | 36.977 | 49.150 | +12.173 | Ídem (MOD 14.255 en el Master) |
+| TTE-C-0671 Línea 2 PMH | 414.516 | 417.672 | +3.156 | MOD y materiales |
+| TTE-C-0676 · 0678 · 0670 · 0682 · 0694 | | | entre +1.017 y +2.123 c/u | MOD y HM en otros proyectos |
+
+**Lectura:**
+1. **Costos Indirectos cuadran al centavo**, en total y por proyecto.
+2. **La diferencia principal es la MOD.**
+   - La presentación concentraba en Pellas 153.853 USD de MOD, el 70 % del total.
+   - El Master asigna a Pellas 109.550 USD y reparte más entre otras cuentas.
+   - Además, el Master da 17.806 USD menos de MOD en total.
+   - Se probó recalcular la MOD del Master por días (devengo) y tampoco reproduce la presentación: da 213.881 USD en total y 115.901 USD para Pellas. La presentación usó otra fuente de nómina.
+3. **Horas Máquina:**
+   - La presentación tenía casi solo Pellas.
+   - El Master suma 6.748 USD más en Pellas y 7.754 USD en otras cuentas (0656, 0676, 0682 y 0678).
+4. **Materiales y Servicios:** diferencias menores, que parecen imputaciones registradas después de la presentación.
+5. **Para cuadrar exacto** hace falta el archivo fuente de las tablas de la presentación (P11). Con él se generan líneas de "Ajuste de conciliación" marcadas, por cuenta y categoría, sin borrar filas del Master.

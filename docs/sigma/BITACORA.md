@@ -56,3 +56,16 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: no aplica (documentación).
 - Diferencias vs. línea base: no aplica.
 - Pendientes: P1 a P5, P8 y P9.
+
+## 2026-12-09 · Decisiones D13–D16 y conciliación de junio · Jessica, con apoyo de Claude
+- Qué cambió:
+  - D13: normalizaciones como línea "Ajuste".
+  - D14: un mes queda Cerrado al cargar su Master aprobado; antes es Preliminar.
+  - D15: MOD pagado solo desde julio.
+  - D16: el Master debe cuadrar con la presentación de junio.
+  - Se agregó `LINEA_BASE.md` §10, con la conciliación del Master frente a la presentación.
+  - Se abrió P11: falta el archivo fuente de la presentación.
+- Archivos: `docs/sigma/DECISIONES.md`, `docs/sigma/LINEA_BASE.md`.
+- Cómo probar: no aplica.
+- Diferencias vs. línea base: junio, Master frente a la presentación: +14.371 USD (§10).
+- Pendientes: P11, y luego las líneas de "Ajuste de conciliación" de junio en la Etapa 1B.
