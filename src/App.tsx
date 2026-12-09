@@ -8,6 +8,7 @@ import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
 import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
 import { ExploradorDetalle } from './components/ExploradorDetalle';
+import { limpiarCacheCostosCentral } from './services/costosCentralService';
 import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -39,6 +40,7 @@ import {
 } from './services/costosCloudSync';
 
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
+const ImportacionesSincronizacionView = lazy(() => import('./components/ImportacionesSincronizacionView').then(m => ({ default: m.ImportacionesSincronizacionView })));
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
 const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
@@ -983,54 +985,14 @@ function AppContent() {
             )}
 
             {activeTab === 'importar' && (
-              <div className="bg-white rounded-2xl p-6 sm:p-8 border border-neutral-200 shadow-xs max-w-3xl mx-auto space-y-6">
-                <div className="border-b border-neutral-100 pb-4 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setActiveTab('dashboard')}
-                      className="flex items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors text-xs shadow-2xs shrink-0 self-center"
-                      title="Volver al Resumen General"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Volver</span>
-                    </button>
-                    <div>
-                      <h2 className="text-xl font-bold text-neutral-900 tracking-tight">
-                        Gestión y Actualización de Archivos
-                      </h2>
-                      <p className="text-xs text-neutral-500 mt-1">
-                        Conexión y sincronización de datos desde tu carpeta local en la computadora
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 text-xs space-y-2">
-                  <span className="font-bold text-neutral-800 block">Ruta de origen en tu equipo:</span>
-                  <code className="block bg-neutral-900 text-amber-300 p-2.5 rounded-lg font-mono text-[11px] select-all overflow-x-auto">
-                    C:\Users\alejandratesara\Desktop\Alejandra T\Costos Alejandra\Modelo_Estrella_Costos_TIMACA
-                  </code>
-                  <p className="text-neutral-600 leading-relaxed pt-1">
-                    Para actualizar esta aplicación con los archivos de esa carpeta, puedes pulsar el botón a continuación para abrir el selector o arrastrar tus hojas de cálculo directamente. La aplicación calculará automáticamente las semanas, meses, proyectos y cuentas auxiliares.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                  {currentUser.permisos.canImportFiles ? (
-                    <button
-                      onClick={() => setIsImportOpen(true)}
-                      className="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2"
-                    >
-                      <FolderCheck className="w-4 h-4" />
-                      <span>Abrir Asistente de Importación Excel</span>
-                    </button>
-                  ) : (
-                    <div className="flex-1 p-3 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 text-xs font-medium text-center">
-                      Solo la Administradora (Alejandra Tesara) tiene autorización para importar nuevos archivos y recalcular la base de datos.
-                    </div>
-                  )}
-                </div>
-              </div>
+              <ImportacionesSincronizacionView
+                currentUser={currentUser}
+                onBack={() => setActiveTab('dashboard')}
+                onOpenImportModal={() => setIsImportOpen(true)}
+                onSyncCompleted={() => {
+                  limpiarCacheCostosCentral();
+                }}
+              />
             )}
           </>
         )
