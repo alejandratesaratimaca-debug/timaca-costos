@@ -80,3 +80,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: no aplica.
 - Diferencias vs. línea base: no aplica.
 - Pendientes: las cifras anteriores siguen en el historial de GitHub mientras el repositorio sea público.
+
+## 2026-12-09 · Etapa 0 (cierre) · Daniela
+- Qué cambió: las tres revisaron la Etapa 0 y queda marcada como Cerrada en `PLAN.md`.
+- Archivos: `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: no aplica (documentación).
+- Diferencias vs. línea base: no aplica.
+- Pendientes: ninguno nuevo; las preguntas abiertas siguen en `DECISIONES.md`.
