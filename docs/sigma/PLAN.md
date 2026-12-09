@@ -12,7 +12,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 | 2 | Servicio central de costos y Explorador de Detalle | 1, 1B | Alejandra | Cerrada | reestructuracion-sigma | supabase/migrations/20261209_sigma_perfiles_columnas.sql · src/lib/auth.ts (solo línea 86) · src/services/costosCentralService.ts · src/context/ExploradorDetalleContext.tsx · src/components/ExploradorDetalle.tsx · src/components/MaterialesDirectosPiloto.tsx · src/components/CategoriaDetalleView.tsx · src/App.tsx · docs/sigma/PLAN.md · docs/sigma/BITACORA.md |
 | 2B | Fuentes de Drive: información completa de julio a noviembre de 2026 en el servicio central (reemplaza D22) y sincronización automática desde Drive | 2 | Jessica | Pendiente | | |
 | 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |
-| 4 | Proyectos TIMACA (módulo y ficha) | 2 | | Pendiente | | |
+| 4 | Proyectos TIMACA (módulo y ficha) | 2 | Daniela | En curso – Daniela | etapa-4-proyectos-timaca | src/components/MatrizProyectosCategoriasView.tsx, src/components/ProyectosView.tsx, src/components/proyectos/*, src/App.tsx (solo bloque Proyectos TIMACA, fuera de pestaña importar y Resumen/Tablero), docs/sigma/PLAN.md, docs/sigma/BITACORA.md |
 | 5A | Mano de Obra (MOD) | 2 | | Pendiente | | |
 | 5B | Horas Máquina | 2 | | Pendiente | | |
 | 5C | Costos Indirectos | 5A | | Pendiente | | |
@@ -27,3 +27,4 @@ Cambios que una etapa necesita en componentes comunes o en archivos que otra eta
 
 | Fecha | Quién | Etapa | Solicitud | Estado |
 |---|---|---|---|---|
+| 2026-12-09 | Daniela | 4 → 3 | **Coordinación apertura de Proyectos TIMACA desde Resumen TIMACA / Tablero Ejecutivo:** Para abrir el módulo manteniendo los filtros globales (`FiltrosGlobalesContext`, compartidos automáticamente), usar `setActiveTab('proyectos-timaca')` con `setProyectosSubTab('matriz')` para la vista general o `setProyectosSubTab('cuentas')` + `setSelectedProyectoParaDetalle(cuentaAux)` para abrir la ficha de un proyecto (también `?tab=proyectos-timaca`). En `App.tsx`, `onOpenProyectosMatriz` y `onSelectProyecto` apuntarán a `proyectos-timaca` sin tocar tus pantallas. | Abierta (informativa para Etapa 3) |
