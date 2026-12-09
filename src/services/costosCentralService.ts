@@ -77,6 +77,8 @@ export interface ResumenCategoriaPeriodo {
   /** Comparación jul–oct contra LINEA_BASE.md §2 (Tablero), sin corregir */
   lineaBaseSec2Usd: number | null;
   diferenciaVsSec2Usd: number | null;
+  /** True si la categoría no tiene datos cargados en ningún mes consultado (ej. nov+ sin archivo) */
+  pendienteCarga?: boolean;
 }
 
 export interface ResumenProyectoPeriodo {
@@ -1209,6 +1211,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
   // en compararUnificadaVsTableroExternos para comparación interna).
   // Noviembre y diciembre en Externos siguen como "Pendiente de carga".
   const comparacionesSec2: ComparacionLineaBaseMes[] = [];
+  const categoriasPendientes = new Set<CategoriaOficial>();
+  const categoriasConDatosPrelim = new Set<CategoriaOficial>();
   if (mesesPrelim.length > 0 && params.anio === 2026) {
     const mesPrev = params.tipoPeriodo === 'mes' && meses[0] > 1 ? meses[0] - 1 : null;
     const todosMesesACargar = new Set(mesesPrelim);
@@ -1220,8 +1224,10 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     const incluyeNoExternos = params.clasificacion !== 'externos';
 
     // 2a. Externos julio 2026 en adelante (D23):
-    // - MOD, Horas Máquina y Costos Indirectos leen de `sigma_preliminar_*` (Drive) para cualquier mes >= 7 cargado.
-    // - Materiales Directos y Servicios Directos conservan D22 (Tablero/Matriz jul–oct; nov+ Pendiente de carga) hasta calibrar SIP en vivo.
+    // Decisión por categoría (nunca por mes completo):
+    // - Para MOD, Horas Máquina y Costos Indirectos: si hay datos de ESA categoría en `sigma_preliminar_*`, se usan.
+    //   Si no hay datos de esa categoría: en jul–oct se usa el Tablero (D22); desde noviembre queda "Pendiente de carga" (nunca 0).
+    // - Materiales Directos y Servicios Directos conservan D22 en jul–oct y "Pendiente de carga" desde nov hasta calibrar SIP en vivo.
     if (incluyeExternos) {
       const conSesion = await tieneSesionSupabase();
       const [prelimModRows, prelimItemRows] = conSesion
@@ -1232,21 +1238,15 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
         if (mes < 7) continue;
         const esMesConsultado = mesesPrelim.includes(mes);
         const sMes = esMesConsultado ? serieMap.get(mes)! : null;
+        const catTienePrelimDrive = new Set<CategoriaOficial>();
 
-        // (i) MOD, HM e Indirectos desde `sigma_preliminar_*` (si existen registros en Supabase)
+        // (i) MOD desde `sigma_preliminar_mod`
         const modMes = prelimModRows.filter(
           (r) => r.mes === mes && r.clasificacion === 'Externo' && (!proyectosSet || proyectosSet.has(r.cuenta_aux))
         );
-        const hmIndMes = prelimItemRows.filter(
-          (r) =>
-            r.mes === mes &&
-            r.clasificacion === 'Externo' &&
-            CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(r.categoria) &&
-            (!proyectosSet || proyectosSet.has(r.cuenta_aux))
-        );
-        const hasPrelimDrive = modMes.length > 0 || hmIndMes.length > 0;
-
-        if (hasPrelimDrive) {
+        if (modMes.length > 0) {
+          catTienePrelimDrive.add('Mano de Obra Directa');
+          if (esMesConsultado) categoriasConDatosPrelim.add('Mano de Obra Directa');
           for (const r of modMes) {
             const monto = Number(r.total_usd) || 0;
             if (mesPrev && mes === mesPrev) catAnterior['Mano de Obra Directa'] += monto;
@@ -1258,44 +1258,48 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
               addProyectoMonto(r.cuenta_aux, 'Externo', mes, 'Mano de Obra Directa', false, monto);
             }
           }
-          for (const r of hmIndMes) {
-            const monto = Number(r.total_usd) || 0;
-            const esAj = r.tipo_linea === 'Ajuste';
-            if (mesPrev && mes === mesPrev && !esAj) catAnterior[r.categoria] += monto;
-            if (esMesConsultado && sMes) {
-              if (esAj) {
-                catAjuste[r.categoria] += monto;
-                sMes.ajusteUsd += monto;
-              } else {
-                catNormal[r.categoria] += monto;
-                sMes.totalMesUsd += monto;
-                sMes.porCategoria[r.categoria] += monto;
-              }
-              sMes.totalConAjusteUsd += monto;
-              addProyectoMonto(r.cuenta_aux, 'Externo', mes, r.categoria, esAj, monto);
-            }
-          }
-        } else if (mes <= 10) {
-          // Respaldo D22 si aún no se corre la migración/sync de Drive
-          if (!proyectosSet) {
-            for (const cat of CATEGORIAS_DESDE_PRELIMINAR_DRIVE) {
-              const valTablero = getLineaBaseSec2(mes, cat) ?? 0;
-              if (mesPrev && mes === mesPrev) catAnterior[cat] += valTablero;
+        }
+
+        // (ii) Horas Máquina y Costos Indirectos desde `sigma_preliminar_items` (por separado)
+        for (const catItem of ['Horas Máquina', 'Costos Indirectos'] as CategoriaOficial[]) {
+          const rowsCat = prelimItemRows.filter(
+            (r) =>
+              r.mes === mes &&
+              r.clasificacion === 'Externo' &&
+              r.categoria === catItem &&
+              (!proyectosSet || proyectosSet.has(r.cuenta_aux))
+          );
+          if (rowsCat.length > 0) {
+            catTienePrelimDrive.add(catItem);
+            if (esMesConsultado) categoriasConDatosPrelim.add(catItem);
+            for (const r of rowsCat) {
+              const monto = Number(r.total_usd) || 0;
+              const esAj = r.tipo_linea === 'Ajuste';
+              if (mesPrev && mes === mesPrev && !esAj) catAnterior[catItem] += monto;
               if (esMesConsultado && sMes) {
-                catNormal[cat] += valTablero;
-                sMes.totalMesUsd += valTablero;
-                sMes.porCategoria[cat] += valTablero;
-                sMes.totalConAjusteUsd += valTablero;
+                if (esAj) {
+                  catAjuste[catItem] += monto;
+                  sMes.ajusteUsd += monto;
+                } else {
+                  catNormal[catItem] += monto;
+                  sMes.totalMesUsd += monto;
+                  sMes.porCategoria[catItem] += monto;
+                }
+                sMes.totalConAjusteUsd += monto;
+                addProyectoMonto(r.cuenta_aux, 'Externo', mes, catItem, esAj, monto);
               }
             }
           }
         }
 
-        // (ii) Materiales Directos y Servicios Directos: D22 en jul–oct; nov+ Pendiente de carga
+        // (iii) Respaldo independiente por categoría: jul–oct -> D22 (Tablero/Matriz); nov+ -> Pendiente de carga
+        const categoriasParaFallback = CATEGORIAS_OFICIALES.filter((c) => !catTienePrelimDrive.has(c));
         if (mes >= 7 && mes <= 10) {
-          const MAT_SERV: CategoriaOficial[] = ['Materiales Directos', 'Servicios Directos'];
+          if (esMesConsultado) {
+            for (const c of categoriasParaFallback) categoriasConDatosPrelim.add(c);
+          }
           if (!proyectosSet) {
-            for (const cat of MAT_SERV) {
+            for (const cat of categoriasParaFallback) {
               const valTablero = getLineaBaseSec2(mes, cat) ?? 0;
               if (mesPrev && mes === mesPrev) catAnterior[cat] += valTablero;
               if (esMesConsultado && sMes) {
@@ -1313,7 +1317,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
                   const monto = Number(rawVal) || 0;
                   if (monto === 0) continue;
                   const cat = normalizarCategoriaOficial(rawCat);
-                  if (!hasPrelimDrive || !CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(cat)) {
+                  if (!catTienePrelimDrive.has(cat)) {
                     addProyectoMonto(proj.cuentaAuxiliar, 'Externo', mes, cat, false, monto);
                   }
                 }
@@ -1328,7 +1332,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
                 const monto = Number(rawVal) || 0;
                 if (monto === 0) continue;
                 const cat = normalizarCategoriaOficial(rawCat);
-                if (hasPrelimDrive && CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(cat)) continue;
+                if (catTienePrelimDrive.has(cat)) continue;
                 if (mesPrev && mes === mesPrev) catAnterior[cat] += monto;
                 if (esMesConsultado && sMes) {
                   catNormal[cat] += monto;
@@ -1339,6 +1343,12 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
                 }
               }
             }
+          }
+        } else if (mes >= 11 && esMesConsultado) {
+          const mesInfo = MESES_SIGMA.find((x) => x.num === mes);
+          for (const cat of categoriasParaFallback) {
+            categoriasPendientes.add(cat);
+            advertencias.push(`${cat} (${mesInfo?.nombre || mes} ${params.anio}): Pendiente de carga.`);
           }
         }
       }
@@ -1464,6 +1474,12 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
       variacionPct: varPct,
       lineaBaseSec2Usd: lbSec2,
       diferenciaVsSec2Usd: lbSec2 !== null ? round2(valMes - lbSec2) : null,
+      pendienteCarga:
+        mesesCerrados.length === 0 &&
+        valMes === 0 &&
+        valAj === 0 &&
+        categoriasPendientes.has(cat) &&
+        !categoriasConDatosPrelim.has(cat),
     };
   });
 

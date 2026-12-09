@@ -2,8 +2,9 @@
  * SIGMA · Google Apps Script · Sincronización automática Drive -> Vercel -> Supabase
  *
  * Configuración requerida en "Configuración del proyecto -> Propiedades del script":
- *   - SIGMA_API_URL     : URL base de producción en Vercel (ej. https://timaca-costos.vercel.app)
+ *   - SIGMA_API_URL     : URL base en Vercel (ej. https://timaca-costos.vercel.app o Preview de reestructuracion-sigma)
  *   - DRIVE_SYNC_SECRET : mismo secreto configurado en Vercel (DRIVE_SYNC_SECRET)
+ *   - VERCEL_BYPASS     : (opcional) Protection Bypass for Automation si apunta a un Preview protegido
  *
  * Nunca escribas secretos directamente en este código.
  * Ejecuta `instalarTriggerCada10Minutos()` una sola vez para activar la sincronización automática.
@@ -30,10 +31,23 @@ function collectFolderMetadata_(folderId, mapOut, depth) {
   }
 }
 
+function computeSignature_(fileMetadata) {
+  const keys = Object.keys(fileMetadata).sort();
+  const raw = keys.map(function (k) {
+    return k + ':' + fileMetadata[k];
+  }).join('|');
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  return digest.map(function (b) {
+    const v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
+
 function sincronizarSigmaDrive() {
   const props = PropertiesService.getScriptProperties();
   const apiUrl = (props.getProperty('SIGMA_API_URL') || '').replace(/\/+$/, '');
   const secret = props.getProperty('DRIVE_SYNC_SECRET') || '';
+  const vercelBypass = (props.getProperty('VERCEL_BYPASS') || '').trim();
 
   if (!apiUrl || !secret) {
     throw new Error('Faltan propiedades del script: SIGMA_API_URL y/o DRIVE_SYNC_SECRET.');
@@ -42,6 +56,20 @@ function sincronizarSigmaDrive() {
   const fileMetadata = {};
   for (let i = 0; i < SIGMA_DRIVE_FOLDERS.length; i++) {
     collectFolderMetadata_(SIGMA_DRIVE_FOLDERS[i], fileMetadata, 0);
+  }
+
+  const currentSignature = computeSignature_(fileMetadata);
+  const lastSignature = props.getProperty('LAST_SYNC_SIGNATURE') || '';
+  if (lastSignature && currentSignature === lastSignature) {
+    Logger.log('Sin cambios en Drive desde la última sincronización exitosa. No se llama a Vercel.');
+    return;
+  }
+
+  const headers = {
+    Authorization: 'Bearer ' + secret,
+  };
+  if (vercelBypass) {
+    headers['x-vercel-protection-bypass'] = vercelBypass;
   }
 
   let hasMore = true;
@@ -53,9 +81,7 @@ function sincronizarSigmaDrive() {
     const response = UrlFetchApp.fetch(apiUrl + '/api/preliminar/sync', {
       method: 'post',
       contentType: 'application/json',
-      headers: {
-        Authorization: 'Bearer ' + secret,
-      },
+      headers: headers,
       payload: JSON.stringify({
         maxFiles: 12,
         fileMetadata: fileMetadata,
@@ -72,6 +98,10 @@ function sincronizarSigmaDrive() {
     const json = JSON.parse(text);
     Logger.log('Ronda ' + round + ': procesados=' + json.processed + ', omitidos=' + json.skipped + ', pendientes=' + json.remaining + ', alertas=' + json.alertsCount);
     hasMore = Boolean(json.hasMore);
+  }
+
+  if (!hasMore) {
+    props.setProperty('LAST_SYNC_SIGNATURE', currentSignature);
   }
 }
 
