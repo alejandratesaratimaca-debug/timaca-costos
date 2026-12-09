@@ -58,50 +58,46 @@ export function safeNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
+import {
+  formatNumeroVE,
+  formatUSDVE,
+  calcPorcentajeVE,
+} from './formato';
+
+export {
+  formatNumeroVE,
+  formatUSDVE,
+  formatUSDCompactoVE,
+  formatPorcentajeVE,
+  calcPorcentajeVE,
+  formatVariacionVE,
+  formatMontoOPendiente,
+  PENDIENTE_DE_CARGA,
+  INFORMACION_NO_DISPONIBLE,
+} from './formato';
+
 /**
- * Formatea un valor monetario en USD con protección contra NaN y valores nulos.
- * Salida garantizada: "$1,234.56" o "$0.00"
+ * Formatea un valor monetario en USD en formato venezolano (CONTEXTO.md §4.3, D7).
+ * Salida garantizada: "$1.234,56" (showCents=true) o "$1.235" (showCents=false).
  */
-export function safeFormatUSD(value: unknown, showCents = true): string {
-  const num = safeNumber(value, 0);
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: showCents ? 2 : 0,
-      maximumFractionDigits: showCents ? 2 : 0,
-    }).format(num);
-  } catch {
-    return `$${num.toFixed(2)}`;
-  }
+export function safeFormatUSD(value: unknown, showCents = false): string {
+  return formatUSDVE(safeNumber(value, 0), showCents);
 }
 
 /**
- * Formatea una cantidad numérica con separador de miles y decimales opcionales.
- * Salida garantizada: "1,234.50" o "0"
+ * Formatea una cantidad numérica en formato venezolano con separador de miles (.) y decimales (,).
+ * Salida garantizada: "1.234,5" o "0"
  */
 export function safeFormatQuantity(value: unknown, maxDecimals = 2): string {
-  const num = safeNumber(value, 0);
-  try {
-    return new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: maxDecimals,
-    }).format(num);
-  } catch {
-    return num.toFixed(maxDecimals);
-  }
+  return formatNumeroVE(safeNumber(value, 0), maxDecimals, 0);
 }
 
 /**
- * Calcula un porcentaje de manera segura evitando divisiones por cero o resultados NaN/Infinity.
- * Salida garantizada: "25.4%" o "0.0%"
+ * Calcula un porcentaje en formato venezolano evitando NaN/Infinity y "%%".
+ * Salida garantizada: "25,4 %" o "0,0 %"
  */
 export function safePercent(numerator: unknown, denominator: unknown, decimals = 1): string {
-  const num = safeNumber(numerator, 0);
-  const den = safeNumber(denominator, 0);
-  if (den <= 0) return '0.0%';
-  const pct = (num / den) * 100;
-  return `${pct.toFixed(decimals)}%`;
+  return calcPorcentajeVE(safeNumber(numerator, 0), safeNumber(denominator, 0), decimals);
 }
 
 /**
