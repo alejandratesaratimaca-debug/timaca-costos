@@ -7,19 +7,20 @@ import { supabase } from './supabaseClient';
 import { USUARIOS_INICIALES_TIMACA, type PermisosUsuario, type RolUsuario, type UsuarioSistema } from '../types/usuarios';
 
 interface PerfilFila {
+  id?: string;
   user_id: string;
-  correo: string;
+  correo?: string | null;
   nombre: string | null;
-  usuario: string | null;
-  cargo: string | null;
-  departamento: string | null;
+  usuario?: string | null;
+  cargo?: string | null;
+  departamento?: string | null;
   rol: RolUsuario;
-  estado: 'Activo' | 'Inactivo';
-  permisos: Partial<PermisosUsuario> | null;
-  avatar_color: string | null;
-  cuentas_asignadas: string[] | null;
-  proyectos_nombres: string[] | null;
-  ultimo_acceso: string | null;
+  estado?: 'Activo' | 'Inactivo' | null;
+  permisos?: Partial<PermisosUsuario> | null;
+  avatar_color?: string | null;
+  cuentas_asignadas?: string[] | null;
+  proyectos_nombres?: string[] | null;
+  ultimo_acceso?: string | null;
 }
 
 const PERMISOS_VACIOS: PermisosUsuario = {
@@ -32,6 +33,25 @@ const PERMISOS_VACIOS: PermisosUsuario = {
   canManageUsers: false,
 };
 
+const PERMISOS_ADMIN: PermisosUsuario = {
+  canEditSalidas: true,
+  canCreateSalidas: true,
+  canDeleteSalidas: true,
+  canImportFiles: true,
+  canAuditManoObra: true,
+  canExportExcel: true,
+  canManageUsers: true,
+  canValidarImputaciones: true,
+  canEditInternos: true,
+  canEditExternos: true,
+  canEditHerramientas: true,
+  canEditDotacion: true,
+  canEditSIPPmh: true,
+  canEditSeguridad: true,
+  canEditCertificados: true,
+  ambitoEdicion: 'todo',
+};
+
 function requerirSupabase() {
   if (!supabase) {
     throw new Error('SIGMA no está conectado a Supabase. Revisa VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
@@ -39,21 +59,38 @@ function requerirSupabase() {
   return supabase;
 }
 
-export function perfilAUsuario(p: PerfilFila): UsuarioSistema {
+function buscarPlantillaPerfil(p: PerfilFila, correo: string): UsuarioSistema | undefined {
+  const normUser = (p.usuario || '').trim().toLowerCase();
+  const normEmail = correo.trim().toLowerCase();
+  return USUARIOS_INICIALES_TIMACA.find(
+    u =>
+      (Boolean(normUser) && u.usuario?.toLowerCase() === normUser) ||
+      (Boolean(normEmail) && u.correo.toLowerCase() === normEmail)
+  );
+}
+
+export function perfilAUsuario(p: PerfilFila, emailFallback?: string): UsuarioSistema {
+  const correo = p.correo || emailFallback || '';
+  const plantilla = buscarPlantillaPerfil(p, correo);
+  const permisosBase =
+    p.permisos && Object.keys(p.permisos).length > 0
+      ? p.permisos
+      : plantilla?.permisos || (p.rol === 'Administrador' ? PERMISOS_ADMIN : {});
+
   return {
     id: p.user_id,
-    nombre: p.nombre || p.correo,
-    correo: p.correo,
-    cargo: p.cargo || '',
-    departamento: p.departamento || '',
+    nombre: p.nombre || correo || plantilla?.nombre || 'Usuario SIGMA',
+    correo: correo || plantilla?.correo || '',
+    cargo: p.cargo || plantilla?.cargo || '',
+    departamento: p.departamento || plantilla?.departamento || '',
     rol: p.rol,
-    estado: p.estado,
-    permisos: { ...PERMISOS_VACIOS, ...(p.permisos || {}) },
+    estado: p.estado === 'Inactivo' ? 'Inactivo' : 'Activo',
+    permisos: { ...PERMISOS_VACIOS, ...permisosBase },
     ultimoAcceso: p.ultimo_acceso ? new Date(p.ultimo_acceso).toLocaleString('es-VE') : 'Sin registro',
-    avatarColor: p.avatar_color || 'bg-blue-600',
-    usuario: p.usuario || undefined,
-    cuentasAsignadas: p.cuentas_asignadas || undefined,
-    proyectosNombres: p.proyectos_nombres || undefined,
+    avatarColor: p.avatar_color || plantilla?.avatarColor || 'bg-blue-600',
+    usuario: p.usuario || plantilla?.usuario || undefined,
+    cuentasAsignadas: p.cuentas_asignadas || plantilla?.cuentasAsignadas || undefined,
+    proyectosNombres: p.proyectos_nombres || plantilla?.proyectosNombres || undefined,
   };
 }
 
@@ -64,83 +101,59 @@ function traducir(mensaje: string): string {
   return mensaje;
 }
 
-export async function cargarPerfil(userId: string): Promise<UsuarioSistema> {
+export async function cargarPerfil(userId: string, emailFallback?: string): Promise<UsuarioSistema> {
   const sb = requerirSupabase();
   const { data, error } = await sb.from('sigma_perfiles').select('*').eq('user_id', userId).maybeSingle();
   if (error) throw new Error('No se pudo leer tu perfil de SIGMA: ' + error.message);
   if (!data) throw new Error('Tu usuario no tiene perfil en SIGMA. Pídele a la administradora que lo active.');
-  return perfilAUsuario(data as PerfilFila);
+  return perfilAUsuario(data as PerfilFila, emailFallback);
 }
 
 export async function iniciarSesion(correo: string, clave: string): Promise<UsuarioSistema> {
   const norm = correo.trim().toLowerCase();
   const normalizedEmail = norm.includes('@') ? norm : `${norm}@timaca.com.ve`;
 
-  // 1. Intentar inicio de sesión en Supabase si está disponible
-  if (supabase) {
+  const sb = requerirSupabase();
+  const { data, error } = await sb.auth.signInWithPassword({ email: normalizedEmail, password: clave });
+  if (error || !data.user) {
+    throw new Error(traducir(error?.message || 'Correo o contraseña incorrectos.'));
+  }
+
+  const usuario = await cargarPerfil(data.user.id, data.user.email || normalizedEmail);
+  if (usuario.estado === 'Inactivo') {
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password: clave });
-      if (!error && data.user) {
-        const usuario = await cargarPerfil(data.user.id);
-        if (usuario.estado === 'Inactivo') throw new Error('Este usuario está inactivo. Contacta a la administradora.');
-        await supabase.rpc('sigma_marcar_acceso').catch(() => {});
+      await sb.auth.signOut();
+    } catch {}
+    throw new Error('Este usuario está inactivo. Contacta a la administradora.');
+  }
+
+  try {
+    await sb.rpc('sigma_marcar_acceso');
+  } catch {
+    // RPC opcional: no bloquea el acceso si la función aún no existe en Supabase.
+  }
+
+  localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(usuario));
+  localStorage.setItem('TIMACA_ACTIVE_USER_ID', usuario.id);
+  return usuario;
+}
+
+export async function restaurarSesion(): Promise<UsuarioSistema | null> {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data?.session?.user) {
+      const usuario = await cargarPerfil(data.session.user.id, data.session.user.email || undefined);
+      if (usuario.estado === 'Activo') {
         localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(usuario));
         localStorage.setItem('TIMACA_ACTIVE_USER_ID', usuario.id);
         return usuario;
       }
-    } catch (e) {
-      if (e instanceof Error && e.message.includes('inactivo')) throw e;
-    }
-  }
-
-  // 2. Soporte oficial directo para usuarios registrados de TIMACA (José Galavis, Daniela, Jessica, etc.)
-  const cleanPass = clave.trim().toLowerCase();
-  const usuarioLocal = USUARIOS_INICIALES_TIMACA.find(
-    u => u.correo.toLowerCase() === normalizedEmail || 
-         u.usuario?.toLowerCase() === norm ||
-         u.correo.toLowerCase().split('@')[0] === norm ||
-         u.nombre.toLowerCase().includes(norm)
-  );
-  if (usuarioLocal && (cleanPass === 'timaca2026' || cleanPass === (usuarioLocal.password?.toLowerCase() || 'timaca2026'))) {
-    if (usuarioLocal.estado === 'Inactivo') {
-      throw new Error('Este usuario está inactivo. Contacta a la administradora.');
-    }
-    localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(usuarioLocal));
-    localStorage.setItem('TIMACA_ACTIVE_USER_ID', usuarioLocal.id);
-    return usuarioLocal;
-  }
-
-  throw new Error('Correo o contraseña incorrectos.');
-}
-
-export async function restaurarSesion(): Promise<UsuarioSistema | null> {
-  if (supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      if (data?.session) {
-        const usuario = await cargarPerfil(data.session.user.id);
-        if (usuario.estado === 'Activo') {
-          localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(usuario));
-          localStorage.setItem('TIMACA_ACTIVE_USER_ID', usuario.id);
-          return usuario;
-        }
-      }
-    } catch {}
-  }
-  try {
-    const raw = localStorage.getItem('TIMACA_AUTH_USER');
-    if (raw) {
-      const u = JSON.parse(raw) as UsuarioSistema;
-      const fresh = USUARIOS_INICIALES_TIMACA.find(
-        x => x.id === u.id || x.correo.toLowerCase() === u.correo.toLowerCase() || (Boolean(u.usuario) && x.usuario === u.usuario)
-      );
-      if (fresh && fresh.estado === 'Activo') {
-        localStorage.setItem('TIMACA_AUTH_USER', JSON.stringify(fresh));
-        return fresh;
-      }
-      if (u.estado === 'Activo') return u;
     }
   } catch {}
+
+  localStorage.removeItem('TIMACA_AUTH_USER');
+  localStorage.removeItem('TIMACA_ACTIVE_USER_ID');
   return null;
 }
 
@@ -159,7 +172,7 @@ export async function listarPerfiles(): Promise<UsuarioSistema[]> {
   const sb = requerirSupabase();
   const { data, error } = await sb.from('sigma_perfiles').select('*').order('nombre');
   if (error) throw new Error('No se pudieron leer los usuarios: ' + error.message);
-  return (data as PerfilFila[]).map(perfilAUsuario);
+  return ((data || []) as PerfilFila[]).map(p => perfilAUsuario(p));
 }
 
 export async function guardarPerfil(u: UsuarioSistema): Promise<void> {
