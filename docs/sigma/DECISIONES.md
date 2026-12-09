@@ -26,6 +26,7 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | D19 | Sincronizar un precio SIP con la última OC **no recalcula meses cerrados**. Resuelve P2. | 2026-12-09 |
 | D20 | **Rol Gerencia:** lo tienen las 3 usuarias (Alejandra, Daniela y Jessica) para ver el sistema como la gerencia, sin perder su rol actual de edición. Resuelve P4. | 2026-12-09 |
 | D21 | **Proyectos detallados en el informe de Externos:** rotan cada mes. Se detallan los proyectos **activos (con imputación) en el mes** del informe. Resuelve P5. | 2026-12-09 |
+| D22 | **Julio a octubre de 2026 (preliminares), Externos:** mientras no se cargue la información completa de Drive, el sistema muestra las cifras del Tablero actual (`TABLA_PPT_DISTRIBUCION_2026`), marcadas "Preliminar (uso interno)". La información completa de julio a noviembre está en Google Drive y se incorpora en la Etapa 2B. | 2026-12-09 |
 
 ## Pendientes: preguntar antes de implementar
 | ID | Pregunta | Respuesta |

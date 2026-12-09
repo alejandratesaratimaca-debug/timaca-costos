@@ -10,6 +10,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 | 1 | Estructura, navegación, filtros y formato | 0 | Daniela | Cerrada | reestructuracion-sigma | src/App.tsx, src/components/Sidebar.tsx, src/components/Header.tsx, src/context/FiltrosGlobalesContext.tsx, src/components/FiltrosGlobalesBar.tsx, src/utils/formato.ts, src/utils/numericHelpers.ts, supabase/migrations/20261209_sigma_cierres_y_nombres_cortos.sql y formato en vistas de costos (incl. pares daniela/ y sip/, sin MasterSipCore.tsx) |
 | 1B | Carga del Master oficial (2024 → jun 2026) como dataset sin datos personales | 0 | Jessica | Cerrada | reestructuracion-sigma | scripts/oficial/* · supabase/migrations/20261209_sigma_oficial_master.sql · docs/sigma/PLAN.md · docs/sigma/BITACORA.md |
 | 2 | Servicio central de costos y Explorador de Detalle | 1, 1B | | Pendiente | | |
+| 2B | Fuentes de Drive: información completa de julio a noviembre de 2026 en el servicio central (reemplaza D22) | 2 | Daniela | Pendiente | | |
 | 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |
 | 4 | Proyectos TIMACA (módulo y ficha) | 2 | | Pendiente | | |
 | 5A | Mano de Obra (MOD) | 2 | | Pendiente | | |

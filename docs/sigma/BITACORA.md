@@ -141,3 +141,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: no aplica.
 - Diferencias vs. línea base: no aplica.
 - Pendientes: ninguna pregunta abierta en `DECISIONES.md`.
+
+## 2026-12-09 · Decisión D22 y Etapa 2B · Jessica, con apoyo de Claude
+- Qué cambió: D22 (julio a octubre de Externos se muestran con las cifras del Tablero mientras tanto). Se agrega al plan la Etapa 2B (traer de Google Drive la información completa de julio a noviembre de 2026).
+- Archivos: `docs/sigma/DECISIONES.md`, `docs/sigma/PLAN.md`.
+- Cómo probar: no aplica.
+- Diferencias vs. línea base: no aplica.
+- Pendientes: Etapa 2B (Daniela). Corregir en la fuente un registro de nómina de octubre con año 2029.
