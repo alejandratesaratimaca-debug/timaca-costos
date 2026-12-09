@@ -8,7 +8,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 |---|---|---|---|---|---|---|
 | 0 | Preparación, coordinación y diagnóstico | — | Jessica (con Claude) | Cerrada | reestructuracion-sigma | docs/sigma/* |
 | 1 | Estructura, navegación, filtros y formato | 0 | | Pendiente | | |
-| 1B | Carga del Master oficial (2024 → jun 2026) como dataset sin datos personales | 0 | Jessica | En curso – Jessica | etapa-1b-master-oficial | scripts/oficial/* · supabase/migrations/ (archivo nuevo de la 1B) · docs/sigma/PLAN.md · docs/sigma/BITACORA.md |
+| 1B | Carga del Master oficial (2024 → jun 2026) como dataset sin datos personales | 0 | Jessica | En revisión | etapa-1b-master-oficial | scripts/oficial/* · supabase/migrations/20261209_sigma_oficial_master.sql · docs/sigma/PLAN.md · docs/sigma/BITACORA.md |
 | 2 | Servicio central de costos y Explorador de Detalle | 1, 1B | | Pendiente | | |
 | 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |
 | 4 | Proyectos TIMACA (módulo y ficha) | 2 | | Pendiente | | |
