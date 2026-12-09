@@ -149,3 +149,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
   - Ene–jun 2026: 0 diferencias entre `sigma_oficial_totales_mes` y `datos_fuente/LINEA_BASE.md` §12, y cuadre exacto (`0,00`) entre `sigma_oficial_items` y `sigma_oficial_totales_mes`.
   - Jul–oct 2026 (preliminar vs. `LINEA_BASE.md` §2): se reportan diferencias en Materiales Directos, Servicios Directos y MOD (por uso de SIP unificada en jul–oct y criterio MOD pagada por fecha de pago D15: la semana 31 pagada el 30/07 pasa de agosto a julio, y en octubre la semana 39 pagada en septiembre sale del pagado de octubre); Horas Máquina (salvo diferencia menor en julio) y Costos Indirectos coinciden. Todas se muestran en pantalla sin corregirse (§1.9).
 - Pendientes: ejecutar las dos migraciones SQL en Supabase en el orden indicado, abrir PR hacia `reestructuracion-sigma` y revisar/aprobar el Preview de Vercel.
+
+## 2026-12-09 · Etapa 2 (ajuste D22) · Alejandra
+- Qué cambió:
+  - En `src/services/costosCentralService.ts` se aplicó la decisión D22 antes de cerrar la Etapa 2: para julio a octubre de 2026 en Proyectos Externos, `getCostos()` toma los totales directamente de `TABLA_PPT_DISTRIBUCION_2026` (las cifras del Tablero actual) marcados como `"Preliminar (uso interno)"`, sin usar `unificada_{mes}.json` para esos totales (el desglose por proyecto en esos meses lee `MATRIZ_REAL_PROYECTOS_MENSUAL_2026`).
+  - El cálculo sobre `unificada_{mes}.json` (con nómina D15 / matriz) se conservó aislado únicamente como comparación interna mediante `compararUnificadaVsTableroExternos()`.
+  - Noviembre y diciembre de 2026 en Externos se mantienen como `"Pendiente de carga"`.
+- Archivos: `src/services/costosCentralService.ts`, `docs/sigma/BITACORA.md`.
+- Cómo probar: ejecutar `npm run build` y consultar en `MaterialesDirectosPiloto` (o directamente `getCostos`) Externos para julio, agosto, septiembre y octubre de 2026 (deben coincidir con `TABLA_PPT_DISTRIBUCION_2026` con etiqueta `"Preliminar (uso interno)"`), y noviembre/diciembre de 2026 (`"Pendiente de carga"`).
+- Diferencias vs. línea base: 0 diferencias en los totales de Externos julio–octubre 2026 frente a `TABLA_PPT_DISTRIBUCION_2026` (`LINEA_BASE.md` §2); ene–jun 2026 sin cambios (0 diferencias frente a `LINEA_BASE.md` §12).
+- Pendientes: push de la rama `etapa-2-servicio-costos-explorador` y revisión/cierre de la Etapa 2.

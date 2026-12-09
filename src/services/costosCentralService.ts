@@ -10,12 +10,14 @@
  *   Las normalizaciones (`tipo_linea = 'Ajuste'`) van en la línea "Ajuste" aparte,
  *   sumada al total (`Total mes + Total Ajuste = Total`), y los `Ajuste de conciliación`
  *   se suman a su mes/categoría correspondiente (o a la línea Ajuste si son de Normalización).
- * - Desde julio de 2026 (Preliminar · D14, D15):
- *   Lee la fuente actual marcada siempre "Preliminar (uso interno)" hasta que se cargue
- *   su Master aprobado. Noviembre y diciembre en Externos = "Pendiente de carga" (§4.4).
- *   MOD desde julio = monto pagado en el mes según fecha de pago de nómina (D15).
- *   Compara contra `LINEA_BASE.md` §2 (`TABLA_PPT_DISTRIBUCION_2026`) y reporta diferencias
- *   sin corregirlas en silencio (§1.9).
+ * - Desde julio de 2026 (Preliminar · D14, D15, D22):
+ *   - Externos julio–octubre 2026 (D22): muestra por ahora las cifras de
+ *     `TABLA_PPT_DISTRIBUCION_2026` (Tablero actual), marcadas "Preliminar (uso interno)".
+ *     No usa `unificada_{mes}.json` para esos totales; ese cálculo se conserva solo como
+ *     comparación interna (`compararUnificadaVsTableroExternos`).
+ *   - Externos noviembre–diciembre 2026: "Pendiente de carga" (§4.4).
+ *   - Otras clasificaciones (Internos/OPEX/Admon) desde julio: fuente preliminar actual
+ *     marcada "Preliminar (uso interno)" hasta que se cargue su Master aprobado.
  */
 
 import { supabase } from '../lib/supabaseClient';
@@ -254,6 +256,13 @@ function mapClasificacionToMaster(c: ClasificacionFiltro): string[] | null {
       return null;
   }
 }
+
+const CLASIFS_NO_EXTERNO = [
+  'Interno',
+  'Mantto Flota (OPEX)',
+  'Mantto Infraestructura (OPEX)',
+  'Admon',
+];
 
 export function filtrosGlobalesAParametros(
   f: FiltrosGlobalesState,
@@ -780,6 +789,56 @@ async function obtenerRegistrosPreliminaresMes(
   return out;
 }
 
+/**
+ * Comparación interna (D22): contrasta el cálculo preliminar de `unificada_{mes}.json`
+ * (más nómina D15 / matriz en octubre) contra `TABLA_PPT_DISTRIBUCION_2026` para
+ * Externos julio–octubre 2026. No se usa para los totales oficiales del servicio central.
+ */
+export async function compararUnificadaVsTableroExternos(
+  meses: number[] = [7, 8, 9, 10]
+): Promise<ComparacionLineaBaseMes[]> {
+  const mesesValidos = meses.filter((m) => m >= 7 && m <= 10);
+  const comparaciones: ComparacionLineaBaseMes[] = [];
+
+  const resultados = await Promise.all(
+    mesesValidos.map(async (mes) => ({
+      mes,
+      regs: await obtenerRegistrosPreliminaresMes(mes, ['Externo'], null),
+    }))
+  );
+
+  for (const { mes, regs } of resultados) {
+    const porCatMes = emptyCatRecord();
+    for (const r of regs) {
+      if (r.tipoLinea === 'Ajuste') continue;
+      porCatMes[r.categoria] += r.totalUsd;
+    }
+    const mesNombre = MESES_SIGMA.find((x) => x.num === mes)?.nombre || '';
+    for (const cat of CATEGORIAS_OFICIALES) {
+      const lb = getLineaBaseSec2(mes, cat);
+      if (lb === null) continue;
+      const unificadaUsd = round2(porCatMes[cat]);
+      const dif = round2(unificadaUsd - lb);
+      if (Math.abs(dif) >= 1) {
+        comparaciones.push({
+          mes,
+          mesNombre,
+          categoria: cat,
+          servicioCentralUsd: unificadaUsd,
+          lineaBaseSec2Usd: lb,
+          diferenciaUsd: dif,
+          nota:
+            cat === 'Mano de Obra Directa'
+              ? 'Comparación interna (D22): unificada_{mes}.json / nómina pagada (D15) frente a TABLA_PPT_DISTRIBUCION_2026.'
+              : 'Comparación interna (D22): unificada_{mes}.json frente a TABLA_PPT_DISTRIBUCION_2026 (no usada en totales).',
+        });
+      }
+    }
+  }
+
+  return comparaciones;
+}
+
 // ============================================================================
 // Servicio principal: getCostos
 // ============================================================================
@@ -1030,7 +1089,11 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     }
   }
 
-  // 2. Procesar meses PRELIMINARES (julio 2026 en adelante · fuente actual + MOD pagada D15)
+  // 2. Procesar meses PRELIMINARES (julio 2026 en adelante · D14 / D15 / D22)
+  // D22: Para Externos jul–oct 2026, los totales provienen de TABLA_PPT_DISTRIBUCION_2026
+  // marcados "Preliminar (uso interno)" sin usar unificada_{mes}.json (que queda solo
+  // en compararUnificadaVsTableroExternos para comparación interna).
+  // Noviembre y diciembre en Externos siguen como "Pendiente de carga".
   const comparacionesSec2: ComparacionLineaBaseMes[] = [];
   if (mesesPrelim.length > 0 && params.anio === 2026) {
     const mesPrev = params.tipoPeriodo === 'mes' && meses[0] > 1 ? meses[0] - 1 : null;
@@ -1039,66 +1102,106 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
       todosMesesACargar.add(mesPrev);
     }
 
-    const resultadosPrelim = await Promise.all(
-      Array.from(todosMesesACargar).map(async (m) => ({
-        mes: m,
-        regs: await obtenerRegistrosPreliminaresMes(m, clasifs, proyectosSet),
-      }))
-    );
+    const incluyeExternos = params.clasificacion === 'externos' || params.clasificacion === 'todas';
+    const incluyeNoExternos = params.clasificacion !== 'externos';
 
-    for (const { mes, regs } of resultadosPrelim) {
-      const esMesConsultado = mesesPrelim.includes(mes);
-      const porCatMes = emptyCatRecord();
+    // 2a. Externos jul–oct 2026 (D22): totales desde TABLA_PPT_DISTRIBUCION_2026 (o Matriz si hay filtro de proyecto)
+    if (incluyeExternos) {
+      for (const mes of todosMesesACargar) {
+        if (mes < 7 || mes > 10) continue; // nov–dic Externos = Pendiente de carga
+        const esMesConsultado = mesesPrelim.includes(mes);
+        const sMes = esMesConsultado ? serieMap.get(mes)! : null;
 
-      for (const r of regs) {
-        const esAjusteNorm = r.tipoLinea === 'Ajuste';
-        if (mesPrev && mes === mesPrev && !esAjusteNorm) {
-          catAnterior[r.categoria] += r.totalUsd;
-        }
-        if (!esMesConsultado) continue;
-
-        const sMes = serieMap.get(mes)!;
-        if (esAjusteNorm) {
-          catAjuste[r.categoria] += r.totalUsd;
-          sMes.ajusteUsd += r.totalUsd;
-        } else {
-          catNormal[r.categoria] += r.totalUsd;
-          porCatMes[r.categoria] += r.totalUsd;
-          sMes.totalMesUsd += r.totalUsd;
-          sMes.porCategoria[r.categoria] += r.totalUsd;
-        }
-        sMes.totalConAjusteUsd += r.totalUsd;
-        addProyectoMonto(r.cuentaAux, 'Externo', mes, r.categoria, esAjusteNorm, r.totalUsd);
-      }
-
-      // Comparación contra LINEA_BASE.md §2 (jul-oct Externos, sin corregir)
-      if (
-        esMesConsultado &&
-        !proyectosSet &&
-        (params.clasificacion === 'externos' || params.clasificacion === 'todas') &&
-        mes >= 7 &&
-        mes <= 10
-      ) {
-        const mesNombre = MESES_SIGMA.find((x) => x.num === mes)?.nombre || '';
-        for (const cat of CATEGORIAS_OFICIALES) {
-          const lb = getLineaBaseSec2(mes, cat);
-          if (lb === null) continue;
-          const actual = round2(porCatMes[cat]);
-          const dif = round2(actual - lb);
-          if (Math.abs(dif) >= 1) {
-            comparacionesSec2.push({
-              mes,
-              mesNombre,
-              categoria: cat,
-              servicioCentralUsd: actual,
-              lineaBaseSec2Usd: lb,
-              diferenciaUsd: dif,
-              nota:
-                cat === 'Mano de Obra Directa'
-                  ? 'Diferencia por criterio MOD pagada por fecha de pago (D15) frente al devengo/tabla del Tablero.'
-                  : 'Diferencia entre fuente preliminar actual (SIP unificada / Matriz) y Tablero LINEA_BASE §2 (reportada sin corregir, §1.9).',
-            });
+        if (!proyectosSet) {
+          for (const cat of CATEGORIAS_OFICIALES) {
+            const valTablero = getLineaBaseSec2(mes, cat) ?? 0;
+            if (mesPrev && mes === mesPrev) {
+              catAnterior[cat] += valTablero;
+            }
+            if (esMesConsultado && sMes) {
+              catNormal[cat] += valTablero;
+              sMes.totalMesUsd += valTablero;
+              sMes.porCategoria[cat] += valTablero;
+              sMes.totalConAjusteUsd += valTablero;
+            }
           }
+
+          // Desglose por proyecto Externo desde la Matriz actual (sin leer unificada_{mes}.json)
+          if (esMesConsultado) {
+            for (const proj of Object.values(MATRIZ_REAL_PROYECTOS_MENSUAL_2026)) {
+              const catMap = proj.byCategoriaMes?.[mes - 1];
+              if (!catMap) continue;
+              for (const [rawCat, rawVal] of Object.entries(catMap)) {
+                const monto = Number(rawVal) || 0;
+                if (monto === 0) continue;
+                const cat = normalizarCategoriaOficial(rawCat);
+                addProyectoMonto(proj.cuentaAuxiliar, 'Externo', mes, cat, false, monto);
+              }
+            }
+          }
+        } else {
+          // Con filtro específico de proyectos Externos: sumar desde la Matriz actual (sin unificada_{mes}.json)
+          for (const proj of Object.values(MATRIZ_REAL_PROYECTOS_MENSUAL_2026)) {
+            if (!proyectosSet.has(proj.cuentaAuxiliar)) continue;
+            const catMap = proj.byCategoriaMes?.[mes - 1];
+            if (!catMap) continue;
+            for (const [rawCat, rawVal] of Object.entries(catMap)) {
+              const monto = Number(rawVal) || 0;
+              if (monto === 0) continue;
+              const cat = normalizarCategoriaOficial(rawCat);
+              if (mesPrev && mes === mesPrev) {
+                catAnterior[cat] += monto;
+              }
+              if (esMesConsultado && sMes) {
+                catNormal[cat] += monto;
+                sMes.totalMesUsd += monto;
+                sMes.porCategoria[cat] += monto;
+                sMes.totalConAjusteUsd += monto;
+                addProyectoMonto(proj.cuentaAuxiliar, 'Externo', mes, cat, false, monto);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2b. Clasificaciones no externas (Internos/OPEX/Admon) desde fuente preliminar actual
+    if (incluyeNoExternos) {
+      const clasifsNoExt = clasifs ?? CLASIFS_NO_EXTERNO;
+      const resultadosNoExt = await Promise.all(
+        Array.from(todosMesesACargar).map(async (m) => ({
+          mes: m,
+          regs: await obtenerRegistrosPreliminaresMes(m, clasifsNoExt, proyectosSet),
+        }))
+      );
+
+      for (const { mes, regs } of resultadosNoExt) {
+        const esMesConsultado = mesesPrelim.includes(mes);
+        for (const r of regs) {
+          const esAjusteNorm = r.tipoLinea === 'Ajuste';
+          if (mesPrev && mes === mesPrev && !esAjusteNorm) {
+            catAnterior[r.categoria] += r.totalUsd;
+          }
+          if (!esMesConsultado) continue;
+
+          const sMes = serieMap.get(mes)!;
+          if (esAjusteNorm) {
+            catAjuste[r.categoria] += r.totalUsd;
+            sMes.ajusteUsd += r.totalUsd;
+          } else {
+            catNormal[r.categoria] += r.totalUsd;
+            sMes.totalMesUsd += r.totalUsd;
+            sMes.porCategoria[r.categoria] += r.totalUsd;
+          }
+          sMes.totalConAjusteUsd += r.totalUsd;
+          addProyectoMonto(
+            r.cuentaAux,
+            clasifsNoExt.length === 1 ? clasifsNoExt[0] : 'Interno',
+            mes,
+            r.categoria,
+            esAjusteNorm,
+            r.totalUsd
+          );
         }
       }
     }
@@ -1162,7 +1265,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     if (
       !proyectosSet &&
       params.anio === 2026 &&
-      (params.clasificacion === 'externos' || params.clasificacion === 'todas') &&
+      params.clasificacion === 'externos' &&
       mesesPrelim.some((m) => m >= 7 && m <= 10) &&
       mesesCerrados.length === 0
     ) {
