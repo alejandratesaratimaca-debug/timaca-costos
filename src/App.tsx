@@ -6,6 +6,8 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
+import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
+import { ExploradorDetalle } from './components/ExploradorDetalle';
 import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -1185,9 +1187,12 @@ export function App() {
   return (
     <ErrorBoundary>
       <FiltrosGlobalesProvider>
-        <CostosProvider>
-          <AppContent />
-        </CostosProvider>
+        <ExploradorDetalleProvider>
+          <CostosProvider>
+            <AppContent />
+            <ExploradorDetalle />
+          </CostosProvider>
+        </ExploradorDetalleProvider>
       </FiltrosGlobalesProvider>
     </ErrorBoundary>
   );

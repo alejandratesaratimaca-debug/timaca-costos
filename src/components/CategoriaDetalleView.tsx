@@ -57,6 +57,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DesglosePartidaView } from './DesglosePartidaView';
+import { MaterialesDirectosPiloto } from './MaterialesDirectosPiloto';
 import { REGISTROS_REALES_MANO_OBRA_AGOSTO_2026 } from '../data/realManoObraAugust2026';
 
 function toTitleCase(str: string): string {
@@ -1399,6 +1400,11 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
         })}
       </div>
 
+      {/* Pantalla piloto Etapa 2: Materiales Directos conectada al Servicio Central y Explorador (§4.5, §5) */}
+      {selectedCat === 'Materiales Directos' ? (
+        <MaterialesDirectosPiloto />
+      ) : (
+      <>
       {/* ========================================================================= */}
       {/* SECCIÓN PRINCIPAL: MATRIZ DE DESGLOSE MENSUAL POR PROYECTO (LÁMINA EXACTA) */}
       {/* ========================================================================= */}
@@ -2616,6 +2622,8 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };
