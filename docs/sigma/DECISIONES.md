@@ -15,6 +15,8 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | D8 | Los informes PPT replican las plantillas de junio 2026. | 2026-12-09 |
 | D9 | El histórico (2024, 2025 y enero a junio de 2026) se carga desde `datos_fuente/Master_Unificado_Junio_2026.xlsx`, hoja `Unificada`, junto con los presupuestos de cada proyecto. El archivo es solo local y no se sube (ver `FUENTE_MASTER.md`). | 2026-12-09 |
 | D10 | El repositorio es público: las plantillas PPT y las capturas quedan solo en local (`.gitignore`). | 2026-12-09 |
+| D11 | **Fuente oficial:** de 2024 a junio de 2026, la cifra oficial es la del **Master Unificado** (`datos_fuente/Master_Unificado_Junio_2026.xlsx`), porque es la versión que aprobó la gerencia. Los demás datos de SIGMA (tablas del Tablero y de la Matriz, ficha por vales SIP, sábana, consumos y compras) son **de uso interno de las analistas**. Resuelve P7. Decidido por Jessica. | 2026-12-09 |
+| D12 | La validación de junio 2026 se hace **contra el Master** (Externos: 2.582.563 USD), no contra la presentación ni contra el Tablero actual. Resuelve P6. | 2026-12-09 |
 
 ## Pendientes: preguntar antes de implementar
 | ID | Pregunta | Respuesta |
@@ -24,5 +26,7 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | P3 | ¿Existe una fecha de cierre por mes? Si no existe, ¿dónde se registra? | |
 | P4 | ¿Qué usuarios tendrán rol Gerencia? | |
 | P5 | Proyectos que se detallan en el informe de Externos: automático (top 80 %, máx. 3) o elegidos cada mes. | |
-| P6 | El sistema ya no reproduce el informe de junio (`LINEA_BASE.md` §5). ¿Contra qué se valida: el informe presentado o las cifras actuales del sistema, con las correcciones posteriores? | |
-| P7 | Fuente oficial de los totales de Externos: Tablero (`TABLA_PPT_DISTRIBUCION_2026`), Matriz (`MATRIZ_REAL_PROYECTOS_MENSUAL_2026`) o el Master Unificado (hasta junio) más la sábana (desde julio). Tablero y Matriz difieren de julio a septiembre (`LINEA_BASE.md` §4). El Master supera al Tablero en 1,78 M de enero a junio, en su mayoría por filas de "Normalización" (§9). Incluye decidir si las normalizaciones cuentan. Hay que resolverlo antes de la Etapa 2. | |
+| P6 | ~~¿Contra qué se valida junio?~~ | Resuelta por D12 |
+| P7 | ~~Fuente oficial de los totales de Externos~~ | Resuelta por D11 |
+| P8 | Filas de "Normalización" del Master: ¿se suman en el mes o se muestran como una línea **"Ajuste"** aparte, como en los informes (por ejemplo, "Total Ajuste" en la lámina 5 de Externos)? Propuesta: línea aparte y sumada al total. | |
+| P9 | **De julio de 2026 en adelante**, ¿la cifra oficial será el Master de cada mes cuando la gerencia lo apruebe? Propuesta: un mes queda **Cerrado** cuando se carga su Master aprobado (conecta con P3); mientras tanto, SIGMA muestra ese mes como **Preliminar (uso interno)**. | |

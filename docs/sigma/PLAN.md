@@ -8,9 +8,10 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 |---|---|---|---|---|---|---|
 | 0 | Preparación, coordinación y diagnóstico | — | Jessica (con Claude) | En revisión | reestructuracion-sigma | docs/sigma/* |
 | 1 | Estructura, navegación, filtros y formato | 0 | | Pendiente | | |
-| 2 | Servicio central de costos y Explorador de Detalle | 1 | | Pendiente | | |
+| 1B | Carga del Master oficial (2024 → jun 2026) como dataset sin datos personales | 0 | | Pendiente | | |
+| 2 | Servicio central de costos y Explorador de Detalle | 1, 1B | | Pendiente | | |
 | 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |
-| 4 | Proyectos TIMACA e histórico | 2 | | Pendiente | | |
+| 4 | Proyectos TIMACA (módulo y ficha) | 2 | | Pendiente | | |
 | 5A | Mano de Obra (MOD) | 2 | | Pendiente | | |
 | 5B | Horas Máquina | 2 | | Pendiente | | |
 | 5C | Costos Indirectos | 5A | | Pendiente | | |

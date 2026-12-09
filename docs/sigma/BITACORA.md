@@ -45,3 +45,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: con el Excel en `datos_fuente/`, recalcular los totales de §4 de `FUENTE_MASTER.md`.
 - Diferencias vs. línea base: el Master supera al Tablero en 1.783.631 USD de enero a junio de 2026 (§9).
 - Pendientes: P7 (fuente oficial y tratamiento de las normalizaciones) y decidir si se cargan las 403 filas de 2023.
+
+## 2026-12-09 · Decisión de fuente oficial · Jessica, con apoyo de Claude
+- Qué cambió:
+  - D11: el Master Unificado es la cifra oficial de 2024 a junio de 2026, porque la aprobó la gerencia; el resto de SIGMA es de uso interno.
+  - D12: junio se valida contra el Master.
+  - P6 y P7 quedan resueltas. Se agregan P8 (cómo mostrar las normalizaciones) y P9 (cifra oficial desde julio).
+  - Nueva Etapa 1B (carga del Master oficial), de la que depende la Etapa 2. La Etapa 4 queda solo con el módulo.
+- Archivos: `docs/sigma/DECISIONES.md`, `CONTEXTO.md`, `FUENTE_MASTER.md`, `LINEA_BASE.md`, `PLAN.md`.
+- Cómo probar: no aplica (documentación).
+- Diferencias vs. línea base: no aplica.
+- Pendientes: P1 a P5, P8 y P9.

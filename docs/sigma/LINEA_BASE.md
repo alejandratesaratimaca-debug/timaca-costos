@@ -91,7 +91,7 @@ Estas pantallas calculan sus números en el momento, con datos de Drive o de JSO
 | Ficha del proyecto TTE-C-0706 · Costo total ejecutado | 250.255 | Matriz oct: 792.850 | **Tercera fuente:** la ficha (`ProyectosView` → `sipDataService`) suma solo vales SIP |
 | Ficha del proyecto TTE-C-0706 · MOD | 71 | Matriz oct: 131.190 | La MOD no pasa por vales SIP; por eso la ficha casi no la muestra. No es un error de mapeo de nómina |
 
-## 9. Master Unificado frente al sistema (Externos, enero a junio de 2026)
+## 9. Master Unificado (CIFRA OFICIAL, D11) frente al sistema (Externos, enero a junio de 2026)
 Fuente: `datos_fuente/Master_Unificado_Junio_2026.xlsx`, hoja `Unificada` (ver `FUENTE_MASTER.md`).
 
 | Categoría | Ene | Feb | Mar | Abr | May | Jun | Total ene–jun |
@@ -120,5 +120,5 @@ Diferencia por categoría (Master − Tablero):
 - La MOD y las Horas Máquina coinciden exactamente con el sistema.
 - La diferencia está en Materiales (sobre todo de enero a marzo), en Servicios y en Costos Indirectos.
 - Casi dos tercios de la diferencia (1.091.895 USD) son filas de "Normalización", que el sistema excluye y el Master suma.
-- El resto todavía no tiene explicación y debe revisarse antes de elegir la fuente oficial (P7).
+- El resto todavía no tiene explicación. **Por D11 manda el Master**; la diferencia queda documentada como ajuste de las tablas internas.
 - En junio, el Master da 2.582.563 USD, el informe 2.567.942 USD y el Tablero 2.590.801 USD.

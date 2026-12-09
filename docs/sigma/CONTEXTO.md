@@ -24,6 +24,8 @@ Actúa como arquitecto de software senior, especialista en UX/UI para sistemas E
 
 Los archivos de `templates/` no se modifican nunca y no se suben al repositorio.
 
+**Fuente oficial (D11):** de 2024 a junio de 2026 manda el Master Unificado aprobado por la gerencia. El resto de datos de SIGMA es de uso interno.
+
 **Dónde están los datos (según `DIAGNOSTICO.md`):** los costos no están en Supabase. Están en tablas escritas en código (`src/data/`), en JSON estáticos (`public/data/sip/`) y en Excel de Google Drive. Supabase solo guarda correcciones, precios manuales, asignaciones, perfiles y datos del túnel SIP. Las reglas de §1 sobre "no tocar datos" valen igual para esos archivos.
 
 **Stack confirmado en `package.json`:** Vite 8 + React 19 + TypeScript + Tailwind 4, Supabase (`@supabase/supabase-js`), `xlsx` para Excel y **`pptxgenjs` ya instalado** (el sistema ya tiene un generador de PPT). Hay una API en `api/` y migraciones en `supabase/`.
@@ -461,7 +463,7 @@ Se aplican los parámetros de §10.2 salvo donde la plantilla de Internos difier
 3. Totales antes y después: iguales, salvo los cambios aprobados (D3), que se documentan con su conciliación.
 4. En cualquier KPI, el doble clic abre un detalle que cuadra exactamente.
 5. No se pierden datos ni filtros al cambiar de sección. Las exportaciones funcionan.
-6. **Prueba de junio 2026, Proyectos Externos** (sujeta a P6: el sistema ya no reproduce el informe de junio; ver `LINEA_BASE.md` §5):
+6. **Prueba de junio 2026, Proyectos Externos.** Por D12 se valida contra el **Master**: Materiales 480.876 · Servicios 1.645.192 · MOD 202.303 · HM 69.063 · Indirectos 185.129 · **Total 2.582.563** (`LINEA_BASE.md` §9). Las cifras de abajo son las de la presentación, solo como referencia:
    - Materiales 469.382 · Servicios 1.637.468 · HM 55.854 · Indirectos 185.129.
    - MOD (220.109 en el informe) y Total (2.567.942) solo pueden variar por D3, con la conciliación a la vista.
 7. Se genera un informe de prueba de cada tipo. Se compara visualmente con las plantillas de junio, debe abrir en PowerPoint sin reparaciones y los gráficos deben ser editables.

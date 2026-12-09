@@ -1,6 +1,6 @@
 # FUENTE · Master Unificado (histórico 2024 → junio 2026)
 
-> Documentado en la Etapa 0 el 9 de diciembre de 2026. Es la fuente acordada (D9) para cargar el histórico de 2024, 2025 y enero a junio de 2026. Desde julio de 2026 los datos siguen llegando por el flujo actual (SIP, Drive y JSON).
+> Documentado en la Etapa 0 el 9 de diciembre de 2026. **Es la fuente oficial (D11)**, aprobada por la gerencia, para 2024, 2025 y enero a junio de 2026. Desde julio de 2026 los datos siguen llegando por el flujo actual (SIP, Drive y JSON).
 
 ## 1. Dónde está
 - Archivo: `datos_fuente/Master_Unificado_Junio_2026.xlsx` (unos 10 MB).
@@ -50,7 +50,7 @@
 
 ## 5. Reglas de carga (para la Etapa 4)
 1. Leer solo la hoja `Unificada`. Mapear `Tipo` a las 5 categorías oficiales ("Servicios" → Servicios Directos y "Horas Maquina" → Horas Máquina) y `Datos.Tipo Costo` a la clasificación.
-2. El tratamiento de las filas "Normalización" se decide con P7. Hoy el sistema las excluye (`isNormalizacion`) y el Master las suma.
+2. Las filas de "Normalización" se conservan y quedan marcadas; cómo se presentan (sumadas o como línea "Ajuste") se decide con P8. Hoy el sistema las excluye (`isNormalizacion`) y el Master las suma.
 3. **Sin datos personales en archivos públicos:** las columnas de personas no van a `public/data/` ni a `src/data/`. Para MOD se cargan agregados por cuenta, mes y semana. El detalle por trabajador queda fuera mientras el repositorio y la web sean públicos.
 4. Antes de cargar, se hace una corrida en seco: totales por año, mes y categoría comparados con las tablas de este documento y con `LINEA_BASE.md` §9. Se carga solo con aprobación.
-5. Los meses de 2026 ya cargados en el sistema (enero a junio) **no se reemplazan** hasta resolver P7.
+5. Por D11, para los meses hasta junio de 2026 el Master **reemplaza como fuente oficial** a las tablas actuales (`TABLA_PPT_DISTRIBUCION_2026`, `MATRIZ_REAL_PROYECTOS_MENSUAL_2026`). Esas tablas no se borran: quedan como referencia interna. Los totales oficiales deben coincidir al centavo con §4 de este documento y con `LINEA_BASE.md` §9.
