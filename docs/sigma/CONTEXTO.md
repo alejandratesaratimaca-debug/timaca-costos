@@ -23,6 +23,8 @@ Actúa como arquitecto de software senior, especialista en UX/UI para sistemas E
 
 Los archivos de `templates/` no se modifican nunca y no se suben al repositorio.
 
+**Dónde están los datos (según `DIAGNOSTICO.md`):** los costos no están en Supabase. Están en tablas escritas en código (`src/data/`), en JSON estáticos (`public/data/sip/`) y en Excel de Google Drive. Supabase solo guarda correcciones, precios manuales, asignaciones, perfiles y datos del túnel SIP. Las reglas de §1 sobre "no tocar datos" valen igual para esos archivos.
+
 **Stack confirmado en `package.json`:** Vite 8 + React 19 + TypeScript + Tailwind 4, Supabase (`@supabase/supabase-js`), `xlsx` para Excel y **`pptxgenjs` ya instalado** (el sistema ya tiene un generador de PPT). Hay una API en `api/` y migraciones en `supabase/`.
 
 ---
@@ -402,7 +404,7 @@ Objetivo: revisar **todo** el catálogo y verificar que cada precio SIP esté si
 No se agregan láminas que no existan en la plantilla.
 
 ### §10.4 Informe de Proyectos Internos
-Antes de programarlo, se inspecciona la plantilla `templates/6 Informe Costos Jun 2026 - Proyectos Internos.pptx` y se documenta su estructura real, lámina por lámina, en `docs/sigma/INFORME_INTERNOS_SPEC.md`, para aprobación.
+**La estructura real (10 láminas) ya está documentada en `docs/sigma/INFORME_INTERNOS_SPEC.md` y reemplaza la lista de abajo.**
 
 Referencia preliminar, **a verificar contra la plantilla**:
 1. Portada.
@@ -458,7 +460,7 @@ Se aplican los parámetros de §10.2 salvo donde la plantilla de Internos difier
 3. Totales antes y después: iguales, salvo los cambios aprobados (D3), que se documentan con su conciliación.
 4. En cualquier KPI, el doble clic abre un detalle que cuadra exactamente.
 5. No se pierden datos ni filtros al cambiar de sección. Las exportaciones funcionan.
-6. **Prueba de junio 2026, Proyectos Externos:**
+6. **Prueba de junio 2026, Proyectos Externos** (sujeta a P6: el sistema ya no reproduce el informe de junio; ver `LINEA_BASE.md` §5):
    - Materiales 469.382 · Servicios 1.637.468 · HM 55.854 · Indirectos 185.129.
    - MOD (220.109 en el informe) y Total (2.567.942) solo pueden variar por D3, con la conciliación a la vista.
 7. Se genera un informe de prueba de cada tipo. Se compara visualmente con las plantillas de junio, debe abrir en PowerPoint sin reparaciones y los gráficos deben ser editables.
@@ -469,7 +471,8 @@ Se aplican los parámetros de §10.2 salvo donde la plantilla de Internos difier
 ---
 
 ## §13. Hallazgos y datos pendientes
-- **TTE-C-0706 (Línea 1 Pellas):** en octubre 2026 muestra $71 de MOD (0,0 %), cuando en junio tenía 153.853 USD. Hay que revisar el mapeo nómina → cuenta auxiliar.
+- **TTE-C-0706 (Línea 1 Pellas):** la ficha del proyecto muestra $71 de MOD en octubre porque suma solo vales SIP, y la MOD no pasa por vales. No es un error de mapeo: es una tercera fuente de datos (`DIAGNOSTICO.md` §1.4).
+- El botón "Solo Proyectos Externos" de Horas Máquina muestra el total de Materiales (`LINEA_BASE.md` §8).
 - Aparecen "%%" en las tarjetas de la ficha de proyecto y hay formatos de número mezclados.
 - Hay textos cortados: "Acum 2026: $14,403,…" y "Planta de …".
 - En MOD, el texto de prorrata se superpone a las pestañas.

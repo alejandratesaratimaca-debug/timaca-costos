@@ -6,7 +6,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 
 | Etapa | Tema | Depende de | Responsable | Estado | Rama | Archivos en uso |
 |---|---|---|---|---|---|---|
-| 0 | Preparación, coordinación y diagnóstico | — | | En curso | reestructuracion-sigma | docs/sigma/* |
+| 0 | Preparación, coordinación y diagnóstico | — | Jessica (con Claude) | En revisión | reestructuracion-sigma | docs/sigma/* |
 | 1 | Estructura, navegación, filtros y formato | 0 | | Pendiente | | |
 | 2 | Servicio central de costos y Explorador de Detalle | 1 | | Pendiente | | |
 | 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |

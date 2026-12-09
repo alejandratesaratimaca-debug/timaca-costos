@@ -24,3 +24,5 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | P3 | ¿Existe una fecha de cierre por mes? Si no existe, ¿dónde se registra? | |
 | P4 | ¿Qué usuarios tendrán rol Gerencia? | |
 | P5 | Proyectos que se detallan en el informe de Externos: automático (top 80 %, máx. 3) o elegidos cada mes. | |
+| P6 | El sistema ya no reproduce el informe de junio (`LINEA_BASE.md` §5). ¿Contra qué se valida: el informe presentado o las cifras actuales del sistema, con las correcciones posteriores? | |
+| P7 | Fuente oficial de los totales de Externos: Tablero (`TABLA_PPT_DISTRIBUCION_2026`), Matriz (`MATRIZ_REAL_PROYECTOS_MENSUAL_2026`) u otra nueva calculada desde la sábana. Hoy difieren de julio a septiembre (`LINEA_BASE.md` §4). Hay que resolverlo antes de la Etapa 2. | |
