@@ -38,6 +38,7 @@ El repositorio es **público**. Las plantillas PPT y las capturas con cifras viv
 - Trabaja solo dentro del alcance de la etapa.
 - Los componentes comunes son: filtros globales, servicio central de costos, Explorador de Detalle y formato de números. Los crean las etapas 1 y 2; las demás los usan sin modificarlos. Si necesitas cambiarlos, anótalo en Solicitudes.
 - Haz commits pequeños con el prefijo `[Etapa N]`.
+- **Nunca uses `git add .`, `git add -A` ni `git commit -a`.** Agrega solo, por nombre, los archivos de la etapa. En la raíz hay muchos archivos sin seguimiento (scripts sueltos, respaldos JSON) que no deben subirse.
 - Si la conversación se alarga, guarda el avance en `BITACORA.md` y `PLAN.md` para poder seguir en una conversación nueva.
 
 **Al cerrar**
