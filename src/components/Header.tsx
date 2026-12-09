@@ -1,34 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useCostos } from '../context/CostosContext';
-import { exportSalidasToExcel } from '../utils/excelHandler';
+import React from 'react';
 import { UsuarioSistema } from '../types/usuarios';
-import { 
-  Plus, 
-  Menu, 
-  LogOut, 
-  Building2, 
-  BookOpen,
-  Wrench, 
-  ShieldCheck, 
-  HardHat, 
-  Award, 
-  Users, 
-  Clock, 
-  Calendar, 
-  ArrowLeft, 
-  LayoutDashboard, 
-  TableProperties, 
-  Briefcase, 
-  Layers, 
-  FileText, 
-  Truck, 
-  Database, 
-  DollarSign,
-  Presentation,
-  Boxes,
-  ShoppingBag,
-  ArrowRightLeft
-} from 'lucide-react';
+import { Plus, Menu, LogOut } from 'lucide-react';
 import { SuiteModulo } from '../types/suite';
 
 interface HeaderProps {
@@ -45,16 +17,40 @@ interface HeaderProps {
   onToggleMobileSidebar?: () => void;
 }
 
-const MENU_DANIELA_TOP = [
-  { id: 'unificada-sip', label: 'Sábana Master Unificado', icon: Database, title: 'Sábana Unificada SIP & ECO (Formato Oficial)', badge: '100.9k filas' },
-  { id: 'cuentas-auxiliares', label: 'Cuentas Auxiliares', icon: BookOpen, title: 'Definiciones SIP: Cuentas Auxiliares Activas por Clasificación', badge: '472 activas', badgeTone: 'emerald' as const },
-  { id: 'unificada-consumos', label: 'Monitor SIP: Consumos', icon: Boxes, title: 'Consumos de Almacén SIP 2026 (Externos e Internos)', badge: '69,713' },
-  { id: 'unificada-compras', label: 'Solicitud contra Compras SIP', icon: ShoppingBag, title: 'SC vs OC y Recepciones SIP 2026', badge: '23,540' },
-  { id: 'unificada-servicios', label: 'Servicios Ejecutados', icon: Wrench, title: 'Consulta Servicios Ejecutados SIP (Almacén ALMSE)', badge: '2,599', badgeTone: 'emerald' as const },
-  { id: 'unificada-correcciones', label: 'Correcciones', icon: ArrowRightLeft, title: 'Auditoría y Reclasificaciones', badge: '427', badgeTone: 'purple' as const },
-  { id: 'internos-mdo-tabla', label: 'MDO & Horas Máquina (Al Cierre)', icon: HardHat, title: 'Tabla MDO & Horas Máquina al Cierre' },
-  { id: 'catalogo-precios', label: 'Catálogo de Precios SIP', icon: DollarSign, title: 'Auditoría OC vs Despachos', badge: 'Precios' }
-];
+const TITULOS_SECCION: Record<string, { seccion: string; titulo: string }> = {
+  'resumen-timaca': { seccion: 'SIGMA', titulo: 'Resumen TIMACA' },
+  dashboard: { seccion: 'Proyectos Externos', titulo: 'Tablero Ejecutivo' },
+  meses: { seccion: 'Proyectos Externos', titulo: 'Evolución Mes a Mes' },
+  semanas: { seccion: 'Proyectos Externos', titulo: 'Control Semana a Semana' },
+  'proyectos-timaca': { seccion: 'Proyectos Externos', titulo: 'Proyectos TIMACA' },
+  proyectos: { seccion: 'Proyectos Externos', titulo: 'Proyectos TIMACA' },
+  'matriz-proyectos': { seccion: 'Proyectos Externos', titulo: 'Proyectos TIMACA' },
+  'analisis-categoria': { seccion: 'Proyectos Externos', titulo: 'Análisis por Categoría' },
+  'cat-materiales': { seccion: 'Análisis por Categoría', titulo: 'Materiales Directos' },
+  'cat-servicios': { seccion: 'Análisis por Categoría', titulo: 'Servicios Directos' },
+  'mano-obra': { seccion: 'Análisis por Categoría', titulo: 'Mano de Obra (MOD)' },
+  'horas-maquina': { seccion: 'Análisis por Categoría', titulo: 'Horas Máquina' },
+  'costos-indirectos': { seccion: 'Análisis por Categoría', titulo: 'Costos Indirectos' },
+  'internos-dashboard': { seccion: 'Proyectos Internos', titulo: 'Resumen CAPEX / OPEX' },
+  'internos-capex': { seccion: 'Proyectos Internos', titulo: 'CAPEX' },
+  'internos-activos': { seccion: 'Proyectos Internos', titulo: 'Mantenimiento de Flota (OPEX)' },
+  'internos-gruas': { seccion: 'Proyectos Internos', titulo: 'Control de Grúas (OPEX)' },
+  'internos-infra': { seccion: 'Proyectos Internos', titulo: 'Mantenimiento de Infraestructura' },
+  'internos-admon': { seccion: 'Proyectos Internos', titulo: 'Gastos de Administración' },
+  informe: { seccion: 'Informes de Gestión', titulo: 'Informe Externos (PPT)' },
+  'internos-ppt': { seccion: 'Informes de Gestión', titulo: 'Informe Internos (PPT)' },
+  'unificada-sip': { seccion: 'SIP · Uso interno', titulo: 'Sábana Master Unificado' },
+  'cuentas-auxiliares': { seccion: 'SIP · Uso interno', titulo: 'Cuentas Auxiliares' },
+  'unificada-consumos': { seccion: 'SIP · Uso interno', titulo: 'Monitor SIP: Consumos' },
+  'unificada-compras': { seccion: 'SIP · Uso interno', titulo: 'Compras OC · Solicitud contra Compras' },
+  'unificada-servicios': { seccion: 'SIP · Uso interno', titulo: 'Servicios Ejecutados' },
+  'unificada-correcciones': { seccion: 'SIP · Uso interno', titulo: 'Correcciones' },
+  'internos-mod': { seccion: 'SIP · Uso interno', titulo: 'HH ECO' },
+  'catalogo-precios': { seccion: 'SIP · Uso interno', titulo: 'Catálogo de Precios SIP' },
+  'internos-mdo-tabla': { seccion: 'SIP · Uso interno', titulo: 'Tarifas ECO · MDO y Horas Máquina' },
+  importar: { seccion: 'SIP · Uso interno', titulo: 'Importaciones y Sincronización' },
+  usuarios: { seccion: 'SIP · Uso interno', titulo: 'Usuarios y Permisos' },
+};
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab = 'dashboard',
@@ -63,198 +59,92 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onLogout,
   entornoActivo = 'externos',
-  onCambiarEntorno,
   moduloActivo = 'costos',
-  onCambiarModulo,
-  onToggleMobileSidebar
+  onToggleMobileSidebar,
 }) => {
-  const [currentDateTime, setCurrentDateTime] = useState(new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentDateTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formattedTime = currentDateTime.toLocaleTimeString('es-VE', { 
-    hour: '2-digit', 
-    minute: '2-digit', 
-    second: '2-digit',
-    hour12: true 
-  });
-
-  const formattedDate = currentDateTime.toLocaleDateString('es-VE', { 
-    weekday: 'short', 
-    day: '2-digit', 
-    month: 'short', 
-    year: 'numeric' 
-  });
-
   const esInternos = entornoActivo === 'internos';
+  const info = TITULOS_SECCION[activeTab] || {
+    seccion: 'SIGMA',
+    titulo: 'Sistema de Gestión y Auditoría de Costos',
+  };
 
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-slate-200/90 shadow-xs select-none">
-      {/* 1. FILA SUPERIOR: LOGO OFICIAL TIMACA + TÍTULO DEL SISTEMA (ESTILO DANIELA RIVEROS) */}
+    <header className="sticky top-0 z-30 bg-white border-b border-slate-200 select-none">
       <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between py-2.5 gap-3">
-          
-          {/* LADO IZQUIERDO: LOGO INSTITUCIONAL AMPLIO + TÍTULO OFICIAL SIN SOLAPAMIENTO */}
-          <div className="flex items-center gap-3 flex-1 min-w-0 overflow-hidden">
-            {/* Botón menú móvil */}
+        <div className="flex items-center justify-between h-14 gap-3">
+          {/* Izquierda: Menú móvil + Logo TIMACA + Sección activa */}
+          <div className="flex items-center gap-3 min-w-0">
             <button
+              type="button"
               onClick={onToggleMobileSidebar}
-              className="md:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              className="md:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
               title="Abrir menú de navegación"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <img
-                src="/timaca-logo.png"
-                alt="TIMACA — Taller Industrial Metalúrgico Antonio, C.A."
-                className="h-8 sm:h-10 w-auto object-contain shrink-0 select-none"
-              />
-              <div className="hidden sm:block h-7 w-px bg-slate-200 shrink-0" />
-              <div className="hidden sm:flex flex-col justify-center min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <h1 className="text-xs xl:text-sm font-extrabold text-slate-900 tracking-tight leading-tight truncate">
-                    SISTEMA DE GESTIÓN Y AUDITORÍA DE COSTOS
-                  </h1>
-                  <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded-full bg-blue-50 text-[#0f2952] border border-blue-200 shrink-0">
-                    2026
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 font-medium leading-tight truncate">
-                  Núcleo SIP • Consulta Rápida • Costos Externos e Internos
-                </p>
-              </div>
+            <img
+              src="/timaca-logo.png"
+              alt="TIMACA — Taller Industrial Metalúrgico Antonio, C.A."
+              className="h-8 w-auto object-contain shrink-0"
+            />
+            <div className="hidden sm:block h-6 w-px bg-slate-200 shrink-0" />
+            <div className="hidden sm:flex flex-col justify-center min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+                {info.seccion}
+              </span>
+              <h1 className="text-sm font-bold text-slate-900 leading-tight mt-0.5">
+                {info.titulo}
+              </h1>
             </div>
           </div>
 
-          {/* LADO DERECHO: ENTORNO + HORA/FECHA + NUEVA SALIDA + USUARIO */}
+          {/* Derecha: Acciones sobrias (§4.7 — barra SIP movida a SIP · Uso interno) */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Switch de Entorno: Externos vs Internos */}
-            {onCambiarEntorno && (
-              <div className="hidden xl:inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold shrink-0">
+            {currentUser.permisos.canCreateSalidas &&
+              !esInternos &&
+              moduloActivo === 'costos' &&
+              !activeTab.startsWith('unificada') && (
                 <button
-                  onClick={() => onCambiarEntorno('externos')}
-                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                    !esInternos 
-                      ? 'bg-white text-slate-900 shadow-xs font-black' 
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  type="button"
+                  onClick={onOpenNewSalida}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#020C54] hover:bg-[#0C1B7A] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  Proyectos Externos
+                  <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Nueva salida</span>
                 </button>
-                <button
-                  onClick={() => onCambiarEntorno('internos')}
-                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                    esInternos 
-                      ? 'bg-white text-slate-900 shadow-xs font-black' 
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Proyectos Internos
-                </button>
-              </div>
-            )}
+              )}
 
-            {/* Reloj y Fecha */}
-            <div 
-              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-700 shadow-2xs select-none"
-              title="Hora oficial de Venezuela y fecha actual"
-            >
-              <div className="flex items-center gap-1.5 font-bold text-blue-700">
-                <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>{formattedTime}</span>
-              </div>
-              <span className="text-slate-300">|</span>
-              <div className="flex items-center gap-1.5 font-semibold text-slate-600">
-                <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>{formattedDate}</span>
-              </div>
-            </div>
-
-            {/* Botón Nueva Salida */}
-            {currentUser.permisos.canCreateSalidas && !esInternos && moduloActivo === 'costos' && (
-              <button
-                onClick={onOpenNewSalida}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-all shadow-xs whitespace-nowrap cursor-pointer active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5 text-white" />
-                <span className="hidden sm:inline">Nueva Salida</span>
-              </button>
-            )}
-
-            {/* Usuario Activo */}
             <button
+              type="button"
               onClick={() => setActiveTab('usuarios')}
               title="Ver perfil y permisos"
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs cursor-pointer shadow-2xs transition-colors"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs cursor-pointer transition-colors"
             >
-              <div className={`w-6 h-6 rounded-full ${currentUser.avatarColor || 'bg-blue-600'} text-white flex items-center justify-center font-bold text-[10px]`}>
+              <div
+                className={`w-6 h-6 rounded-full ${
+                  currentUser.avatarColor || 'bg-[#020C54]'
+                } text-white flex items-center justify-center font-bold text-[11px]`}
+              >
                 {currentUser.nombre.slice(0, 1)}
               </div>
               <span className="font-semibold hidden sm:inline">{currentUser.nombre}</span>
-              <span className="text-[10px] hidden md:inline text-slate-400">({currentUser.rol})</span>
             </button>
 
-            {/* Cerrar Sesión */}
             {onLogout && (
               <button
+                type="button"
                 onClick={onLogout}
                 title="Cerrar sesión"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 transition-colors cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">Salir</span>
               </button>
             )}
           </div>
         </div>
       </div>
-
-      {/* 2. FILA INFERIOR: SUBNAV TABS DE DANIELA COMPARTIDO (EXTERNOS E INTERNOS) */}
-      {moduloActivo === 'costos' && (
-        <div className="border-t border-slate-200 bg-white shadow-2xs">
-          <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth">
-            {MENU_DANIELA_TOP.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-
-              const badgeColor =
-                item.badgeTone === 'emerald'
-                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                  : item.badgeTone === 'purple'
-                    ? 'bg-purple-100 text-purple-700 border border-purple-200'
-                    : isActive
-                      ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                      : 'bg-slate-100 text-slate-600 border border-slate-200';
-
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold whitespace-nowrap transition-all border-b-2 cursor-pointer shrink-0 ${
-                    isActive
-                      ? 'border-blue-600 text-blue-700 bg-blue-50/50'
-                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                  title={item.title}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
-                  <span>{item.label}</span>
-                  {item.badge && (
-                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${badgeColor}`}>
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </header>
   );
 };

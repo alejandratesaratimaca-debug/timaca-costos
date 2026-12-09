@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo } from 'react';
 import { TABLA_PPT_DISTRIBUCION_2026 } from '../data/mockCostosTimaca';
 import { formatCurrency } from '../utils/dateHelpers';
@@ -308,19 +309,19 @@ export const GraficaMensualEvolucion: React.FC<GraficaMensualEvolucionProps> = (
         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
           <span className="text-[10px] text-slate-500 uppercase font-bold block">Mes Actual Auditado</span>
           <span className="text-sm font-bold font-mono text-slate-900 block mt-0.5">
-            ${(ultimoMes?.total || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] text-blue-600 font-sans font-bold">({ultimoMes?.nombre})</span>
+            ${formatLocaleVE((ultimoMes?.total || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] text-blue-600 font-sans font-bold">({ultimoMes?.nombre})</span>
           </span>
         </div>
         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
           <span className="text-[10px] text-slate-500 uppercase font-bold block">Promedio Mensual</span>
           <span className="text-sm font-bold font-mono text-slate-900 block mt-0.5">
-            ${Math.round(totalConsolidado / (numMeses || 1)).toLocaleString('de-DE')} <span className="text-[10px] text-slate-500 font-sans">USD/mes</span>
+            ${formatLocaleVE(Math.round(totalConsolidado / (numMeses || 1)))} <span className="text-[10px] text-slate-500 font-sans">USD/mes</span>
           </span>
         </div>
         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
           <span className="text-[10px] text-slate-500 uppercase font-bold block">Total {numMeses} Meses</span>
           <span className="text-sm font-bold font-mono text-[#0b2545] block mt-0.5">
-            ${totalConsolidado.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] text-emerald-600 font-sans font-bold">100%</span>
+            ${formatLocaleVE(totalConsolidado, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[10px] text-emerald-600 font-sans font-bold">100%</span>
           </span>
         </div>
       </div>
@@ -559,7 +560,7 @@ export const GraficaMensualEvolucion: React.FC<GraficaMensualEvolucionProps> = (
             <div className="flex items-baseline justify-between mb-2">
               <span className="text-slate-400 text-[11px]">Total Desembolsado:</span>
               <span className="font-mono font-black text-sm text-white">
-                ${mesActivoData.total.toLocaleString('de-DE')} USD
+                ${formatLocaleVE(mesActivoData.total)} USD
               </span>
             </div>
 
@@ -576,7 +577,7 @@ export const GraficaMensualEvolucion: React.FC<GraficaMensualEvolucionProps> = (
                       <span className="truncate">{cat.categoria}</span>
                     </span>
                     <span className="font-mono text-slate-200">
-                      ${montoCat.toLocaleString('de-DE')} <span className="text-slate-500">({pct}%)</span>
+                      ${formatLocaleVE(montoCat)} <span className="text-slate-500">({pct}%)</span>
                     </span>
                   </div>
                 );

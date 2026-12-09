@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { buildSmoothPath } from './ResumenEjecutivo';
@@ -140,7 +141,7 @@ const MONTH_META = [
 
 const fmtUsd = (val: number | null | undefined, decimals = 0) => {
   const n = Number(val || 0);
-  return `$${n.toLocaleString('en-US', {
+  return `$${formatLocaleVE(n, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}`;
@@ -148,7 +149,7 @@ const fmtUsd = (val: number | null | undefined, decimals = 0) => {
 
 const fmtNum = (val: number | null | undefined, decimals = 0) => {
   const n = Number(val || 0);
-  return n.toLocaleString('en-US', {
+  return formatLocaleVE(n, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });

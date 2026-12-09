@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo } from 'react';
 import { useCostos } from '../context/CostosContext';
 import { formatCurrency, formatNumber } from '../utils/dateHelpers';
@@ -137,7 +138,7 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({ onOpenProyectosMatriz }) =
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
             <span className="text-[11px] text-slate-400">Movimientos auditados</span>
             <span className="text-[11px] font-mono font-bold text-slate-700">
-              {ultimoMes ? `${ultimoMes.totalSalidas.toLocaleString('de-DE')} salidas` : '10.055 salidas'}
+              {ultimoMes ? `${formatLocaleVE(ultimoMes.totalSalidas)} salidas` : '10.055 salidas'}
             </span>
           </div>
         </div>
@@ -276,11 +277,11 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({ onOpenProyectosMatriz }) =
                       </td>
                       {row.meses.map((val, idx) => (
                         <td key={idx} className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700">
-                          {val.toLocaleString('de-DE')}
+                          {formatLocaleVE(val)}
                         </td>
                       ))}
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums font-black text-blue-900 bg-blue-50/60 text-sm">
-                        ${row.total2026.toLocaleString('de-DE')}
+                        ${formatLocaleVE(row.total2026)}
                       </td>
                       <td className="py-2.5 px-2.5 text-center font-mono font-bold text-[11px]">
                         <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md ${
@@ -298,7 +299,7 @@ export const KPIHeader: React.FC<KPIHeaderProps> = ({ onOpenProyectosMatriz }) =
 
             <div className="bg-slate-50 p-4 border-t border-slate-200 flex items-center justify-between">
               <span className="text-xs text-slate-500 font-medium">
-                Total consolidado 2026 (Ene - Oct): <strong className="text-slate-900">${TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0).toLocaleString('de-DE')} USD</strong>
+                Total consolidado 2026 (Ene - Oct): <strong className="text-slate-900">${formatLocaleVE(TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0))} USD</strong>
               </span>
               <button
                 onClick={() => setShowQuickMonthlyModal(false)}

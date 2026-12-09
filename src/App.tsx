@@ -4,7 +4,9 @@
  */
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { CostosProvider } from './context/CostosContext';
+import { CostosProvider, useCostos } from './context/CostosContext';
+import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
+import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LoginPortadaView } from './components/LoginPortadaView';
@@ -149,6 +151,38 @@ const ENTORNO_STORAGE_KEY = 'TIMACA_ENTORNO_ACTIVO';
 const MODULO_STORAGE_KEY = 'TIMACA_MODULO_SUITE_ACTIVO';
 
 function AppContent() {
+  const { filtros } = useFiltrosGlobales();
+  const {
+    setSelectedMes,
+    setSelectedCuentaAuxiliar,
+    setSelectedCategoria,
+  } = useCostos();
+
+  // Puente ligero: conecta los filtros globales (§4.1–§4.2) con CostosContext sin alterar sus consultas
+  useEffect(() => {
+    if (filtros.tipoPeriodo === 'acumulado') {
+      setSelectedMes('all');
+    } else if (filtros.tipoPeriodo === 'mes') {
+      setSelectedMes(String(filtros.mes));
+    } else {
+      setSelectedMes('all');
+    }
+  }, [filtros.tipoPeriodo, filtros.mes, setSelectedMes]);
+
+  useEffect(() => {
+    if (filtros.cuentaAuxiliar) {
+      setSelectedCuentaAuxiliar(filtros.cuentaAuxiliar);
+    } else if (filtros.proyectos.length === 1) {
+      setSelectedCuentaAuxiliar(filtros.proyectos[0]);
+    } else {
+      setSelectedCuentaAuxiliar('all');
+    }
+  }, [filtros.cuentaAuxiliar, filtros.proyectos, setSelectedCuentaAuxiliar]);
+
+  useEffect(() => {
+    setSelectedCategoria(filtros.categoria || 'all');
+  }, [filtros.categoria, setSelectedCategoria]);
+
   // Estado del Menú Lateral (Sidebar): Expandido por defecto para mostrar Proyectos Externos y Proyectos Internos
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('TIMACA_SIDEBAR_COLLAPSED');
@@ -208,10 +242,10 @@ function AppContent() {
 
   const [proyectosSubTab, setProyectosSubTab] = useState<'cuentas' | 'matriz' | 'categorias' | 'desglose'>(() => {
     const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
-    if (saved === 'matriz-proyectos') return 'matriz';
     if (saved === 'categorias') return 'categorias';
     if (saved === 'desglose-partida') return 'desglose';
-    return 'cuentas';
+    if (saved === 'proyectos') return 'cuentas';
+    return 'matriz';
   });
 
   const [informeSubTab, setInformeSubTab] = useState<'ppt' | 'catalogo'>(() => {
@@ -221,47 +255,75 @@ function AppContent() {
   });
 
   const [activeTab, setActiveTabState] = useState<string>(() => {
+    // Redirección de ruta vieja en URL (ej. ?tab=matriz-proyectos o /matriz-proyectos) -> proyectos-timaca (D2)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlTab = params.get('tab');
+      if (urlTab === 'matriz-proyectos' || urlTab === 'proyectos') {
+        params.set('tab', 'proyectos-timaca');
+        const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+        return 'proyectos-timaca';
+      }
+      if (urlTab) return urlTab;
+      if (window.location.pathname.includes('matriz-proyectos')) {
+        window.history.replaceState({}, '', '/?tab=proyectos-timaca');
+        return 'proyectos-timaca';
+      }
+    } catch {
+      // ignore URL parse errors
+    }
+
     const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
     const savedEntorno = localStorage.getItem(ENTORNO_STORAGE_KEY);
     if (saved && saved.startsWith('unificada')) return saved;
     if (savedEntorno === 'internos') {
-      return saved && saved.startsWith('internos-') ? saved : 'unificada-sip';
+      return saved && saved.startsWith('internos-') ? saved : 'internos-dashboard';
     }
     if (saved === 'hoja-motivos' || saved === 'sigma-sip') return 'unificada-sip';
     if (saved === 'semanas' || saved === 'meses') return 'dashboard';
-    if (saved === 'matriz-proyectos' || saved === 'categorias' || saved === 'desglose-partida') return 'proyectos';
-    if (saved === 'catalogo-precios') return 'informe';
-    return saved || 'unificada-sip';
+    if (saved === 'matriz-proyectos' || saved === 'proyectos') return 'proyectos-timaca';
+    if (saved === 'categorias' || saved === 'desglose-partida') return 'analisis-categoria';
+    return saved || 'dashboard';
   });
 
   const setActiveTab = (tab: string) => {
+    let resolvedTab = tab;
     if (tab === 'semanas') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'dashboard');
-      setActiveTabState('dashboard');
+      resolvedTab = 'dashboard';
       setDashboardSubTab('semanas');
     } else if (tab === 'meses') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'dashboard');
-      setActiveTabState('dashboard');
+      resolvedTab = 'dashboard';
       setDashboardSubTab('meses');
     } else if (tab === 'matriz-proyectos') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'proyectos');
-      setActiveTabState('proyectos');
+      resolvedTab = 'proyectos-timaca';
       setProyectosSubTab('matriz');
+    } else if (tab === 'proyectos') {
+      resolvedTab = 'proyectos-timaca';
     } else if (tab === 'categorias') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'proyectos');
-      setActiveTabState('proyectos');
-      setProyectosSubTab('categorias');
+      resolvedTab = 'analisis-categoria';
+    } else if (tab === 'cat-materiales') {
+      setSelectedCategoriaParaDetalle('Materiales Directos');
+      resolvedTab = 'cat-materiales';
+    } else if (tab === 'cat-servicios') {
+      setSelectedCategoriaParaDetalle('Servicios');
+      resolvedTab = 'cat-servicios';
     } else if (tab === 'desglose-partida') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'proyectos');
-      setActiveTabState('proyectos');
+      resolvedTab = 'proyectos-timaca';
       setProyectosSubTab('desglose');
-    } else if (tab === 'catalogo-precios') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'informe');
-      setActiveTabState('informe');
-      setInformeSubTab('catalogo');
-    } else {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
-      setActiveTabState(tab);
+    }
+
+    localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, resolvedTab);
+    setActiveTabState(resolvedTab);
+
+    // Mantener la pestaña activa sincronizada en la URL (y redirigir rutas viejas)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      params.set('tab', resolvedTab);
+      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // ignore
     }
   };
 
@@ -380,7 +442,7 @@ function AppContent() {
     if (targetTab) {
       setActiveTab(targetTab);
     } else if (chosenModulo === 'costos') {
-      setActiveTab('unificada-sip');
+      setActiveTab(chosen === 'internos' ? 'internos-dashboard' : 'dashboard');
     }
   };
 
@@ -479,8 +541,16 @@ function AppContent() {
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
         />
 
+        {/* Barra unificada de filtros globales (§4.1, §4.2, §4.3, §4.4) */}
+        {moduloActivo === 'costos' && (
+          <FiltrosGlobalesBar activeTab={activeTab} entornoActivo={entornoActivo} />
+        )}
+
         {/* Main Container */}
-        <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5">
+        <main
+          data-decimales={filtros.mostrarDecimales ? '1' : '0'}
+          className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5"
+        >
           <ContentErrorBoundary
             activeKey={`${moduloActivo}-${entornoActivo}-${activeTab}-${dashboardSubTab}-${proyectosSubTab}-${informeSubTab}`}
             onResetToDashboard={() => {
@@ -621,8 +691,8 @@ function AppContent() {
         ) : (
           /* ================= SECCIÓN PROYECTOS EXTERNOS (5 MÓDULOS CONSOLIDADOS) ================= */
           <>
-            {/* 1. MÓDULO TABLERO EJECUTIVO (Resumen, Meses, Semanas) */}
-            {activeTab === 'dashboard' && (
+            {/* 1. MÓDULO TABLERO EJECUTIVO / RESUMEN TIMACA (Resumen, Meses, Semanas) */}
+            {(activeTab === 'dashboard' || activeTab === 'resumen-timaca') && (
               <div className="space-y-4">
                 <div className="bg-white border border-slate-200/90 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -708,47 +778,44 @@ function AppContent() {
               </div>
             )}
 
-            {/* 2. MÓDULO PROYECTOS & CATEGORÍAS (Cuentas, Matriz, Categorías, Desglose) */}
-            {activeTab === 'proyectos' && (
+            {/* 2. MÓDULO PROYECTOS TIMACA (antes Matriz Proyectos & Categorías — D2) */}
+            {(activeTab === 'proyectos-timaca' || activeTab === 'proyectos') && (
               <div className="space-y-4">
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-white border border-slate-200/90 rounded-xl p-2 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
                     <button
-                      onClick={() => setProyectosSubTab('cuentas')}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        proyectosSubTab === 'cuentas'
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Briefcase className="w-3.5 h-3.5" />
-                      <span>Cuentas Auxiliares & Presupuestos</span>
-                    </button>
-                    <button
                       onClick={() => setProyectosSubTab('matriz')}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         proyectosSubTab === 'matriz'
-                          ? 'bg-blue-600 text-white shadow-xs'
+                          ? 'bg-[#020C54] text-white shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       <TableProperties className="w-3.5 h-3.5" />
-                      <span>Matriz Proyectos × Categorías</span>
+                      <span>Proyectos TIMACA</span>
+                    </button>
+                    <button
+                      onClick={() => setProyectosSubTab('cuentas')}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        proyectosSubTab === 'cuentas'
+                          ? 'bg-[#020C54] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>Ficha de Proyectos y Presupuestos</span>
                     </button>
                     <button
                       onClick={() => setProyectosSubTab('categorias')}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         proyectosSubTab === 'categorias' || proyectosSubTab === 'desglose'
-                          ? 'bg-blue-600 text-white shadow-xs'
+                          ? 'bg-[#020C54] text-white shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       <Layers className="w-3.5 h-3.5" />
-                      <span>Auditoría por Categoría</span>
+                      <span>Análisis por Categoría</span>
                     </button>
-                  </div>
-                  <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-mono pr-2">
-                    <span>4 Proyectos Principales + Varios</span>
                   </div>
                 </div>
 
@@ -796,6 +863,28 @@ function AppContent() {
                   />
                 )}
               </div>
+            )}
+
+            {/* 2B. ANÁLISIS POR CATEGORÍA (accesos directos §3) */}
+            {(activeTab === 'analisis-categoria' ||
+              activeTab === 'cat-materiales' ||
+              activeTab === 'cat-servicios') && (
+              <CategoriaDetalleView
+                key={activeTab}
+                initialCategoria={
+                  activeTab === 'cat-materiales'
+                    ? 'Materiales Directos'
+                    : activeTab === 'cat-servicios'
+                    ? 'Servicios'
+                    : selectedCategoriaParaDetalle
+                }
+                onVolver={() => setActiveTab('dashboard')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos-timaca');
+                }}
+              />
             )}
 
             {/* 3. MÓDULO MANO DE OBRA (MOD) */}
@@ -1095,9 +1184,11 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 export function App() {
   return (
     <ErrorBoundary>
-      <CostosProvider>
-        <AppContent />
-      </CostosProvider>
+      <FiltrosGlobalesProvider>
+        <CostosProvider>
+          <AppContent />
+        </CostosProvider>
+      </FiltrosGlobalesProvider>
     </ErrorBoundary>
   );
 }

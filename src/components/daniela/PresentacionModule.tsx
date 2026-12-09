@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useState, useMemo, useEffect } from 'react';
 import pptxgen from 'pptxgenjs';
 import {
@@ -63,7 +64,7 @@ const fmtUsd = (val?: number | null, decimals = false): string => {
   if (val == null || isNaN(val)) return '$0';
   return (
     '$' +
-    Number(val).toLocaleString('de-DE', {
+    formatLocaleVE(Number(val), {
       minimumFractionDigits: decimals ? 2 : 0,
       maximumFractionDigits: decimals ? 2 : 0,
     })

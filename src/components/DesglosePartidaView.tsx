@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo, useEffect } from 'react';
 import { ItemPartidaDetalle, obtenerDesgloseSubconcepto } from '../data/mockDesglosePartidasDetalle';
 import { getConsolidadoCategoria, HORAS_MAQUINA_CONSOLIDADO_OFICIAL_8_MESES } from '../data/mockDesgloseCategorias';
@@ -961,7 +962,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
               Monto Auditado ({mesLabel.split(' ')[0]})
             </span>
             <span className="text-lg font-black font-mono text-blue-950 block mt-0.5">
-              ${Math.round(totalMonto).toLocaleString('de-DE')} USD
+              ${formatLocaleVE(Math.round(totalMonto))} USD
             </span>
             <span className="text-[10px] text-blue-600 mt-0.5 block">
               {filasFiltradas.length} despachos auditados
@@ -1037,7 +1038,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                 ★ Todas las Familias
               </span>
               <span className="text-xs font-mono font-black text-blue-900 block mt-0.5">
-                ${RESUMEN_SUBCATEGORIAS_EPP_AGOSTO.reduce((acc, s) => acc + s.totalUSD, 0).toLocaleString('de-DE')} USD
+                ${formatLocaleVE(RESUMEN_SUBCATEGORIAS_EPP_AGOSTO.reduce((acc, s) => acc + s.totalUSD, 0))} USD
               </span>
               <span className="text-[10px] text-neutral-500 block mt-0.5">
                 1.982 movimientos
@@ -1060,7 +1061,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                     {sub.nombre}
                   </span>
                   <span className="text-xs font-mono font-black text-neutral-900 block mt-0.5">
-                    ${Math.round(sub.totalUSD).toLocaleString('de-DE')} USD
+                    ${formatLocaleVE(Math.round(sub.totalUSD))} USD
                   </span>
                   <div className="flex items-center justify-between text-[10px] text-neutral-500 mt-0.5">
                     <span>{sub.movimientos} despachos</span>
@@ -1253,7 +1254,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                     )}
                   </td>
                   <td className="py-3 px-3 text-right font-mono font-bold tabular-nums text-slate-900 text-xs">
-                    {it.cantidad.toLocaleString('de-DE')}
+                    {formatLocaleVE(it.cantidad)}
                   </td>
                   <td className="py-3 px-2 text-slate-600 font-medium text-xs">
                     {it.unidad === 'USE' ? 'SERV' : it.unidad}
@@ -1289,7 +1290,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                   TOTALES:
                 </td>
                 <td className="py-3 px-2.5 text-right font-mono tabular-nums">
-                  {totalCantidad.toLocaleString('de-DE')}
+                  {formatLocaleVE(totalCantidad)}
                 </td>
                 <td className="py-3 px-2 text-neutral-300">
                   {unidadPrincipal}
@@ -1299,7 +1300,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                 </td>
                 <td className="py-3 px-3 text-right"></td>
                 <td className="py-3 px-3.5 text-right font-mono text-sm text-amber-300 bg-[#081c33]">
-                  ${Math.round(totalMonto).toLocaleString('de-DE')} USD
+                  ${formatLocaleVE(Math.round(totalMonto))} USD
                 </td>
                 <td></td>
               </tr>
@@ -1380,7 +1381,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                 <div>
                   <span className="text-neutral-500 block text-[11px]">Cantidad</span>
                   <span className="font-mono font-bold text-neutral-900 text-sm">
-                    {modalItem.cantidad.toLocaleString('de-DE')} {modalItem.unidad === 'USE' ? 'SERV' : modalItem.unidad}
+                    {formatLocaleVE(modalItem.cantidad)} {modalItem.unidad === 'USE' ? 'SERV' : modalItem.unidad}
                   </span>
                 </div>
                 <div>
@@ -1417,7 +1418,7 @@ export const DesglosePartidaView: React.FC<DesglosePartidaViewProps> = ({
                   CÁLCULO:
                 </span>
                 <span className="font-mono text-xs sm:text-sm font-bold text-blue-900">
-                  {modalItem.cantidad.toLocaleString('de-DE')} {modalItem.unidad === 'USE' ? 'SERV' : modalItem.unidad} × ${formatUnitPriceRaw(modalItem.precioFinal)} = ${formatAmountAuto(modalItem.totalUSD)} USD
+                  {formatLocaleVE(modalItem.cantidad)} {modalItem.unidad === 'USE' ? 'SERV' : modalItem.unidad} × ${formatUnitPriceRaw(modalItem.precioFinal)} = ${formatAmountAuto(modalItem.totalUSD)} USD
                 </span>
               </div>
             </div>

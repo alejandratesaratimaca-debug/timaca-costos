@@ -111,3 +111,26 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: con usuario autenticado consultar las tablas `sigma_oficial_*` para la carga con `estado = 'activa'` y verificar que `anon` recibe permiso denegado (`42501`).
 - Diferencias vs. línea base: 0 diferencias entre Supabase, la corrida en seco y `datos_fuente/LINEA_BASE.md` §9, §11 y §12 (se mantienen las 2 filas del Master con `Datos.Tipo Costo` vacío marcadas como `Sin clasificar`).
 - Pendientes: ninguno para la Etapa 1B (queda habilitada la dependencia `1B` de la Etapa 2; nota técnica menor: `scripts/oficial/cargar_supabase.ts` requiere Node 22+ o `--experimental-websocket` en Node 20 y convendría añadir reintentos en futuras recargas ante cortes de red).
+
+## 2026-12-09 · Etapa 1 · Daniela
+- Qué cambió:
+  - **Bloque (a) Menú y cabecera (§3, §4.7, D2):** nuevo menú lateral compacto con Resumen TIMACA, Proyectos Externos (Tablero Ejecutivo, Proyectos TIMACA con redirección desde la ruta vieja `matriz-proyectos`, Análisis por Categoría con accesos directos a las 5 categorías), Proyectos Internos, Informes de Gestión (PPT) y bloque colapsable `SIP · Uso interno` (absorbiendo la barra superior anterior de `Header.tsx`). `MasterSipCore.tsx` solo se reubicó en el menú, sin modificarlo.
+  - **Bloque (b) Formato venezolano (§4.3, D7):** se creó `src/utils/formato.ts` (miles con punto, decimales con coma, toggle global `.00 Decimales`, variaciones ▲ rojo / ▼ verde, porcentajes sin `"%%"`) y se delegó `src/utils/numericHelpers.ts`. Se aplicó en todas las pantallas activas de Externos y en los pares duplicados de Internos (`src/components/daniela/` y su espejo exacto en `src/components/sip/`).
+  - **Bloque (c) Filtros globales y meses sin datos (§4.1, §4.2, §4.4, D14):** se crearon `FiltrosGlobalesContext.tsx` y `FiltrosGlobalesBar.tsx` con Año, Período (Mes / Acumulado / Rango), estado Cerrado vs. Preliminar (D14), opción "Incluir ajustes posteriores", Clasificación, Proyecto (multiselección con buscador y nombre completo sin truncar), panel de Avanzados colapsado, chips individuales, "Limpiar filtros", botón `.00 Decimales`, persistencia entre módulos y en URL, y aviso "Pendiente de carga" para meses sin datos (nov–dic 2026 en Externos). Se conectaron `CostosContext`, `MatrizProyectosCategoriasView` y `CategoriaDetalleView` sin alterar consultas ni fórmulas.
+  - **Migración aditiva (solo archivo, sin aplicar):** `supabase/migrations/20261209_sigma_cierres_y_nombres_cortos.sql` con `costos_cierres_mes` (2024, 2025 y ene–jun 2026 `cerrado`; jul–dic 2026 `preliminar`) y `costos_cuentas_nombre_corto`, con RLS (lectura para `authenticated`, escritura solo para rol Administrador vía `public.sigma_es_admin()`).
+- Archivos: `src/components/Sidebar.tsx`, `src/components/Header.tsx`, `src/App.tsx`, `src/utils/formato.ts`, `src/utils/numericHelpers.ts`, `src/context/FiltrosGlobalesContext.tsx`, `src/components/FiltrosGlobalesBar.tsx`, `supabase/migrations/20261209_sigma_cierres_y_nombres_cortos.sql`, vistas de costos de Externos y pares `daniela/` + `sip/` (sin `MasterSipCore.tsx`), `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir el Preview de Vercel de la rama `etapa-1-estructura-filtros`; navegar por los 5 bloques del menú lateral y verificar `SIP · Uso interno`; probar `?tab=matriz-proyectos` (debe redirigir a `proyectos-timaca`); cambiar filtros globales, copiar/recargar la URL y probar `.00 Decimales` y noviembre/diciembre 2026 ("Pendiente de carga").
+- Diferencias vs. línea base: 0 diferencias tras cada bloque (`npm run build` OK y verificación automática de Tablero §2 y Matriz §3 contra `datos_fuente/LINEA_BASE.md`).
+- Pendientes: aplicar la migración SQL en Supabase cuando el equipo lo apruebe; `MasterSipCore.tsx` quedó intencionalmente sin editar en esta etapa.
+
+## 2026-12-09 · Etapa 1 (cierre) · Jessica, con apoyo de Claude
+- Qué cambió:
+  - Se revisó la rama `etapa-1-estructura-filtros`: no toca `src/data/`, `public/data/`, `api/`, el login ni `MasterSipCore.tsx`.
+  - Los pares duplicados `daniela/` y `sip/` que eran idénticos siguen idénticos.
+  - La migración es aditiva, con RLS, y reutiliza `sigma_es_admin()` sin redefinirla.
+  - El Preview de la Etapa 1 está disponible en el PR #2.
+  - Se fusionó en `reestructuracion-sigma` (PR #2), resolviendo el choque con la Etapa 1B en `PLAN.md` y `BITACORA.md`, y se marcó la Etapa 1 como Cerrada.
+- Archivos: `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md` (más los de la Etapa 1).
+- Cómo probar: Preview de Vercel de `reestructuracion-sigma`.
+- Diferencias vs. línea base: ninguna (las verificó la Etapa 1 bloque por bloque).
+- Pendientes: Alejandra aplica en Supabase la migración `20261209_sigma_cierres_y_nombres_cortos.sql` cuando el equipo lo apruebe. Queda habilitada la Etapa 2 (dependencias 1 y 1B cerradas).

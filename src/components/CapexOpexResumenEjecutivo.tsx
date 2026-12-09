@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -105,7 +106,7 @@ export const CapexOpexResumenEjecutivo: React.FC<CapexOpexResumenEjecutivoProps>
 
   // Formateador dinamico segun conmutador .00
   const formatUSD = (val: number) => {
-    return val.toLocaleString('en-US', {
+    return formatLocaleVE(val, {
       style: 'currency',
       currency: 'USD',
       minimumFractionDigits: showDecimals ? 2 : 0,

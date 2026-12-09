@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useCostos } from '../context/CostosContext';
 import { formatCurrency, formatNumber, formatUnitPriceRaw } from '../utils/dateHelpers';
@@ -675,7 +676,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       Ejecución del Mes: <strong className="text-[#002060] font-bold">{formatCurrency(activeMonth?.totalMonto || 0)}</strong>
                     </span>
                     <span className="bg-slate-50 px-3.5 py-1.5 rounded-lg border border-slate-300 shadow-2xs">
-                      Acumulado 2026: <strong className="text-slate-950 font-bold">${TOTALES_MESES_PPT.filter(m => m.mesNum <= selectedMesNum).reduce((a, b) => a + b.total, 0).toLocaleString('de-DE')} USD</strong>
+                      Acumulado 2026: <strong className="text-slate-950 font-bold">${formatLocaleVE(TOTALES_MESES_PPT.filter(m => m.mesNum <= selectedMesNum).reduce((a, b) => a + b.total, 0))} USD</strong>
                     </span>
                     <span className="bg-slate-50 px-3.5 py-1.5 rounded-lg border border-slate-300 shadow-2xs">
                       Proyectos Activos: <strong className="text-slate-950 font-bold">{cuentasAuxiliaresMes.length} Cuentas Auxiliares</strong>
@@ -719,7 +720,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       Distribución Mensual por Categoría de Costo (2026)
                     </h2>
                     <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
-                      <span>Cifras consolidadas en USD · Modelo Estrella TIMACA · Total Acumulado Oficial: <strong className="text-[#0b2545]">${TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0).toLocaleString('de-DE')} USD</strong> · Mes Activo: <strong className="text-amber-600 font-bold">{activeMonth?.mesLabel}</strong></span>
+                      <span>Cifras consolidadas en USD · Modelo Estrella TIMACA · Total Acumulado Oficial: <strong className="text-[#0b2545]">${formatLocaleVE(TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0))} USD</strong> · Mes Activo: <strong className="text-amber-600 font-bold">{activeMonth?.mesLabel}</strong></span>
                       {selectedMesNum !== (TOTALES_MESES_PPT[TOTALES_MESES_PPT.length - 1]?.mesNum || 10) && (
                         <button
                           type="button"
@@ -848,7 +849,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               varPct = Math.round((diff / valAnterior) * 1000) / 10;
                               esPositiva = varPct > 0;
                               esNegativa = varPct < 0;
-                              varText = (varPct > 0 ? `+${varPct.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : `${varPct.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
+                              varText = (varPct > 0 ? `+${formatLocaleVE(varPct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : `${formatLocaleVE(varPct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
                             }
                           } else if (valAnterior !== null && valAnterior === 0 && valActivo > 0) {
                             varText = '+100%';
@@ -873,11 +874,11 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                   }`}
                                   title={`Seleccionar ${mesesHeaders[idx]} como mes activo`}
                                 >
-                                  {val.toLocaleString('de-DE')}
+                                  {formatLocaleVE(val)}
                                 </td>
                               ))}
                               <td className="py-2 px-3 text-right font-mono tabular-nums font-black text-[#0b2545] bg-blue-50/50">
-                                {row.total2026.toLocaleString('de-DE')}
+                                {formatLocaleVE(row.total2026)}
                               </td>
                               <td className="py-2 px-3 text-center font-mono font-bold text-xs bg-blue-50/30">
                                 <span className={esPositiva ? 'text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded' : esNegativa ? 'text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded' : 'text-slate-600'}>
@@ -903,11 +904,11 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               }`}
                               title={`Seleccionar ${tm.mesNombre} como mes activo`}
                             >
-                              {tm.total.toLocaleString('de-DE')}
+                              {formatLocaleVE(tm.total)}
                             </td>
                           ))}
                           <td className="py-2.5 px-3 text-right font-mono tabular-nums text-xs text-amber-300">
-                            {TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0).toLocaleString('de-DE')}
+                            {formatLocaleVE(TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0))}
                           </td>
                           {(() => {
                             const mIdx = Math.max(0, Math.min(TOTALES_MESES_PPT.length - 1, selectedMesNum - 1));
@@ -927,7 +928,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             const totPct = Math.round((totDiff / totAnterior) * 1000) / 10;
                             const isPos = totPct > 0;
                             const isNeg = totPct < 0;
-                            const txt = `${isPos ? '▲ +' : isNeg ? '▼ ' : ''}${Math.abs(totPct).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+                            const txt = `${isPos ? '▲ +' : isNeg ? '▼ ' : ''}${formatLocaleVE(Math.abs(totPct), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
                             return (
                               <td className={`py-2.5 px-3 text-center font-mono text-xs font-black ${
@@ -1072,7 +1073,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                             <span className="text-[10px] font-bold tracking-wider uppercase text-slate-400">Total Mes</span>
                             <span className="text-xl font-black text-[#0b2545] font-mono leading-tight">
-                              ${Math.round(activeMonth?.totalMonto || 0).toLocaleString('de-DE')}
+                              ${formatLocaleVE(Math.round(activeMonth?.totalMonto || 0))}
                             </span>
                             <span className="text-[10px] font-bold text-slate-500">USD · {activeMonth?.mesLabel?.split(' ')[0]}</span>
                           </div>
@@ -1125,7 +1126,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
 
                               <div className="flex items-center gap-6 shrink-0 font-mono">
                                 <span className="text-xs font-bold text-slate-900">
-                                  ${cat.monto.toLocaleString('de-DE')}
+                                  ${formatLocaleVE(cat.monto)}
                                 </span>
                                 <span className="text-xs font-semibold text-slate-600 w-16 text-right">
                                   {pct}%
@@ -1225,7 +1226,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             Explicación directa de cómo varió cada categoría operativa · Variación neta del mes: 
                             <strong className="text-slate-900 ml-1">
                               {((activeMonth?.totalMonto || 0) - (mesAnterior?.totalMonto || 0)) >= 0 ? '+' : '-'}
-                              ${Math.abs((activeMonth?.totalMonto || 0) - (mesAnterior?.totalMonto || 0)).toLocaleString('de-DE')} USD
+                              ${formatLocaleVE(Math.abs((activeMonth?.totalMonto || 0) - (mesAnterior?.totalMonto || 0)))} USD
                             </strong>
                           </p>
                         </div>
@@ -1264,7 +1265,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             Cierre {mesAnterior?.mesLabel?.split(' ')[0] || 'Mes Anterior'} (Base)
                           </span>
                           <span className="text-xl font-black font-mono text-slate-800 block mt-0.5">
-                            ${Math.round(mesAnterior?.totalMonto || 0).toLocaleString('de-DE')} USD
+                            ${formatLocaleVE(Math.round(mesAnterior?.totalMonto || 0))} USD
                           </span>
                         </div>
                         <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
@@ -1272,7 +1273,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             Cierre {activeMonth?.mesLabel?.split(' ')[0]} (Mes Activo)
                           </span>
                           <span className="text-xl font-black font-mono text-[#002060] block mt-0.5">
-                            ${Math.round(activeMonth?.totalMonto || 0).toLocaleString('de-DE')} USD
+                            ${formatLocaleVE(Math.round(activeMonth?.totalMonto || 0))} USD
                           </span>
                         </div>
                         {(() => {
@@ -1285,7 +1286,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                 Variación Neta Mensual
                               </span>
                               <span className={`text-xl font-black font-mono block mt-0.5 ${esPos ? 'text-emerald-950' : 'text-amber-950'}`}>
-                                {esPos ? '+' : ''}${Math.round(delta).toLocaleString('de-DE')} USD ({esPos ? '+' : ''}{pct.toFixed(1)}%)
+                                {esPos ? '+' : ''}${formatLocaleVE(Math.round(delta))} USD ({esPos ? '+' : ''}{pct.toFixed(1)}%)
                               </span>
                             </div>
                           );
@@ -1331,7 +1332,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                 explicacion = 'Costos indirectos y soporte corporativo de operaciones ($393K), integrando nómina fija, sindicato ($59K) y combustible ($50K).';
                               }
                             } else {
-                              explicacion = `${cat.categoria} ejecutó $${cat.monto.toLocaleString('de-DE')} USD frente a $${cat.montoPrev.toLocaleString('de-DE')} USD del mes anterior.`;
+                              explicacion = `${cat.categoria} ejecutó $${formatLocaleVE(cat.monto)} USD frente a $${formatLocaleVE(cat.montoPrev)} USD del mes anterior.`;
                             }
 
                             return (
@@ -1359,7 +1360,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                         ? 'text-amber-700 bg-amber-50 border-amber-200' 
                                         : 'text-slate-600 bg-slate-100 border-slate-200'
                                     }`}>
-                                      {esPos ? '▲ +' : esNeg ? '▼ ' : ''}${Math.abs(delta).toLocaleString('de-DE')} USD ({esPos ? '+' : ''}{pct.toFixed(1).replace('.', ',')}%)
+                                      {esPos ? '▲ +' : esNeg ? '▼ ' : ''}${formatLocaleVE(Math.abs(delta))} USD ({esPos ? '+' : ''}{pct.toFixed(1).replace('.', ',')}%)
                                     </span>
                                   </div>
                                 </div>
@@ -1375,7 +1376,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                       />
                                     </div>
                                     <span className="w-24 text-right text-slate-600 font-bold text-[11px]">
-                                      ${cat.montoPrev.toLocaleString('de-DE')}
+                                      ${formatLocaleVE(cat.montoPrev)}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -1387,7 +1388,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                       />
                                     </div>
                                     <span className={`w-24 text-right font-black text-[11px] ${esPos ? 'text-emerald-700' : esNeg ? 'text-amber-700' : 'text-slate-800'}`}>
-                                      ${cat.monto.toLocaleString('de-DE')}
+                                      ${formatLocaleVE(cat.monto)}
                                     </span>
                                   </div>
                                 </div>
@@ -1586,7 +1587,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         </div>
                         <div className="bg-[#f0f4fa] text-center py-2.5 px-2">
                           <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono">
-                            ${Math.round(activeMonth?.totalMonto || 0).toLocaleString('de-DE')}
+                            ${formatLocaleVE(Math.round(activeMonth?.totalMonto || 0))}
                           </span>
                         </div>
                       </div>
@@ -1621,7 +1622,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         </div>
                         <div className="bg-[#f0f4fa] text-center py-2.5 px-2">
                           <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono">
-                            ${TOTALES_MESES_PPT.filter(m => m.mesNum <= selectedMesNum).reduce((a, b) => a + b.total, 0).toLocaleString('de-DE')}
+                            ${formatLocaleVE(TOTALES_MESES_PPT.filter(m => m.mesNum <= selectedMesNum).reduce((a, b) => a + b.total, 0))}
                           </span>
                         </div>
                       </div>
@@ -1644,7 +1645,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             </span>
                           </div>
                           <span className="text-xl font-black font-mono text-[#0b2545] block">
-                            ${cat.monto.toLocaleString('de-DE')} USD
+                            ${formatLocaleVE(cat.monto)} USD
                           </span>
                           <p className="text-[11px] text-slate-500 leading-snug">
                             {selectedMesNum === 8 ? (
@@ -1668,7 +1669,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             ) : (
                               `${Math.round((cat.monto / (activeMonth?.totalMonto || 1)) * 100)}% del gasto mensual. ${
                                 selectedMesNum > 1 
-                                   ? `Mes anterior: $${cat.montoPrev.toLocaleString('de-DE')} USD.` 
+                                   ? `Mes anterior: $${formatLocaleVE(cat.montoPrev)} USD.` 
                                   : 'Base inicial del presupuesto anual.'
                               }`
                             )}
@@ -1686,7 +1687,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           ) : selectedMesNum === 9 ? (
                             'Cierre consolidado con ejecución de $1.613.225 USD (+36,8% vs agosto de $1.197.600 USD), concentrado un 75,6% ($1.219.850 USD) en costos directos de obra y un 24,4% ($393.375 USD) en soporte corporativo.'
                           ) : (
-                            `Ejecución mensual total de ${formatCurrency(activeMonth?.totalMonto || 0)}, con ${categoriasMesAnalisis[0].categoria} ($${categoriasMesAnalisis[0].monto.toLocaleString('de-DE')}) y ${categoriasMesAnalisis[2].categoria} ($${categoriasMesAnalisis[2].monto.toLocaleString('de-DE')}) como principales impulsores operativos.`
+                            `Ejecución mensual total de ${formatCurrency(activeMonth?.totalMonto || 0)}, con ${categoriasMesAnalisis[0].categoria} ($${formatLocaleVE(categoriasMesAnalisis[0].monto)}) y ${categoriasMesAnalisis[2].categoria} ($${formatLocaleVE(categoriasMesAnalisis[2].monto)}) como principales impulsores operativos.`
                           )
                         }
                       </span>
@@ -1873,9 +1874,9 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                     )}
                                   </td>
                                   <td className={`py-2 px-3 text-right font-mono font-bold ${p.retraso ? 'text-amber-700' : 'text-slate-900'}`}>
-                                    ${p.monto.toLocaleString('de-DE')}
+                                    ${formatLocaleVE(p.monto)}
                                   </td>
-                                  <td className="py-2 px-3 text-right font-mono text-slate-600">{selectedMesNum === 10 ? (p.trabajadores || '-') : p.hh.toLocaleString('de-DE')}</td>
+                                  <td className="py-2 px-3 text-right font-mono text-slate-600">{selectedMesNum === 10 ? (p.trabajadores || '-') : formatLocaleVE(p.hh)}</td>
                                   <td className={`py-2 px-3 text-right font-mono font-bold ${p.retraso ? 'text-amber-700' : 'text-blue-700'}`}>
                                     {p.pct}%
                                   </td>
@@ -1995,7 +1996,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                   </div>
 
                                   <div className="flex items-center gap-4 shrink-0 font-mono">
-                                    <span className="font-bold text-slate-900">${item.total.toLocaleString('de-DE')}</span>
+                                    <span className="font-bold text-slate-900">${formatLocaleVE(item.total)}</span>
                                     <span className="text-slate-500 text-[11px] w-12 text-right">{singlePct}%</span>
                                     <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded border w-24 text-center ${
                                       isUnder80
@@ -2045,7 +2046,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-4 shrink-0 font-mono">
-                                  <span className="font-bold text-slate-700">${restSum.toLocaleString('de-DE')}</span>
+                                  <span className="font-bold text-slate-700">${formatLocaleVE(restSum)}</span>
                                   <span className="text-[11px] w-12 text-right">{restPct}%</span>
                                   <span className="text-[11px] font-bold px-1.5 py-0.5 rounded border w-24 text-center bg-slate-50 text-slate-600 border-slate-200">
                                     Acum: 100%
@@ -2147,24 +2148,24 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                   {c.proyecto}
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900">
-                                  ${c.total.toLocaleString('de-DE')}
+                                  ${formatLocaleVE(c.total)}
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono text-slate-500 font-semibold text-[11px]">
                                   {c.porcentaje}%
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700 font-semibold">
-                                  {c.acumulado2025 > 0 ? `$${c.acumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` : '-'}
+                                  {c.acumulado2025 > 0 ? `$${formatLocaleVE(c.acumulado2025, { maximumFractionDigits: 0 })}` : '-'}
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-[#002060]">
-                                  ${c.acumuladoAnual.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                                  ${formatLocaleVE(c.acumuladoAnual, { maximumFractionDigits: 0 })}
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums font-extrabold text-emerald-800">
-                                  ${c.acumuladoTotal.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                                  ${formatLocaleVE(c.acumuladoTotal, { maximumFractionDigits: 0 })}
                                 </td>
                                 <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-700">
                                   {m.tienePresupuesto ? (
                                     <span className="font-semibold text-slate-900">
-                                      ${m.totalPresupuesto.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                                      ${formatLocaleVE(m.totalPresupuesto, { maximumFractionDigits: 0 })}
                                     </span>
                                   ) : (
                                     <span className="text-slate-400 text-[11px] font-mono">-</span>
@@ -2215,16 +2216,16 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               100%
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-slate-200">
-                              ${cuentasPresupuestoMetrics.totalAcumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                              ${formatLocaleVE(cuentasPresupuestoMetrics.totalAcumulado2025, { maximumFractionDigits: 0 })}
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-amber-300">
-                              ${cuentasPresupuestoMetrics.totalAcumulado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                              ${formatLocaleVE(cuentasPresupuestoMetrics.totalAcumulado, { maximumFractionDigits: 0 })}
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-emerald-300">
-                              ${cuentasPresupuestoMetrics.totalAcumuladoGeneral.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                              ${formatLocaleVE(cuentasPresupuestoMetrics.totalAcumuladoGeneral, { maximumFractionDigits: 0 })}
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums text-xs text-amber-300">
-                              ${cuentasPresupuestoMetrics.totalPresupuestoConsolidado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                              ${formatLocaleVE(cuentasPresupuestoMetrics.totalPresupuestoConsolidado, { maximumFractionDigits: 0 })}
                             </td>
                             <td className="py-2 px-3 text-center font-mono text-xs text-amber-300">
                               {cuentasPresupuestoMetrics.pctUsoGlobal}% Uso
@@ -2440,7 +2441,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               <span className="font-mono text-slate-600">{rub.pct}</span>
                             </div>
                             <span className="text-xl font-black font-mono block text-[#0b2545]">
-                              ${Math.round(rub.monto).toLocaleString('de-DE')}
+                              ${formatLocaleVE(Math.round(rub.monto))}
                             </span>
                             <p className="text-[10.5px] text-slate-600 leading-relaxed">
                               {rub.desc}
@@ -2533,10 +2534,10 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         </div>
                         <div className="flex items-center gap-4 text-xs font-mono">
                           <span className="text-emerald-700 font-bold">
-                            Ejecutado: ${pellasMesData.acumulado2026.toLocaleString('de-DE')} ({Math.round((pellasMesData.acumulado2026 / 29720000) * 1000) / 10}%)
+                            Ejecutado: ${formatLocaleVE(pellasMesData.acumulado2026)} ({Math.round((pellasMesData.acumulado2026 / 29720000) * 1000) / 10}%)
                           </span>
                           <span className="text-slate-500">
-                            Saldo: ${(29720000 - pellasMesData.acumulado2026).toLocaleString('de-DE')} USD
+                            Saldo: ${formatLocaleVE((29720000 - pellasMesData.acumulado2026))} USD
                           </span>
                         </div>
                       </div>
@@ -2725,7 +2726,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-950">
                         <strong className="block font-bold mb-1">Capacidad Instalada y Proyección:</strong>
                         <p className="text-[11px] leading-relaxed text-slate-700">
-                          El avance financiero de ${pellasMesData.acumulado2026.toLocaleString('de-DE')} USD ({Math.round((pellasMesData.acumulado2026 / 29720000) * 1000) / 10}% sobre contrato) consolida la rampa de montaje electromecánico y refractario para el cierre de 2026.
+                          El avance financiero de ${formatLocaleVE(pellasMesData.acumulado2026)} USD ({Math.round((pellasMesData.acumulado2026 / 29720000) * 1000) / 10}% sobre contrato) consolida la rampa de montaje electromecánico y refractario para el cierre de 2026.
                         </p>
                       </div>
 
@@ -2753,12 +2754,12 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase block">Mes Operativo</span>
-                        <span className="text-2xl font-black font-mono text-[#0b2545] block">${pellasMesData.montoMes.toLocaleString('de-DE')}</span>
+                        <span className="text-2xl font-black font-mono text-[#0b2545] block">${formatLocaleVE(pellasMesData.montoMes)}</span>
                         <span className="text-[10px] text-slate-500">{pellasMesData.porcentajeMes}% del gasto total de {activeMonth?.mesLabel?.split(' ')[0]}</span>
                       </div>
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase block">Acumulado 2026</span>
-                        <span className="text-2xl font-black font-mono text-blue-700 block">${pellasMesData.acumulado2026.toLocaleString('de-DE')}</span>
+                        <span className="text-2xl font-black font-mono text-blue-700 block">${formatLocaleVE(pellasMesData.acumulado2026)}</span>
                         <span className="text-[10px] text-slate-500">{Math.round((pellasMesData.acumulado2026 / 29720000) * 1000) / 10}% de avance sobre contrato $29,72M</span>
                       </div>
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -2768,7 +2769,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       </div>
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase block">Nómina {activeMonth?.mesLabel?.split(' ')[0]}</span>
-                        <span className="text-2xl font-black font-mono text-slate-900 block">${pellasMesData.nominaMes.toLocaleString('de-DE')}</span>
+                        <span className="text-2xl font-black font-mono text-slate-900 block">${formatLocaleVE(pellasMesData.nominaMes)}</span>
                         <span className="text-[10px] text-slate-500">Fuerza laboral en frentes de obra</span>
                       </div>
                     </div>
@@ -2828,7 +2829,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase block">Contrato Marco Total</span>
                         <span className="text-2xl font-black font-mono text-[#0b2545] block">$29.720.000</span>
-                        <span className="text-[10px] text-emerald-700 font-semibold">Saldo: ${datosMesInforme.pellas.saldoPorEjecutar.toLocaleString('de-DE')} USD</span>
+                        <span className="text-[10px] text-emerald-700 font-semibold">Saldo: ${formatLocaleVE(datosMesInforme.pellas.saldoPorEjecutar)} USD</span>
                       </div>
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase block">Fuerza Laboral ({datosMesInforme.mesNombreCorto})</span>
@@ -2837,7 +2838,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       </div>
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase block">CIF Absorbido Acumulado</span>
-                        <span className="text-2xl font-black font-mono text-amber-600 block">${datosMesInforme.pellas.cifAbsorbido.toLocaleString('de-DE')}</span>
+                        <span className="text-2xl font-black font-mono text-amber-600 block">${formatLocaleVE(datosMesInforme.pellas.cifAbsorbido)}</span>
                         <span className="text-[10px] text-slate-500">60,2% de indirectos corporativos</span>
                       </div>
                     </div>
@@ -3196,21 +3197,21 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               {TABLA_SERVICIOS_DIRECTOS_PELLAS_OFICIAL.map((srv, idx) => (
                                 <tr key={srv.id} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/50 hover:bg-slate-50'}>
                                   <td className="py-1.5 px-3 text-slate-800 font-semibold">{srv.servicio}</td>
-                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.abril > 0 ? `$${srv.abril.toLocaleString('de-DE')}` : '-'}</td>
-                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.mayo > 0 ? `$${srv.mayo.toLocaleString('de-DE')}` : '-'}</td>
-                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.junio > 0 ? `$${srv.junio.toLocaleString('de-DE')}` : '-'}</td>
-                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.julio > 0 ? `$${srv.julio.toLocaleString('de-DE')}` : '-'}</td>
+                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.abril > 0 ? `$${formatLocaleVE(srv.abril)}` : '-'}</td>
+                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.mayo > 0 ? `$${formatLocaleVE(srv.mayo)}` : '-'}</td>
+                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.junio > 0 ? `$${formatLocaleVE(srv.junio)}` : '-'}</td>
+                                  <td className="py-1.5 px-2 text-right font-mono text-slate-600">{srv.julio > 0 ? `$${formatLocaleVE(srv.julio)}` : '-'}</td>
                                   <td className={`py-1.5 px-2 text-right font-mono font-bold ${selectedMesNum === 8 ? 'text-amber-900 bg-amber-50/60' : 'text-slate-700'}`}>
-                                    {srv.agosto > 0 ? `$${srv.agosto.toLocaleString('de-DE')}` : '-'}
+                                    {srv.agosto > 0 ? `$${formatLocaleVE(srv.agosto)}` : '-'}
                                   </td>
                                   <td className={`py-1.5 px-2 text-right font-mono font-bold ${selectedMesNum === 9 ? 'text-amber-900 bg-amber-50/60' : 'text-slate-700'}`}>
-                                    {srv.septiembre && srv.septiembre > 0 ? `$${srv.septiembre.toLocaleString('de-DE')}` : '-'}
+                                    {srv.septiembre && srv.septiembre > 0 ? `$${formatLocaleVE(srv.septiembre)}` : '-'}
                                   </td>
                                   <td className={`py-1.5 px-2 text-right font-mono font-bold ${selectedMesNum === 10 ? 'text-amber-900 bg-amber-50/60' : 'text-slate-700'}`}>
-                                    {srv.octubre && srv.octubre > 0 ? `$${srv.octubre.toLocaleString('de-DE')}` : '-'}
+                                    {srv.octubre && srv.octubre > 0 ? `$${formatLocaleVE(srv.octubre)}` : '-'}
                                   </td>
                                   <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900 bg-slate-100/70">
-                                    ${srv.total.toLocaleString('de-DE')}
+                                    ${formatLocaleVE(srv.total)}
                                   </td>
                                 </tr>
                               ))}
@@ -3218,21 +3219,21 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-black border-t-2 border-slate-300 text-slate-900">
                               <tr>
                                 <td className="py-2.5 px-3 uppercase tracking-wider">Total general</td>
-                                <td className="py-2.5 px-2 text-right font-mono">${TOTALES_SERVICIOS_DIRECTOS_PELLAS.abril.toLocaleString('de-DE')}</td>
-                                <td className="py-2.5 px-2 text-right font-mono">${TOTALES_SERVICIOS_DIRECTOS_PELLAS.mayo.toLocaleString('de-DE')}</td>
-                                <td className="py-2.5 px-2 text-right font-mono">${TOTALES_SERVICIOS_DIRECTOS_PELLAS.junio.toLocaleString('de-DE')}</td>
-                                <td className="py-2.5 px-2 text-right font-mono">${TOTALES_SERVICIOS_DIRECTOS_PELLAS.julio.toLocaleString('de-DE')}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.abril)}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.mayo)}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.junio)}</td>
+                                <td className="py-2.5 px-2 text-right font-mono">${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.julio)}</td>
                                 <td className={`py-2.5 px-2 text-right font-mono ${selectedMesNum === 8 ? 'text-amber-900 bg-amber-200/80 font-black' : ''}`}>
-                                  ${TOTALES_SERVICIOS_DIRECTOS_PELLAS.agosto.toLocaleString('de-DE')}
+                                  ${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.agosto)}
                                 </td>
                                 <td className={`py-2.5 px-2 text-right font-mono ${selectedMesNum === 9 ? 'text-amber-900 bg-amber-200/80 font-black' : ''}`}>
-                                  ${(TOTALES_SERVICIOS_DIRECTOS_PELLAS.septiembre || 69056).toLocaleString('de-DE')}
+                                  ${formatLocaleVE((TOTALES_SERVICIOS_DIRECTOS_PELLAS.septiembre || 69056))}
                                 </td>
                                 <td className={`py-2.5 px-2 text-right font-mono ${selectedMesNum === 10 ? 'text-amber-900 bg-amber-200/80 font-black' : ''}`}>
-                                  ${(TOTALES_SERVICIOS_DIRECTOS_PELLAS.octubre || 354142).toLocaleString('de-DE')}
+                                  ${formatLocaleVE((TOTALES_SERVICIOS_DIRECTOS_PELLAS.octubre || 354142))}
                                 </td>
                                 <td className="py-2.5 px-3 text-right font-mono text-blue-900 bg-slate-200">
-                                  ${TOTALES_SERVICIOS_DIRECTOS_PELLAS.total.toLocaleString('de-DE')}
+                                  ${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.total)}
                                 </td>
                               </tr>
                             </tfoot>
@@ -3290,14 +3291,14 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200">
                               <span className="text-[10px] text-blue-700 block font-semibold uppercase">Total Acumulado</span>
                               <strong className="text-sm font-black font-mono text-blue-950 block">
-                                ${TOTALES_SERVICIOS_DIRECTOS_PELLAS.total.toLocaleString('de-DE')}
+                                ${formatLocaleVE(TOTALES_SERVICIOS_DIRECTOS_PELLAS.total)}
                               </strong>
                               <span className="text-[10px] text-blue-600">7 meses ejecutados (Abr - Oct)</span>
                             </div>
                             <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
                               <span className="text-[10px] text-amber-800 block font-semibold uppercase">Cierre {activeMonth?.mesLabel?.split(' ')[0]}</span>
                               <strong className="text-sm font-black font-mono text-amber-950 block">
-                                ${datosMesInforme.servicios.totalMes.toLocaleString('de-DE')}
+                                ${formatLocaleVE(datosMesInforme.servicios.totalMes)}
                               </strong>
                               <span className="text-[10px] text-amber-700">{selectedMesNum === 10 ? 'Pico por Yokogawa ($686K)' : selectedMesNum === 9 ? 'Pico operativo Sep' : '10 subcategorías'}</span>
                             </div>
@@ -3379,7 +3380,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                   Total Horas: {totalesHM.totalHoras.toLocaleString('de-DE')} H/M
                                 </span>
                                 <span className="text-xs font-mono font-bold px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-300 rounded-lg">
-                                  Costo Total: ${totalesHM.totalCosto.toLocaleString('de-DE')} USD
+                                  Costo Total: ${formatLocaleVE(totalesHM.totalCosto)} USD
                                 </span>
                               </div>
                             </div>
@@ -3431,7 +3432,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                         {Math.round(eq.totalHM * 10) / 10}
                                       </td>
                                       <td className="py-2 px-3 text-right font-mono font-bold text-purple-900 bg-purple-50/40">
-                                        {eq.costoTotalHM.toLocaleString('de-DE')}
+                                        {formatLocaleVE(eq.costoTotalHM)}
                                       </td>
                                     </tr>
                                   ))}
@@ -3443,7 +3444,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                       {totalesHM.totalHoras.toLocaleString('de-DE')}
                                     </td>
                                     <td className="py-2 px-3 text-right font-mono text-purple-900 bg-slate-200 text-sm">
-                                      {totalesHM.totalCosto.toLocaleString('de-DE')}
+                                      {formatLocaleVE(totalesHM.totalCosto)}
                                     </td>
                                   </tr>
                                 </tfoot>
@@ -3534,15 +3535,15 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Inversión {datosMesInforme.mesLabel?.split(' ')[0]} (TTE-C-0671)</span>
-                    <span className="text-xl font-black text-[#0b2545] block mt-1">${datosMesInforme.pmh.montoMes.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-[#0b2545] block mt-1">${formatLocaleVE(datosMesInforme.pmh.montoMes)} USD</span>
                     <span className={`text-[11px] font-bold mt-0.5 inline-flex items-center gap-0.5 ${datosMesInforme.pmh.isPos ? 'text-emerald-600' : 'text-amber-600'}`}>
-                      {datosMesInforme.pmh.isPos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />} {datosMesInforme.pmh.varPctText} vs {datosMesInforme.mesAnteriorLabel?.split(' ')[0] || 'Mes Ant.'} (${datosMesInforme.pmh.montoPrev.toLocaleString('de-DE')} USD)
+                      {datosMesInforme.pmh.isPos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />} {datosMesInforme.pmh.varPctText} vs {datosMesInforme.mesAnteriorLabel?.split(' ')[0] || 'Mes Ant.'} (${formatLocaleVE(datosMesInforme.pmh.montoPrev)} USD)
                     </span>
                   </div>
 
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Acumulado Anual 2026</span>
-                    <span className="text-xl font-black text-[#0b2545] block mt-1">${datosMesInforme.pmh.acumulado2026.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-[#0b2545] block mt-1">${formatLocaleVE(datosMesInforme.pmh.acumulado2026)} USD</span>
                     <span className="text-[11px] font-semibold text-blue-600 mt-0.5 block">
                       Frente portuario estratégico en TIMACA
                     </span>
@@ -3550,7 +3551,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
 
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Materiales Directos ({datosMesInforme.mesNombreCorto})</span>
-                    <span className="text-xl font-black text-blue-700 block mt-1">${datosMesInforme.pmh.materialesMes.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-blue-700 block mt-1">${formatLocaleVE(datosMesInforme.pmh.materialesMes)} USD</span>
                     <span className="text-[11px] font-semibold text-slate-500 mt-0.5 block">
                       {datosMesInforme.pmh.materialesPct}% del costo del proyecto en el mes
                     </span>
@@ -3558,7 +3559,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
 
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Complejo PMH ({datosMesInforme.pmh.redComplejoPMH.length} Obras)</span>
-                    <span className="text-xl font-black text-emerald-700 block mt-1">${datosMesInforme.pmh.totalComplejoPMH.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-emerald-700 block mt-1">${formatLocaleVE(datosMesInforme.pmh.totalComplejoPMH)} USD</span>
                     <span className="text-[11px] font-semibold text-slate-500 mt-0.5 block">
                       {datosMesInforme.pmh.pctComplejoEnTimaca}% del total de TIMACA en el mes
                     </span>
@@ -3581,7 +3582,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           )}
                         </h3>
                         <span className="text-[11px] font-bold font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                          ${datosMesInforme.pmh.materialesMes.toLocaleString('de-DE')} USD
+                          ${formatLocaleVE(datosMesInforme.pmh.materialesMes)} USD
                         </span>
                       </div>
 
@@ -3600,7 +3601,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               <tr key={idx} className="hover:bg-slate-50/70">
                                 <td className="py-2 px-2.5 font-medium text-slate-900">{mat.item}</td>
                                 <td className="py-2 px-2 text-center font-mono">{mat.cantUM || `${mat.pct}%`}</td>
-                                <td className="py-2 px-2 text-right font-bold text-slate-900 font-mono">${mat.monto.toLocaleString('de-DE')}</td>
+                                <td className="py-2 px-2 text-right font-bold text-slate-900 font-mono">${formatLocaleVE(mat.monto)}</td>
                                 <td className="py-2 px-2.5 text-slate-500">{mat.uso}</td>
                               </tr>
                             ))}
@@ -3624,7 +3625,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           )}
                         </h3>
                         <span className="text-[11px] font-bold font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          ${datosMesInforme.pmh.totalComplejoPMH.toLocaleString('de-DE')} USD ({datosMesInforme.mesNombreCorto})
+                          ${formatLocaleVE(datosMesInforme.pmh.totalComplejoPMH)} USD ({datosMesInforme.mesNombreCorto})
                         </span>
                       </div>
 
@@ -3643,15 +3644,15 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               <tr key={idx} className="hover:bg-slate-50/70">
                                 <td className="py-2 px-2.5 font-bold text-slate-900">{r.frente}</td>
                                 <td className="py-2 px-2 text-center font-mono text-slate-500">{r.cta}</td>
-                                <td className="py-2 px-2 text-right font-bold text-blue-700 font-mono">${r.montoMes.toLocaleString('de-DE')}</td>
-                                <td className="py-2 px-2.5 text-right font-mono text-slate-700">${r.acumulado2026.toLocaleString('de-DE')}</td>
+                                <td className="py-2 px-2 text-right font-bold text-blue-700 font-mono">${formatLocaleVE(r.montoMes)}</td>
+                                <td className="py-2 px-2.5 text-right font-mono text-slate-700">${formatLocaleVE(r.acumulado2026)}</td>
                               </tr>
                             ))}
                             <tr className="bg-slate-50/90 font-bold border-t border-slate-200">
                               <td className="py-2 px-2.5 text-slate-900">TOTAL COMPLEJO PMH ({datosMesInforme.pmh.redComplejoPMH.length} FRENTES ACTIVOS)</td>
                               <td className="py-2 px-2 text-center font-mono text-slate-600">{datosMesInforme.pmh.redComplejoPMH.length} CTAS</td>
-                              <td className="py-2 px-2 text-right font-black text-emerald-700 font-mono">${datosMesInforme.pmh.totalComplejoPMH.toLocaleString('de-DE')}</td>
-                              <td className="py-2 px-2.5 text-right font-black text-slate-900 font-mono">${datosMesInforme.pmh.totalAcumuladoComplejo.toLocaleString('de-DE')}</td>
+                              <td className="py-2 px-2 text-right font-black text-emerald-700 font-mono">${formatLocaleVE(datosMesInforme.pmh.totalComplejoPMH)}</td>
+                              <td className="py-2 px-2.5 text-right font-black text-slate-900 font-mono">${formatLocaleVE(datosMesInforme.pmh.totalAcumuladoComplejo)}</td>
                             </tr>
                           </tbody>
                         </table>
@@ -3723,9 +3724,9 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Inversión en {datosMesInforme.mesLabel?.split(' ')[0]}</span>
-                    <span className="text-xl font-black text-[#0b2545] block mt-1">${datosMesInforme.dravo.montoMes.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-[#0b2545] block mt-1">${formatLocaleVE(datosMesInforme.dravo.montoMes)} USD</span>
                     <span className={`text-[11px] font-bold mt-0.5 inline-flex items-center gap-0.5 ${datosMesInforme.dravo.isPos ? 'text-amber-600' : 'text-slate-600'}`}>
-                      {datosMesInforme.dravo.isPos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />} {datosMesInforme.dravo.delta >= 0 ? '+' : ''}${datosMesInforme.dravo.delta.toLocaleString('de-DE')} USD vs {datosMesInforme.mesAnteriorLabel?.split(' ')[0] || 'Mes Ant.'} (${datosMesInforme.dravo.montoPrev.toLocaleString('de-DE')} USD)
+                      {datosMesInforme.dravo.isPos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />} {datosMesInforme.dravo.delta >= 0 ? '+' : ''}${formatLocaleVE(datosMesInforme.dravo.delta)} USD vs {datosMesInforme.mesAnteriorLabel?.split(' ')[0] || 'Mes Ant.'} (${formatLocaleVE(datosMesInforme.dravo.montoPrev)} USD)
                     </span>
                   </div>
 
@@ -3739,7 +3740,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
 
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Acumulado Anual 2026</span>
-                    <span className="text-xl font-black text-[#0b2545] block mt-1">${datosMesInforme.dravo.acumulado2026.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-[#0b2545] block mt-1">${formatLocaleVE(datosMesInforme.dravo.acumulado2026)} USD</span>
                     <span className="text-[11px] font-semibold text-blue-600 mt-0.5 block">
                       {Math.round((datosMesInforme.dravo.montoMes / (datosMesInforme.dravo.acumulado2026 || 1)) * 1000) / 10}% acumulado en {datosMesInforme.mesLabel?.split(' ')[0]}
                     </span>
@@ -3747,7 +3748,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
 
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Materiales Directos ({datosMesInforme.mesNombreCorto})</span>
-                    <span className="text-xl font-black text-blue-700 block mt-1">${datosMesInforme.dravo.materialesMes.toLocaleString('de-DE')} USD</span>
+                    <span className="text-xl font-black text-blue-700 block mt-1">${formatLocaleVE(datosMesInforme.dravo.materialesMes)} USD</span>
                     <span className="text-[11px] font-semibold text-slate-500 mt-0.5 block">
                       {datosMesInforme.dravo.materialesPct}% de la inversión del mes
                     </span>
@@ -3764,7 +3765,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         <span>Curva de Desembolsos Ene - {datosMesInforme.mesNombreCorto} 2026 (TTE-C-0653)</span>
                       </h3>
                       <span className="text-[11px] font-bold font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-                        Ene-{datosMesInforme.mesNombreCorto}: ${datosMesInforme.dravo.acumulado2026.toLocaleString('de-DE')} USD
+                        Ene-{datosMesInforme.mesNombreCorto}: ${formatLocaleVE(datosMesInforme.dravo.acumulado2026)} USD
                       </span>
                     </div>
 
@@ -3780,7 +3781,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                             />
                           </div>
                           <span className={`w-20 text-right font-mono font-bold text-[11px] shrink-0 ${m.highlight ? 'text-amber-700' : 'text-slate-800'}`}>
-                            ${m.val.toLocaleString('de-DE')}
+                            ${formatLocaleVE(m.val)}
                           </span>
                         </div>
                       ))}
@@ -3815,13 +3816,13 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                 <div className="font-bold text-slate-900">{b.componente}</div>
                                 {b.aplicacion && <div className="text-[10px] text-slate-500">{b.aplicacion}</div>}
                               </td>
-                              <td className="py-2 px-2 text-right font-bold text-slate-900 font-mono">${b.monto.toLocaleString('de-DE')}</td>
+                              <td className="py-2 px-2 text-right font-bold text-slate-900 font-mono">${formatLocaleVE(b.monto)}</td>
                               <td className="py-2 px-2 text-center text-slate-500 font-mono">{b.pct}%</td>
                             </tr>
                           ))}
                           <tr className="bg-amber-50/80 font-bold border-t border-amber-200">
                             <td className="py-2 px-2.5 text-amber-950">TOTAL IMPUTADO {datosMesInforme.mesLabel?.split(' ')[0].toUpperCase()} (TTE-C-0653)</td>
-                            <td className="py-2 px-2 text-right font-black text-amber-900 font-mono">${datosMesInforme.dravo.totalBlindajes.toLocaleString('de-DE')}</td>
+                            <td className="py-2 px-2 text-right font-black text-amber-900 font-mono">${formatLocaleVE(datosMesInforme.dravo.totalBlindajes)}</td>
                             <td className="py-2 px-2 text-center font-mono font-bold text-amber-950">100,0%</td>
                           </tr>
                         </tbody>
@@ -3853,7 +3854,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       Costos Indirectos · Soporte y Prorrateo ({activeMonth?.mesLabel})
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Estructura de ${categoriasMesAnalisis[4]?.monto.toLocaleString('de-DE')} USD · Nómina Interna, Nómina Talleres y Soporte Operativo
+                      Estructura de ${formatLocaleVE(categoriasMesAnalisis[4]?.monto)} USD · Nómina Interna, Nómina Talleres y Soporte Operativo
                     </p>
                   </div>
 
@@ -3903,7 +3904,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block">Bolsa Total CIF del Mes</span>
                         <span className="text-xl font-black font-mono text-[#0b2545] block mt-0.5">
-                          ${(selectedMesNum === 10 ? 314914 : (categoriasMesAnalisis[4]?.monto || 393375)).toLocaleString('de-DE')} USD
+                          ${formatLocaleVE((selectedMesNum === 10 ? 314914 : (categoriasMesAnalisis[4]?.monto || 393375)))} USD
                         </span>
                         <span className="text-[10.5px] text-slate-500">Total general a distribuir</span>
                       </div>
@@ -3911,7 +3912,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block">Base de Asignación (MOD)</span>
                         <span className="text-xl font-black font-mono text-emerald-800 block mt-0.5">
-                          ${(selectedMesNum === 10 ? 257750 : 229149).toLocaleString('de-DE')} USD
+                          ${formatLocaleVE((selectedMesNum === 10 ? 257750 : 229149))} USD
                         </span>
                         <span className="text-[10.5px] text-emerald-700">100% nómina directa devengada</span>
                       </div>
@@ -3919,7 +3920,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block">Mayor Absorción (Pellas 1)</span>
                         <span className="text-xl font-black font-mono text-[#002060] block mt-0.5">
-                          ${(selectedMesNum === 10 ? 175410 : 236688).toLocaleString('de-DE')} USD
+                          ${formatLocaleVE((selectedMesNum === 10 ? 175410 : 236688))} USD
                         </span>
                         <span className="text-[10.5px] text-blue-700 font-semibold">{selectedMesNum === 10 ? '50,90%' : '60,17%'} de absorción total</span>
                       </div>
@@ -3927,7 +3928,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block">Resto de Proyectos</span>
                         <span className="text-xl font-black font-mono text-amber-700 block mt-0.5">
-                          ${(selectedMesNum === 10 ? 169219 : 156687).toLocaleString('de-DE')} USD
+                          ${formatLocaleVE((selectedMesNum === 10 ? 169219 : 156687))} USD
                         </span>
                         <span className="text-[10.5px] text-amber-700 font-semibold">{selectedMesNum === 10 ? '49,10% en 6 frentes' : '39,83% restante'}</span>
                       </div>
@@ -3986,10 +3987,10 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                   <span>{r.proyecto}</span>
                                 </td>
                                 <td className="py-2.5 px-3 text-center font-mono text-slate-600 font-medium">{r.cta}</td>
-                                <td className="py-2.5 px-3 text-right font-mono text-slate-700">${Math.round(r.mod).toLocaleString('de-DE')} USD</td>
+                                <td className="py-2.5 px-3 text-right font-mono text-slate-700">${formatLocaleVE(Math.round(r.mod))} USD</td>
                                 <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-800">{r.pct.toFixed(2)}%</td>
                                 <td className="py-2.5 px-3 text-right font-mono font-black text-emerald-900 bg-emerald-50/40">
-                                  ${r.cif.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
+                                  ${formatLocaleVE(r.cif, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
                                 </td>
                                 <td className="py-2.5 px-3">
                                   <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
@@ -4005,11 +4006,11 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                               <td className="py-3 px-3">TOTAL GENERAL PRORRATEADO</td>
                               <td className="py-3 px-3 text-center font-mono text-slate-600">7 Cuentas</td>
                               <td className="py-3 px-3 text-right font-mono text-slate-900">
-                                ${(selectedMesNum === 10 ? 257750 : 229149).toLocaleString('de-DE')} USD
+                                ${formatLocaleVE((selectedMesNum === 10 ? 257750 : 229149))} USD
                               </td>
                               <td className="py-3 px-3 text-center font-mono text-blue-900">100,00%</td>
                               <td className="py-3 px-3 text-right font-mono text-emerald-900 bg-emerald-100/80 text-sm">
-                                ${(selectedMesNum === 10 ? 314914 : 393375).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
+                                ${formatLocaleVE((selectedMesNum === 10 ? 314914 : 393375), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
                               </td>
                               <td className="py-3 px-3 text-[11px] text-emerald-800 font-bold">Cuadre exacto al centavo ($0,00)</td>
                             </tr>
@@ -4042,7 +4043,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           </span>
                         </div>
                         <span className="text-sm font-mono font-black text-[#0b2545] bg-slate-100 px-3 py-1 rounded-lg">
-                          Total: ${(selectedMesNum === 10 ? 314914 : 393375).toLocaleString('de-DE')} USD
+                          Total: ${formatLocaleVE((selectedMesNum === 10 ? 314914 : 393375))} USD
                         </span>
                       </div>
 
@@ -4087,7 +4088,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                     {sub.pct.toFixed(2)}%
                                   </span>
                                   <span className="font-bold text-[#0b2545] text-sm">
-                                    ${sub.monto.toLocaleString('de-DE')} USD
+                                    ${formatLocaleVE(sub.monto)} USD
                                   </span>
                                 </div>
                               </div>
@@ -4164,7 +4165,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                             <span className="text-[10px] font-bold tracking-wider uppercase text-slate-400">Total CIF</span>
                             <span className="text-xl font-black text-[#0b2545] font-mono leading-tight">
-                              ${(selectedMesNum === 10 ? 314914 : (categoriasMesAnalisis[4]?.monto || 393375)).toLocaleString('de-DE')}
+                              ${formatLocaleVE((selectedMesNum === 10 ? 314914 : (categoriasMesAnalisis[4]?.monto || 393375)))}
                             </span>
                             <span className="text-[10px] font-bold text-slate-500">USD</span>
                           </div>
@@ -4198,7 +4199,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                             <span className="text-[10.5px] font-bold text-slate-500 uppercase block">Pellas Línea 1</span>
                             <strong className="text-lg font-black font-mono text-[#002060] block">
-                              ${Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.509 : 0.602)).toLocaleString('de-DE')} USD
+                              ${formatLocaleVE(Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.509 : 0.602)))} USD
                             </strong>
                             <span className="text-[10px] text-slate-500">
                               {selectedMesNum === 10 ? '50,9%' : '60,2%'} de absorción corporativa (anclada a MOD)
@@ -4208,7 +4209,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                             <span className="text-[10.5px] font-bold text-slate-500 uppercase block">Resto de Proyectos ({selectedMesNum === 10 ? '6 frentes' : `${cuentasAuxiliaresMes.length - 1} obras`})</span>
                             <strong className="text-lg font-black font-mono text-amber-700 block">
-                              ${Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.491 : 0.398)).toLocaleString('de-DE')} USD
+                              ${formatLocaleVE(Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.491 : 0.398)))} USD
                             </strong>
                             <span className="text-[10px] text-slate-500">
                               {selectedMesNum === 10 ? '49,1% prorrateado de mayor a menor' : '39,8% distribuido en frentes activos restantes'}
@@ -4219,9 +4220,9 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-100 border border-slate-300 text-xs text-slate-800 flex justify-between items-center">
-                      <span><strong>Total Indirectos {activeMonth?.mesLabel?.split(' ')[0]}:</strong> ${(selectedMesNum === 10 ? 314914 : (categoriasMesAnalisis[4]?.monto || 393375)).toLocaleString('de-DE')} USD</span>
-                      <span><strong>Pellas Línea 1 ({selectedMesNum === 10 ? '50,9%' : '60,2%'}):</strong> ${Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.509 : 0.602)).toLocaleString('de-DE')} USD</span>
-                      <span><strong>Demás Proyectos ({selectedMesNum === 10 ? '49,1%' : '39,8%'}):</strong> ${Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.491 : 0.398)).toLocaleString('de-DE')} USD</span>
+                      <span><strong>Total Indirectos {activeMonth?.mesLabel?.split(' ')[0]}:</strong> ${formatLocaleVE((selectedMesNum === 10 ? 314914 : (categoriasMesAnalisis[4]?.monto || 393375)))} USD</span>
+                      <span><strong>Pellas Línea 1 ({selectedMesNum === 10 ? '50,9%' : '60,2%'}):</strong> ${formatLocaleVE(Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.509 : 0.602)))} USD</span>
+                      <span><strong>Demás Proyectos ({selectedMesNum === 10 ? '49,1%' : '39,8%'}):</strong> ${formatLocaleVE(Math.round((categoriasMesAnalisis[4]?.monto || (selectedMesNum === 10 ? 314914 : 393375)) * (selectedMesNum === 10 ? 0.491 : 0.398)))} USD</span>
                     </div>
                   </div>
                 )}
@@ -4465,7 +4466,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       Cierre Histórico 2025 · Proyectos Externos (Master Unificado)
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Acumulado anual Ene–Dic 2025 ({CONSOLIDADO_2025_RESUMEN.proyectosActivos2025} cuentas externas · {CONSOLIDADO_2025_RESUMEN.filasExternos2025.toLocaleString()} registros)
+                      Acumulado anual Ene–Dic 2025 ({CONSOLIDADO_2025_RESUMEN.proyectosActivos2025} cuentas externas · {formatLocaleVE(CONSOLIDADO_2025_RESUMEN.filasExternos2025)} registros)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -4657,7 +4658,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         varPct = Math.round((diff / valAnterior) * 1000) / 10;
                         esPositiva = varPct > 0;
                         esNegativa = varPct < 0;
-                        varText = (varPct > 0 ? `+${varPct.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : `${varPct.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
+                        varText = (varPct > 0 ? `+${formatLocaleVE(varPct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : `${formatLocaleVE(varPct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
                       }
                     } else if (valAnterior !== null && valAnterior === 0 && valActivo > 0) {
                       varText = '+100%';
@@ -4680,11 +4681,11 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                                 : 'text-neutral-700'
                             }`}
                           >
-                            {val.toLocaleString('de-DE')}
+                            {formatLocaleVE(val)}
                           </td>
                         ))}
                         <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-neutral-900 bg-neutral-50">
-                          {row.total2026.toLocaleString('de-DE')}
+                          {formatLocaleVE(row.total2026)}
                         </td>
                         <td className="py-2 px-3 text-center font-mono font-bold text-xs bg-neutral-50">
                           <span className={esPositiva ? 'text-emerald-700' : esNegativa ? 'text-amber-700' : 'text-neutral-600'}>
@@ -4706,11 +4707,11 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                           idx + 1 === selectedMesNum ? 'bg-amber-400 text-[#0b2545] font-black' : ''
                         }`}
                       >
-                        {tm.total.toLocaleString('de-DE')}
+                        {formatLocaleVE(tm.total)}
                       </td>
                     ))}
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums text-blue-700 font-bold">
-                      {TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0).toLocaleString('de-DE')}
+                      {formatLocaleVE(TOTALES_MESES_PPT.reduce((a, b) => a + b.total, 0))}
                     </td>
                     {(() => {
                       const mIdx = Math.max(0, Math.min(TOTALES_MESES_PPT.length - 1, selectedMesNum - 1));
@@ -4730,7 +4731,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       const totPct = Math.round((totDiff / totAnterior) * 1000) / 10;
                       const isPos = totPct > 0;
                       const isNeg = totPct < 0;
-                      const txt = `${isPos ? '▲ +' : isNeg ? '▼ ' : ''}${Math.abs(totPct).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+                      const txt = `${isPos ? '▲ +' : isNeg ? '▼ ' : ''}${formatLocaleVE(Math.abs(totPct), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
                       return (
                         <td className={`py-2.5 px-3 text-center font-mono text-xs font-bold ${
@@ -4779,19 +4780,19 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         <td className="py-2 px-3 text-center font-mono text-neutral-400 font-bold">{idx + 1}</td>
                         <td className="py-2 px-3 font-mono font-bold text-neutral-900">{c.codigo}</td>
                         <td className="py-2 px-3 text-neutral-800 font-medium">{c.proyecto}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-neutral-900">${c.total.toLocaleString('de-DE')}</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-neutral-900">${formatLocaleVE(c.total)}</td>
                         <td className="py-2 px-3 text-right font-mono font-semibold text-neutral-600">{c.porcentaje}%</td>
                         <td className="py-2 px-3 text-right font-mono text-neutral-700">
-                          {c.acumulado2025 > 0 ? `$${c.acumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` : '-'}
+                          {c.acumulado2025 > 0 ? `$${formatLocaleVE(c.acumulado2025, { maximumFractionDigits: 0 })}` : '-'}
                         </td>
                         <td className="py-2 px-3 text-right font-mono font-semibold text-blue-900">
-                          ${c.acumuladoAnual.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                          ${formatLocaleVE(c.acumuladoAnual, { maximumFractionDigits: 0 })}
                         </td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800">
-                          ${c.acumuladoTotal.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                          ${formatLocaleVE(c.acumuladoTotal, { maximumFractionDigits: 0 })}
                         </td>
                         <td className="py-2 px-3 text-right font-mono text-neutral-700">
-                          {m.tienePresupuesto ? `$${m.totalPresupuesto.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` : '-'}
+                          {m.tienePresupuesto ? `$${formatLocaleVE(m.totalPresupuesto, { maximumFractionDigits: 0 })}` : '-'}
                         </td>
                         <td className="py-2 px-3 text-center font-mono font-bold">
                           {m.tienePresupuesto ? (
@@ -4820,16 +4821,16 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono">100.0%</td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${cuentasPresupuestoMetrics.totalAcumulado2025.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                      ${formatLocaleVE(cuentasPresupuestoMetrics.totalAcumulado2025, { maximumFractionDigits: 0 })}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-blue-900">
-                      ${cuentasPresupuestoMetrics.totalAcumulado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                      ${formatLocaleVE(cuentasPresupuestoMetrics.totalAcumulado, { maximumFractionDigits: 0 })}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-emerald-800">
-                      ${cuentasPresupuestoMetrics.totalAcumuladoGeneral.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                      ${formatLocaleVE(cuentasPresupuestoMetrics.totalAcumuladoGeneral, { maximumFractionDigits: 0 })}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-blue-900">
-                      ${cuentasPresupuestoMetrics.totalPresupuestoConsolidado.toLocaleString('de-DE', { maximumFractionDigits: 0 })}
+                      ${formatLocaleVE(cuentasPresupuestoMetrics.totalPresupuestoConsolidado, { maximumFractionDigits: 0 })}
                     </td>
                     <td className="py-2.5 px-3 text-center font-mono text-blue-900">
                       {cuentasPresupuestoMetrics.pctUsoGlobal}% Uso

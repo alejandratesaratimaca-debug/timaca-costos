@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React from 'react';
 import { DollarSign, Clock, Boxes, Activity, TrendingUp, CheckCircle2 } from 'lucide-react';
 import { SipCuentaSummary } from '../../services/sipDataService';
@@ -114,7 +115,7 @@ export const ProyectosKpiGrid: React.FC<ProyectosKpiGridProps> = ({
 
           <div className="pt-1">
             <span className="font-mono text-2xl sm:text-3xl font-black text-emerald-600 tracking-tight tabular-nums block">
-              {count.toLocaleString('de-DE')}
+              {formatLocaleVE(count)}
             </span>
           </div>
 

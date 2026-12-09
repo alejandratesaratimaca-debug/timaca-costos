@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { buildSmoothPath } from './ResumenEjecutivo';
@@ -156,13 +157,13 @@ const fmtSlideMiles = (val: number | null | undefined, prefix = '$') => {
   const n = Math.round(Number(val || 0));
   if (n === 0) return '-';
   // Formato punto como separador de miles: 10.168
-  const s = n.toLocaleString('de-DE');
+  const s = formatLocaleVE(n);
   return prefix ? `${prefix}${s}` : s;
 };
 
 const fmtUsdExact = (val: number | null | undefined, decimals = 0) => {
   const n = Number(val || 0);
-  return `$${n.toLocaleString('en-US', {
+  return `$${formatLocaleVE(n, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}`;
@@ -470,7 +471,7 @@ export default function ManttoGruasModule({
           </div>
           <div className="p-4 text-center flex-1 flex flex-col justify-center">
             <div className="text-3xl font-black text-slate-900 tracking-tight">
-              {Number(kpiHh?.valor || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}{' '}
+              {formatLocaleVE(Number(kpiHh?.valor || 0), { maximumFractionDigits: 0 })}{' '}
               <span className="text-base font-bold text-slate-500">Hrs</span>
             </div>
             <div className="mt-1.5 text-xs font-semibold flex items-center justify-center gap-1">
@@ -486,11 +487,11 @@ export default function ManttoGruasModule({
                 >
                   {(kpiHh.diff ?? 0) > 0 ? '▲' : (kpiHh.diff ?? 0) < 0 ? '▼' : '•'}{' '}
                   {kpiHh.pct != null ? `${Math.abs(kpiHh.pct).toFixed(0)}%` : 'N/A'} vs {data.prevMesNombre} (
-                  {Number(kpiHh.prevValor || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} Hrs)
+                  {formatLocaleVE(Number(kpiHh.prevValor || 0), { maximumFractionDigits: 0 })} Hrs)
                 </span>
               ) : (
                 <span className="text-slate-400 text-[11px]">
-                  Acum: {Number(kpiHh?.acumulado || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} Hrs
+                  Acum: {formatLocaleVE(Number(kpiHh?.acumulado || 0), { maximumFractionDigits: 0 })} Hrs
                 </span>
               )}
             </div>

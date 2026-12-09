@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -33,10 +34,10 @@ const MESES_OPCIONES = [
 ];
 
 const formatUSD = (val: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0);
+  formatLocaleVE(val || 0, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const formatBs = (val: number) =>
-  new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0);
+  formatLocaleVE(val || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function ServiciosEjecutadosModule() {
   const [items, setItems] = useState<any[]>([]);
@@ -82,7 +83,7 @@ export function ServiciosEjecutadosModule() {
         setClasifOptions(
           data.clasificacionesProyecto.map((c: any) => ({
             value: c.clasificacion,
-            label: `${c.clasificacion} (${c.count.toLocaleString()})`,
+            label: `${c.clasificacion} (${formatLocaleVE(c.count)})`,
           }))
         );
       }
@@ -284,7 +285,7 @@ export function ServiciosEjecutadosModule() {
             <span>Servicios Ejecutados</span>
             <FileCheck className="w-4 h-4 text-blue-600" />
           </div>
-          <div className="text-2xl font-black text-[#0f2952] mt-1">{(totales.total_count || 0).toLocaleString()}</div>
+          <div className="text-2xl font-black text-[#0f2952] mt-1">{formatLocaleVE((totales.total_count || 0))}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">Líneas ejecutadas en ALMSE</div>
         </div>
 
@@ -302,7 +303,7 @@ export function ServiciosEjecutadosModule() {
             <span>Órdenes Únicas (OC)</span>
             <Wrench className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{(totales.ordenes_unicas || 0).toLocaleString()}</div>
+          <div className="text-2xl font-black text-slate-900 mt-1">{formatLocaleVE((totales.ordenes_unicas || 0))}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">Órdenes de servicio ejecutadas</div>
         </div>
 
@@ -311,7 +312,7 @@ export function ServiciosEjecutadosModule() {
             <span>Proveedores Únicos</span>
             <Building2 className="w-4 h-4 text-purple-600" />
           </div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{(totales.proveedores_unicos || 0).toLocaleString()}</div>
+          <div className="text-2xl font-black text-slate-900 mt-1">{formatLocaleVE((totales.proveedores_unicos || 0))}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">Bs. {formatBs(totales.total_bs || 0)}</div>
         </div>
       </div>
@@ -412,7 +413,7 @@ export function ServiciosEjecutadosModule() {
         {/* PAGINACIÓN */}
         <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
           <div>
-            Mostrando página <strong>{page}</strong> de <strong>{totalPages}</strong> ({totalCount.toLocaleString()} registros)
+            Mostrando página <strong>{page}</strong> de <strong>{totalPages}</strong> ({formatLocaleVE(totalCount)} registros)
           </div>
           <div className="flex items-center gap-1.5">
             <button
