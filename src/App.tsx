@@ -4,7 +4,9 @@
  */
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { CostosProvider } from './context/CostosContext';
+import { CostosProvider, useCostos } from './context/CostosContext';
+import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
+import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LoginPortadaView } from './components/LoginPortadaView';
@@ -149,6 +151,38 @@ const ENTORNO_STORAGE_KEY = 'TIMACA_ENTORNO_ACTIVO';
 const MODULO_STORAGE_KEY = 'TIMACA_MODULO_SUITE_ACTIVO';
 
 function AppContent() {
+  const { filtros } = useFiltrosGlobales();
+  const {
+    setSelectedMes,
+    setSelectedCuentaAuxiliar,
+    setSelectedCategoria,
+  } = useCostos();
+
+  // Puente ligero: conecta los filtros globales (§4.1–§4.2) con CostosContext sin alterar sus consultas
+  useEffect(() => {
+    if (filtros.tipoPeriodo === 'acumulado') {
+      setSelectedMes('all');
+    } else if (filtros.tipoPeriodo === 'mes') {
+      setSelectedMes(String(filtros.mes));
+    } else {
+      setSelectedMes('all');
+    }
+  }, [filtros.tipoPeriodo, filtros.mes, setSelectedMes]);
+
+  useEffect(() => {
+    if (filtros.cuentaAuxiliar) {
+      setSelectedCuentaAuxiliar(filtros.cuentaAuxiliar);
+    } else if (filtros.proyectos.length === 1) {
+      setSelectedCuentaAuxiliar(filtros.proyectos[0]);
+    } else {
+      setSelectedCuentaAuxiliar('all');
+    }
+  }, [filtros.cuentaAuxiliar, filtros.proyectos, setSelectedCuentaAuxiliar]);
+
+  useEffect(() => {
+    setSelectedCategoria(filtros.categoria || 'all');
+  }, [filtros.categoria, setSelectedCategoria]);
+
   // Estado del Menú Lateral (Sidebar): Expandido por defecto para mostrar Proyectos Externos y Proyectos Internos
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('TIMACA_SIDEBAR_COLLAPSED');
@@ -507,8 +541,16 @@ function AppContent() {
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
         />
 
+        {/* Barra unificada de filtros globales (§4.1, §4.2, §4.3, §4.4) */}
+        {moduloActivo === 'costos' && (
+          <FiltrosGlobalesBar activeTab={activeTab} entornoActivo={entornoActivo} />
+        )}
+
         {/* Main Container */}
-        <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5">
+        <main
+          data-decimales={filtros.mostrarDecimales ? '1' : '0'}
+          className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5"
+        >
           <ContentErrorBoundary
             activeKey={`${moduloActivo}-${entornoActivo}-${activeTab}-${dashboardSubTab}-${proyectosSubTab}-${informeSubTab}`}
             onResetToDashboard={() => {
@@ -1142,9 +1184,11 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 export function App() {
   return (
     <ErrorBoundary>
-      <CostosProvider>
-        <AppContent />
-      </CostosProvider>
+      <FiltrosGlobalesProvider>
+        <CostosProvider>
+          <AppContent />
+        </CostosProvider>
+      </FiltrosGlobalesProvider>
     </ErrorBoundary>
   );
 }

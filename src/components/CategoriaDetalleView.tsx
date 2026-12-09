@@ -1,4 +1,5 @@
 import { formatLocaleVE } from '../utils/formato';
+import { useFiltrosGlobales } from '../context/FiltrosGlobalesContext';
 import React, { useState, useMemo } from 'react';
 import { useCostos } from '../context/CostosContext';
 import { 
@@ -196,6 +197,7 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
 
   // Selected Project for the Monthly Breakdown (Default to TODOS for enterprise consolidated view)
   const [selectedProyectoCodigo, setSelectedProyectoCodigo] = useState<string>('TODOS');
+  const { filtros: filtrosGlobales } = useFiltrosGlobales();
 
   // Alcance de proyectos: 'externos' (Exclusivamente Proyectos de Clientes TTE-C · Oficial PPT) o 'global' (Total Almacén SIP incluye internos)
   const [alcanceProyectos, setAlcanceProyectos] = useState<'externos' | 'global'>('externos');
@@ -204,6 +206,21 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
   const [selectedMesNum, setSelectedMesNum] = useState<number>(() => {
     return resumenMeses.length > 0 ? resumenMeses[resumenMeses.length - 1].mes : 10;
   });
+  // Sincronización con filtros globales (§4.1–§4.2) sin alterar consultas
+  useEffect(() => {
+    if (filtrosGlobales.tipoPeriodo === 'mes' && filtrosGlobales.mes >= 1 && filtrosGlobales.mes <= 10) {
+      setSelectedMesNum(filtrosGlobales.mes);
+    }
+  }, [filtrosGlobales.tipoPeriodo, filtrosGlobales.mes]);
+
+  useEffect(() => {
+    if (filtrosGlobales.proyectos.length === 1) {
+      setSelectedProyectoCodigo(filtrosGlobales.proyectos[0]);
+    } else if (filtrosGlobales.proyectos.length === 0) {
+      setSelectedProyectoCodigo('TODOS');
+    }
+  }, [filtrosGlobales.proyectos]);
+
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [subconceptoSearchTerm, setSubconceptoSearchTerm] = useState<string>('');
   const [expandedPry, setExpandedPry] = useState<string | null>(null);

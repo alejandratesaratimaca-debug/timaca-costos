@@ -1,4 +1,5 @@
 import { formatLocaleVE } from '../utils/formato';
+import { useFiltrosGlobales } from '../context/FiltrosGlobalesContext';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   PROYECTOS_CATEGORIAS_OCTUBRE_2026,
@@ -54,6 +55,18 @@ export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasVi
 }) => {
   const [vistaActiva, setVistaActiva] = useState<'categorias' | 'proyectos'>('proyectos');
   const [periodo, setPeriodo] = useState<'octubre' | 'septiembre' | 'agosto' | 'anual' | 'sip_anual'>(initialPeriodo);
+  const { filtros: filtrosGlobales } = useFiltrosGlobales();
+
+  // Sincronización con filtros globales (§4.1–§4.2) sin modificar las consultas ni los totales
+  React.useEffect(() => {
+    if (filtrosGlobales.tipoPeriodo === 'acumulado') {
+      setPeriodo('anual');
+    } else if (filtrosGlobales.tipoPeriodo === 'mes') {
+      if (filtrosGlobales.mes === 10) setPeriodo('octubre');
+      else if (filtrosGlobales.mes === 9) setPeriodo('septiembre');
+      else if (filtrosGlobales.mes === 8) setPeriodo('agosto');
+    }
+  }, [filtrosGlobales.tipoPeriodo, filtrosGlobales.mes]);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [selectedProyectoModal, setSelectedProyectoModal] = useState<FilaProyectoCategoriasPPT | null>(null);
