@@ -30,3 +30,4 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | P7 | ~~Fuente oficial de los totales de Externos~~ | Resuelta por D11 |
 | P8 | Filas de "Normalización" del Master: ¿se suman en el mes o se muestran como una línea **"Ajuste"** aparte, como en los informes (por ejemplo, "Total Ajuste" en la lámina 5 de Externos)? Propuesta: línea aparte y sumada al total. | |
 | P9 | **De julio de 2026 en adelante**, ¿la cifra oficial será el Master de cada mes cuando la gerencia lo apruebe? Propuesta: un mes queda **Cerrado** cuando se carga su Master aprobado (conecta con P3); mientras tanto, SIGMA muestra ese mes como **Preliminar (uso interno)**. | |
+| P10 | D3 (MOD = pagado) frente a D11 (manda el Master): hasta junio de 2026 la MOD oficial es la del Master. ¿D3 aplica solo de julio en adelante y en la vista del módulo MOD? Mientras se decide, **hasta junio se muestra la MOD del Master**. | |
