@@ -100,3 +100,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: con `datos_fuente/Master_Unificado_Junio_2026.xlsx` y `datos_fuente/AJUSTES_CONCILIACION_2026_ENE_JUN.csv` en local, ejecutar `npx tsx scripts/oficial/master_oficial.ts` y revisar `datos_fuente/salida_1b/corrida_en_seco.md`.
 - Diferencias vs. línea base: coincide con `datos_fuente/LINEA_BASE.md` §9, §11 y §12, con 0 discrepancias entre el CSV de conciliación y el Master. Quedan 2 filas del Master con `Datos.Tipo Costo` vacío marcadas como `Sin clasificar`.
 - Pendientes: revisión de la migración por Jessica y ejecución de la migración + `cargar_supabase.ts` por Alejandra con su `.env` local.
+
+## 2026-12-09 · Etapa 1B (cierre) · Alejandra
+- Qué cambió:
+  - Se revisó el PR #1 (`etapa-1b-master-oficial` → `reestructuracion-sigma`): confirmado que la migración aditiva crea solo tablas nuevas `sigma_oficial_*` sin tocar tablas existentes, con RLS de solo lectura para `authenticated`, sin acceso para `anon` y sin escritura para `anon` ni `authenticated`, y sin cifras ni datos personales en el repositorio.
+  - Se ejecutó la corrida en seco de `scripts/oficial/master_oficial.ts` en local (0 discrepancias contra conciliación D16 y coincidencia con `datos_fuente/LINEA_BASE.md` §9, §11 y §12).
+  - Se aplicó `supabase/migrations/20261209_sigma_oficial_master.sql` en Supabase y se cargó el dataset oficial activo (verificando en vivo bloqueo `anon` HTTP 401 en las cinco tablas, igualdad exacta de cantidad de filas y totales contra la corrida en seco).
+  - Se fusionó el PR #1 en `reestructuracion-sigma` y se marcó la Etapa 1B como Cerrada en `PLAN.md`.
+- Archivos: `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: con usuario autenticado consultar las tablas `sigma_oficial_*` para la carga con `estado = 'activa'` y verificar que `anon` recibe permiso denegado (`42501`).
+- Diferencias vs. línea base: 0 diferencias entre Supabase, la corrida en seco y `datos_fuente/LINEA_BASE.md` §9, §11 y §12 (se mantienen las 2 filas del Master con `Datos.Tipo Costo` vacío marcadas como `Sin clasificar`).
+- Pendientes: ninguno para la Etapa 1B (queda habilitada la dependencia `1B` de la Etapa 2; nota técnica menor: `scripts/oficial/cargar_supabase.ts` requiere Node 22+ o `--experimental-websocket` en Node 20 y convendría añadir reintentos en futuras recargas ante cortes de red).
