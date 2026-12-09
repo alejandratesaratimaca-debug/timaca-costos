@@ -7,7 +7,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 | Etapa | Tema | Depende de | Responsable | Estado | Rama | Archivos en uso |
 |---|---|---|---|---|---|---|
 | 0 | Preparación, coordinación y diagnóstico | — | Jessica (con Claude) | Cerrada | reestructuracion-sigma | docs/sigma/* |
-| 1 | Estructura, navegación, filtros y formato | 0 | Daniela | En curso – Daniela | etapa-1-estructura-filtros | src/App.tsx, src/components/Sidebar.tsx, src/components/Header.tsx, src/index.css, nuevos src/filtros/* y src/utils/formato.ts; en las vistas de costos (incl. daniela/* y sip/*), solo selectores de período y formato de números |
+| 1 | Estructura, navegación, filtros y formato | 0 | Daniela | En revisión | etapa-1-estructura-filtros | src/App.tsx, src/components/Sidebar.tsx, src/components/Header.tsx, src/context/FiltrosGlobalesContext.tsx, src/components/FiltrosGlobalesBar.tsx, src/utils/formato.ts, src/utils/numericHelpers.ts, supabase/migrations/20261209_sigma_cierres_y_nombres_cortos.sql y formato en vistas de costos (incl. pares daniela/ y sip/, sin MasterSipCore.tsx) |
 | 1B | Carga del Master oficial (2024 → jun 2026) como dataset sin datos personales | 0 | | Pendiente | | |
 | 2 | Servicio central de costos y Explorador de Detalle | 1, 1B | | Pendiente | | |
 | 3 | Resumen TIMACA y Tablero Ejecutivo | 2 | | Pendiente | | |
