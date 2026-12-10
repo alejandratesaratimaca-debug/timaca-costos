@@ -228,6 +228,21 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
   }
   items.push(...driveRowsFiltered);
 
+  // Respaldo: en Servicios Ejecutados del SIP algunas OCs (p. ej. en EUR) llegan con costoUsd=0 aunque precioOC > 0.
+  items = items.map((r) => {
+    if (
+      String(r.tipo || '').trim() === 'Servicios' &&
+      Number(r.total_usd || 0) === 0 &&
+      Number(r.cantidad ?? 1) > 0
+    ) {
+      const fallback = Number(r.precio_final || 0) || Number(r.precio_dolar || 0);
+      if (fallback > 0) {
+        return { ...r, total_usd: Math.round(fallback * 100) / 100 };
+      }
+    }
+    return r;
+  });
+
   const almacenList = splitCsvParam(params.get('almacen'), true);
   const tipoList = splitCsvParam(params.get('tipo'));
   const catList = splitCsvParam(params.get('categoria'));
