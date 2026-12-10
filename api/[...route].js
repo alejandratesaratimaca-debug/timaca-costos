@@ -332,7 +332,8 @@ export default async function handler(req, res) {
         mesKey: bodyObj.mes || query.mes,
         ano: Number(bodyObj.ano || query.ano || 2026),
         proyectosMeta,
-        requestedBy: bodyObj.usuario || 'Vercel En Vivo'
+        requestedBy: bodyObj.usuario || 'Vercel En Vivo',
+        append: Boolean(bodyObj.append)
       });
 
       if (result.success) {

@@ -303,7 +303,8 @@ export async function syncLiveFromSip({
   mesKey,
   ano = 2026,
   proyectosMeta = [],
-  requestedBy = 'Vercel En Vivo'
+  requestedBy = 'Vercel En Vivo',
+  append = false
 }) {
   const sipUser = String(process.env.SIP_USER || '').trim();
   const sipPass = String(process.env.SIP_PASS || '').replace(/^[\s\u00a0]+|[\s\u00a0]+$/g, '');
@@ -741,12 +742,54 @@ export async function syncLiveFromSip({
 
   const syncedAt = new Date().toISOString();
   const batchKey = `${ano}-${targetMes}`;
+
+  // Meses grandes se piden por partes (append = true): se suman al lote del mes ya guardado,
+  // sin duplicar registros, para que siga habiendo un solo lote por mes.
+  let desdeLote = desdeIso;
+  let hastaLote = hastaIso;
+  if (append) {
+    try {
+      const prevResp = await fetch(
+        `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=eq.${encodeURIComponent(batchKey)}&select=desde,hasta,master_items,consumos_items,compras_items&limit=1`,
+        { headers: supabaseHeaders(), signal: AbortSignal.timeout(15000) }
+      );
+      const prevRows = prevResp.ok ? await prevResp.json() : [];
+      const prev = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
+      if (prev) {
+        const unir = (anteriores, nuevos) => {
+          const vistos = new Set();
+          const out = [];
+          for (const it of [...(Array.isArray(anteriores) ? anteriores : []), ...nuevos]) {
+            const k = JSON.stringify(it);
+            if (vistos.has(k)) continue;
+            vistos.add(k);
+            out.push(it);
+          }
+          return out;
+        };
+        const m = unir(prev.master_items, masterItems);
+        const c = unir(prev.consumos_items, consumosItems);
+        const co = unir(prev.compras_items, comprasItems);
+        masterItems.length = 0; masterItems.push(...m);
+        consumosItems.length = 0; consumosItems.push(...c);
+        comprasItems.length = 0; comprasItems.push(...co);
+        if (prev.desde && String(prev.desde) < desdeLote) desdeLote = String(prev.desde).slice(0, 10);
+        if (prev.hasta && String(prev.hasta) > hastaLote) hastaLote = String(prev.hasta).slice(0, 10);
+        statsObj.consumos = consumosItems.length;
+        statsObj.compras = comprasItems.length;
+        statsObj.total_master = masterItems.length;
+      }
+    } catch (e) {
+      return { success: false, error: `No se pudo leer el lote previo del mes para sumar la parte: ${e.message}` };
+    }
+  }
+
   const batchPayload = {
     batch_key: batchKey,
     ano: Number(ano),
     mes: targetMes,
-    desde: desdeIso,
-    hasta: hastaIso,
+    desde: desdeLote,
+    hasta: hastaLote,
     synced_at: syncedAt,
     synced_by: requestedBy,
     via_operator: activeCandidate.operatorName,
