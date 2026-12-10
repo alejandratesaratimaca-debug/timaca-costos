@@ -1617,7 +1617,7 @@ export interface CanonMes {
   ajuste: number;
   total: number;
 }
-type CanonMapa = Map<string, Record<number, CanonMes>>;
+export type CanonMapa = Map<string, Record<number, CanonMes>>;
 
 /**
  * Montos enteros únicos del informe, por proyecto · mes · categoría.
@@ -1627,7 +1627,7 @@ type CanonMapa = Map<string, Record<number, CanonMes>>;
  * - Cada categoría se calcula igual (acumulado redondeado); si la suma de las categorías del mes no da el total del
  *   mes, la diferencia (1 a 3 USD) va a la categoría más grande de ese mes.
  */
-function construirCanonEnteros(proyectos: ResumenProyectoPeriodo[], meses: number[]): CanonMapa {
+export function construirCanonEnteros(proyectos: ResumenProyectoPeriodo[], meses: number[]): CanonMapa {
   const orden = [...meses].sort((a, b) => a - b);
   const claves: Array<CategoriaOficial | 'Ajuste'> = [...CATEGORIAS_OFICIALES, 'Ajuste'];
   const res: CanonMapa = new Map();
@@ -1673,7 +1673,7 @@ function construirCanonEnteros(proyectos: ResumenProyectoPeriodo[], meses: numbe
  * Reparte un total entero entre filas en proporción a sus montos (resto mayor). Devuelve los enteros por fila y lo
  * que no se pudo repartir (cuando las filas suman 0 y el total no).
  */
-function repartirEntero(total: number, montos: number[]): { valores: number[]; sinRepartir: number } {
+export function repartirEntero(total: number, montos: number[]): { valores: number[]; sinRepartir: number } {
   const S = montos.reduce((a, x) => a + x, 0);
   if (total === 0) return { valores: montos.map(() => 0), sinRepartir: 0 };
   if (Math.abs(S) < 0.005) return { valores: montos.map(() => 0), sinRepartir: total };

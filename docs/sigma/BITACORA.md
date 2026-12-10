@@ -513,3 +513,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Todo total del informe es la suma de los montos que se ven. Los detalles (servicios, horas máquina, indirectos, materiales) se reparten sobre el total oficial ya redondeado, en proporción a su detalle; se eliminan las líneas "Diferencia contra el total oficial".
 - Se quita "SIGMA" de los metadatos del archivo .pptx. Los montos enteros del último informe quedan en `globalThis.__informeCuadre` para cuadrar el Excel de costos.
 - Acumulado histórico del informe (lámina de despachos y lámina del proyecto) = años anteriores al dólar + meses del año (enteros del informe): es la suma exacta de lo que se ve por año.
+
+### 2026-12-10 · Informe Internos: mismos montos enteros y tablas sin diferencias
+- CAPEX, Flota e Infraestructura usan los montos enteros únicos por cuenta · mes (acumulado redondeado al cierre de cada mes), igual que el informe de Externos. Totales = suma de lo que se ve.
+- Tablas con más filas que el espacio de la lámina agregan una fila "Otros" / "Otras voces" en vez de cortar; las voces de gasto se reparten sobre el costo del mes de cada columna.
+- Tarjeta de acumulado CAPEX con normalizaciones (igual al total de la tabla). Sin "SIGMA" en los metadatos del archivo.

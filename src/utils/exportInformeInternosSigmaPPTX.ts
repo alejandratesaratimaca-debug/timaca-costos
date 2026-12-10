@@ -312,9 +312,9 @@ export async function generateInformeInternosPPTX(
 ): Promise<ExportInformeInternosResult> {
   const PptxConstructor: any = (pptxgen as any).default || pptxgen;
   const pptx = new PptxConstructor();
-  pptx.defineLayout({ name: 'SIGMA_16_9', width: 13.333, height: 7.5 });
-  pptx.layout = 'SIGMA_16_9';
-  pptx.author = 'SIGMA · TIMACA';
+  pptx.defineLayout({ name: 'TIMACA_16_9', width: 13.333, height: 7.5 });
+  pptx.layout = 'TIMACA_16_9';
+  pptx.author = 'TIMACA';
   pptx.company = 'TALLER INDUSTRIAL METALÚRGICO ANTONIO C.A. (TIMACA)';
   pptx.title = `Informe Gestión de Costos - ${model.mesNombre} ${model.anio} - Proyectos Internos`;
 
@@ -573,8 +573,8 @@ export async function generateInformeInternosPPTX(
       cw,
       1.02,
       `TOTAL ACUMULADO ${model.anio}`,
-      fmtUsd(model.lamina3.acumuladoSinAjusteUsd),
-      'No incluye ajuste'
+      fmtUsd(model.lamina3.totalAnioConAjuste),
+      `Ene–${mesCortoNombre(model.mesCorte)} ${model.anio}`
     );
     const mp = model.lamina3.mayorProyecto;
     addInternosKpiCard(
@@ -604,7 +604,27 @@ export async function generateInformeInternosPPTX(
       showDataLabels: true,
     });
 
-    const proySlice = model.lamina3.proyectos.slice(0, 10);
+    const proyTodos = model.lamina3.proyectos;
+    const proySlice =
+      proyTodos.length <= 10
+        ? proyTodos
+        : (() => {
+            const resto = proyTodos.slice(9);
+            const porMes: Record<number, number> = {};
+            for (const m of mesesCols) porMes[m] = resto.reduce((a, p) => a + (p.porMes[m] || 0), 0);
+            return [
+              ...proyTodos.slice(0, 9),
+              {
+                ...resto[0],
+                cuentaAux: 'Otros',
+                nombreCorto: `${resto.length} cuentas más`,
+                monto2025: resto.reduce((a, p) => a + p.monto2025, 0),
+                ajuste2025: resto.reduce((a, p) => a + p.ajuste2025, 0),
+                porMes,
+                totalAnioConAjuste: resto.reduce((a, p) => a + p.totalAnioConAjuste, 0),
+              },
+            ];
+          })();
     const hdr = [
       hdrCell('Cta. Auxiliar', 'left'),
       hdrCell('Proyecto', 'left'),
@@ -807,7 +827,25 @@ export async function generateInformeInternosPPTX(
         { text: '', options: { fill: { color: COLOR_CARD_BG } } },
         { text: '', options: { fill: { color: COLOR_CARD_BG } } },
       ]);
-      for (const f of filas.slice(0, 5)) {
+      const visibles =
+        filas.length <= 5
+          ? filas
+          : [
+              ...filas.slice(0, 4),
+              (() => {
+                const resto = filas.slice(4);
+                const porProyecto: Record<string, number> = {};
+                for (const c of cols) porProyecto[c.cuentaAux] = resto.reduce((a, f) => a + (f.porProyecto[c.cuentaAux] || 0), 0);
+                return {
+                  ...resto[0],
+                  vozGasto: 'Otras voces',
+                  porProyecto,
+                  otrosUsd: resto.reduce((a, f) => a + f.otrosUsd, 0),
+                  totalUsd: resto.reduce((a, f) => a + f.totalUsd, 0),
+                };
+              })(),
+            ];
+      for (const f of visibles) {
         rows.push([
           { text: f.vozGasto, options: { align: 'left' } },
           ...cols.map((c) => ({ text: fmtVE(f.porProyecto[c.cuentaAux] || 0), options: { align: 'right' } })),
@@ -1108,7 +1146,19 @@ export async function generateInformeInternosPPTX(
         ...grupos.map(() => ({ text: '', options: { fill: { color: COLOR_CARD_BG } } })),
         { text: '', options: { fill: { color: COLOR_CARD_BG } } },
       ]);
-      for (const f of filas.slice(0, 3)) {
+      const visibles =
+        filas.length <= 3
+          ? filas
+          : [
+              ...filas.slice(0, 2),
+              (() => {
+                const resto = filas.slice(2);
+                const porGrupo = {} as Record<string, number>;
+                for (const g of grupos) porGrupo[g] = resto.reduce((a, f) => a + ((f.porGrupo as Record<string, number>)[g] || 0), 0);
+                return { ...resto[0], vozGasto: 'Otras voces', porGrupo, totalUsd: resto.reduce((a, f) => a + f.totalUsd, 0) };
+              })(),
+            ];
+      for (const f of visibles) {
         rows.push([
           { text: f.vozGasto, options: { align: 'left' } },
           ...grupos.map((g) => ({ text: fmtVE(f.porGrupo[g] || 0), options: { align: 'right' } })),
@@ -1458,7 +1508,27 @@ export async function generateInformeInternosPPTX(
       ...mesesCols.map((m) => hdrCell(mesCortoNombre(m), 'right')),
       hdrCell(`Total ${model.anio}`, 'right'),
     ];
-    const rows = model.lamina9.cuentas.slice(0, 9).map((c) => [
+    const ctasTodas = model.lamina9.cuentas;
+    const ctasSlice =
+      ctasTodas.length <= 9
+        ? ctasTodas
+        : (() => {
+            const resto = ctasTodas.slice(8);
+            const porMes: Record<number, number> = {};
+            for (const m of mesesCols) porMes[m] = resto.reduce((a, c) => a + (c.porMes[m] || 0), 0);
+            return [
+              ...ctasTodas.slice(0, 8),
+              {
+                ...resto[0],
+                cuentaAux: 'Otros',
+                nombreCorto: `${resto.length} cuentas más`,
+                ajuste2025: resto.reduce((a, c) => a + c.ajuste2025, 0),
+                porMes,
+                totalAnio: resto.reduce((a, c) => a + c.totalAnio, 0),
+              },
+            ];
+          })();
+    const rows = ctasSlice.map((c) => [
       { text: c.cuentaAux, options: { align: 'left' } },
       { text: c.nombreCorto, options: { align: 'left' } },
       { text: fmtVE(c.ajuste2025), options: { align: 'right' } },
