@@ -128,18 +128,20 @@ export const DETALLE_SUBCONCEPTOS_CATEGORIAS: Record<string, {
 export const TABLA_PPT_DISTRIBUCION_2026 = [
   {
     categoria: 'Materiales Directos',
-    meses: [268645, 531944, 565344, 465011, 183689, 473348, 239441, 561462.88, 823463.09, 475059.64],
-    total2026: 4587407.61,
-    variacion: '-42,3%',
-    variacionNum: -42.3,
+    // Oct 2026 = suma de la matriz por proyecto de la presentación de cierre (decisión de Jessica, 10/12/2026)
+    meses: [268645, 531944, 565344, 465011, 183689, 473348, 239441, 561462.88, 823463.09, 517059.84],
+    total2026: 4629407.81,
+    variacion: '-37,2%',
+    variacionNum: -37.21,
     esPositiva: false
   },
   {
     categoria: 'Servicios Directos',
-    meses: [128145, 162086, 230866, 91405, 75734, 1639332, 359067, 632926.13, 280541.26, 569304.00],
-    total2026: 4169406.39,
-    variacion: '+102,9%',
-    variacionNum: 102.9,
+    // Oct 2026 = suma de la matriz por proyecto de la presentación de cierre (decisión de Jessica, 10/12/2026)
+    meses: [128145, 162086, 230866, 91405, 75734, 1639332, 359067, 632926.13, 280541.26, 527303.99],
+    total2026: 4127406.38,
+    variacion: '+88,0%',
+    variacionNum: 87.96,
     esPositiva: true
   },
   {
