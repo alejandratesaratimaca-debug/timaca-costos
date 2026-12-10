@@ -482,6 +482,7 @@ async function cargarPreliminarModAnio(anio: number): Promise<PreliminarModRow[]
         .select('id,anio,mes,semana,clasificacion,cuenta_aux,horas,total_usd,trabajadores_distintos,registros,fuente')
         .eq('anio', anio)
         .gte('mes', 7)
+        .order('id', { ascending: true })
         .range(from, from + pageSize - 1);
       if (error || !data || data.length === 0) break;
       out.push(...(data as PreliminarModRow[]));
@@ -511,6 +512,7 @@ async function cargarPreliminarItemsAnio(anio: number): Promise<PreliminarItemRo
         .select('id,anio,mes,clasificacion,categoria,voz_gasto,cuenta_aux,fecha,vale,pedido,codigo,descripcion,cantidad,unidad,precio_usd,total_usd,es_ajuste,tipo_linea,equipo,codigo_equipo,tipo_equipo,zona,tarifa,fuente')
         .eq('anio', anio)
         .gte('mes', 7)
+        .order('id', { ascending: true })
         .range(from, from + pageSize - 1);
       if (error || !data || data.length === 0) break;
       out.push(...(data as PreliminarItemRow[]));

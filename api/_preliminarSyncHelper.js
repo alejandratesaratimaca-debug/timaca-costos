@@ -175,6 +175,19 @@ async function supaFetch(path, options = {}) {
   return null;
 }
 
+/** Lee todas las filas paginando de 1000 en 1000 (Supabase devuelve como máximo 1000 por consulta). */
+async function supaFetchAll(path, pageSize = 1000) {
+  const out = [];
+  for (let offset = 0; offset < 200000; offset += pageSize) {
+    const sep = path.includes('?') ? '&' : '?';
+    const page = await supaFetch(`${path}${sep}limit=${pageSize}&offset=${offset}`);
+    if (!Array.isArray(page) || page.length === 0) break;
+    out.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return out;
+}
+
 async function insertInChunks(table, rows, chunkSize = 400) {
   for (let i = 0; i < rows.length; i += chunkSize) {
     const slice = rows.slice(i, i + chunkSize);
@@ -957,8 +970,12 @@ export async function runPreliminarSync({
 
     // 4. Cuando ya no quedan archivos de MOD/HM pendientes, procesar Indirectos (D18) + SIP en vivo + alertas globales
     if (remainingDrive === 0) {
+      // Limpiar alertas globales anteriores (sin drive_file_id) ANTES de procesar Indirectos,
+      // para que un error de Indirectos de esta corrida quede visible.
+      await supaFetch('sigma_preliminar_alertas?drive_file_id=is.null', { method: 'DELETE' });
+
       // 4a. Cargar MOD pagada por mes para prorratear Indirectos (D18)
-      const modAll = await supaFetch('sigma_preliminar_mod?anio=eq.2026&select=mes,clasificacion,cuenta_aux,total_usd');
+      const modAll = await supaFetchAll('sigma_preliminar_mod?anio=eq.2026&select=mes,clasificacion,cuenta_aux,total_usd&order=id.asc');
       const modByMonth = new Map();
       for (const m of modAll || []) {
         if (!modByMonth.has(m.mes)) modByMonth.set(m.mes, []);
@@ -1026,9 +1043,6 @@ export async function runPreliminarSync({
         }
       }
 
-      // Limpiar alertas globales anteriores (sin drive_file_id)
-      await supaFetch('sigma_preliminar_alertas?drive_file_id=is.null', { method: 'DELETE' });
-
       const globalAlerts = [];
       const limitMes = Math.min(currentMonth, 11);
 
@@ -1090,8 +1104,8 @@ export async function runPreliminarSync({
 
       // 4c. Alertas de meses o zonas faltantes en Drive (MOD, HM, Indirectos)
       const [hmAll, indAll] = await Promise.all([
-        supaFetch('sigma_preliminar_items?anio=eq.2026&categoria=eq.Horas%20M%C3%A1quina&select=mes,zona'),
-        supaFetch('sigma_preliminar_items?anio=eq.2026&categoria=eq.Costos%20Indirectos&select=mes'),
+        supaFetchAll('sigma_preliminar_items?anio=eq.2026&categoria=eq.Horas%20M%C3%A1quina&select=mes,zona&order=id.asc'),
+        supaFetchAll('sigma_preliminar_items?anio=eq.2026&categoria=eq.Costos%20Indirectos&select=mes&order=id.asc'),
       ]);
 
       const indMeses = new Set((indAll || []).map((r) => r.mes));
