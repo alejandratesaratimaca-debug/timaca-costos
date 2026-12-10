@@ -373,3 +373,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
   - **Jul–oct 2026 (Preliminar · D18/D23):** 0 diferencias entre la vista y el servicio central (ambos leen `sigma_preliminar_items`). Se entregó en el cierre a Alejandra la comparativa detallada de `%` por proyecto y por mes entre el prorrateo del sistema (MOD pagada D18) y el archivo de Indirectos en Drive (`Hoja1` jul–sep y `Hoja2` oct), sin alterar el reparto (se reportaron diferencias de `%` y cuentas activas porque `Hoja1` repite los `%` de agosto en septiembre y la MOD pagada en Drive incluye cuentas adicionales o pesos distintos a la tabla fija de `Hoja2`).
   - **Nov–dic 2026:** `"Pendiente de carga"` en ambas fuentes (sin registros en `sigma_preliminar_items` hasta que se suba el archivo en Drive).
 - Pendientes: verificación visual en el Preview de Vercel, decisión sobre eventuales diferencias de `%` entre D18 y `Hoja2`, y apertura/fusión del PR hacia `reestructuracion-sigma` (nunca `main`).
+
+## 2026-12-09 · Etapa 5C (revisión) · Jessica (con Claude)
+- Qué cambió: PR #13 fusionado en `reestructuracion-sigma` (conflictos de "ambos agregaron al final" en `Sidebar.tsx` y `BITACORA.md`, se conservaron los dos lados). Dos correcciones en el código nuevo:
+  - `getCostosIndirectos` llamaba a `resolverMesesPeriodo` y `formatearEtiquetaPeriodo` con argumentos sueltos; esas funciones reciben un `ParametrosCostos`, así que la pantalla siempre consultaba ene–dic sin importar el mes elegido y la etiqueta del período salía rota. Ahora recibe el objeto correcto.
+  - El doble clic hacia el Explorador de Detalle enviaba `cuentaAuxiliar`, que no existe; ahora envía `filtroProyectoCuenta` y el Explorador abre filtrado por el proyecto.
+  - Guardia cuando Supabase no está configurado.
+- Archivos: `src/services/costosIndirectosService.ts`, `src/components/CostosIndirectosView.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: Preview de `reestructuracion-sigma` → Análisis por Categoría → Costos Indirectos; elegir Junio 2026 (Según Master) y Octubre 2026 (MOD pagada) y confirmar que el total cambia con el mes y que el % suma 100,00 %.
+- Diferencias vs. línea base: sin cambios de datos; `tsc` sin errores nuevos frente a la rama de integración; `npm run build` en verde.
+- Pendientes: decisión sobre las diferencias de `%` entre el prorrateo D18 (MOD pagada) y `Hoja2` del archivo de Indirectos.
