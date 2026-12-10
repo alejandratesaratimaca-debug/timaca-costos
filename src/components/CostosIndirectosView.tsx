@@ -145,7 +145,7 @@ export const CostosIndirectosView: React.FC = () => {
     if (!data) return;
     abrirExplorador({
       categoria: 'Costos Indirectos',
-      cuentaAuxiliar: fila.cuentaAux,
+      filtroProyectoCuenta: fila.cuentaAux,
       agruparPor: 'voz_gasto',
       tituloOrigen: `Costos Indirectos · ${fila.cuentaAux} (${fila.proyectoNombreCorto}) · ${data.periodoLabel}`,
       montoOrigenEsperado: fila.montoProrrateadoUsd,
@@ -156,7 +156,7 @@ export const CostosIndirectosView: React.FC = () => {
     if (!data) return;
     abrirExplorador({
       categoria: 'Costos Indirectos',
-      cuentaAuxiliar: cuentaAux,
+      filtroProyectoCuenta: cuentaAux,
       agruparPor: 'item',
       tituloOrigen: `Costos Indirectos · ${rubro} · ${cuentaAux} · ${data.periodoLabel}`,
       montoOrigenEsperado: montoUsd,

@@ -267,9 +267,14 @@ function esExterno(clasificacion: string): boolean {
   return low === 'externo' || low.startsWith('extern');
 }
 
+function clienteSupabase() {
+  if (!supabase) throw new Error('Supabase no está configurado en este entorno.');
+  return supabase;
+}
+
 async function tieneSesionSupabase(): Promise<boolean> {
   try {
-    const { data } = await supabase.auth.getSession();
+    const { data } = await clienteSupabase().auth.getSession();
     return Boolean(data?.session?.access_token);
   } catch {
     return false;
@@ -280,7 +285,7 @@ async function fetchCargaActivaId(): Promise<string | null> {
   if (cacheCargaActivaId && Date.now() - cacheCargaActivaId.ts < CACHE_TTL_MS) {
     return cacheCargaActivaId.id;
   }
-  const { data, error } = await supabase
+  const { data, error } = await clienteSupabase()
     .from('sigma_oficial_cargas')
     .select('id')
     .eq('estado', 'activa')
@@ -302,7 +307,7 @@ async function fetchNombresCuentas(): Promise<Map<string, { nombre: string; nomb
   const map = new Map<string, { nombre: string; nombreCorto: string }>();
 
   try {
-    const { data, error } = await supabase
+    const { data, error } = await clienteSupabase()
       .from('sigma_cuentas_nombres_cortos')
       .select('cuenta_aux, nombre_oficial, nombre_corto');
 
@@ -347,7 +352,7 @@ async function fetchOficialIndirectosAnio(anio: number): Promise<RawOficialItemI
   const all: RawOficialItemInd[] = [];
   let from = 0;
   while (true) {
-    let q = supabase
+    let q = clienteSupabase()
       .from('sigma_oficial_items')
       .select('id,anio,mes,clasificacion,categoria,voz_gasto,cuenta_aux,descripcion,total_usd,tipo_linea,cuenta_descripcion')
       .eq('carga_id', cargaId)
@@ -384,7 +389,7 @@ async function fetchPreliminarIndirectosAnio(anio: number): Promise<RawPrelimina
   const all: RawPreliminarItemInd[] = [];
   let from = 0;
   while (true) {
-    let q = supabase
+    let q = clienteSupabase()
       .from('sigma_preliminar_items')
       .select('id,anio,mes,clasificacion,categoria,voz_gasto,cuenta_aux,descripcion,total_usd,es_ajuste,tipo_linea,fuente')
       .eq('anio', anio)
@@ -420,7 +425,7 @@ async function fetchPreliminarModAnio(anio: number): Promise<RawPreliminarModRow
   const all: RawPreliminarModRow[] = [];
   let from = 0;
   while (true) {
-    let q = supabase
+    let q = clienteSupabase()
       .from('sigma_preliminar_mod')
       .select('id,anio,mes,clasificacion,cuenta_aux,total_usd')
       .eq('anio', anio)
@@ -524,21 +529,20 @@ export function filtrosGlobalesAParametrosIndirectos(
 export async function getCostosIndirectos(
   params: ParametrosCostosIndirectos
 ): Promise<ResultadoCostosIndirectos> {
-  const mesesConsultados = resolverMesesPeriodo(
-    params.tipoPeriodo,
-    params.mes,
-    params.mesDesde,
-    params.mesHasta
-  );
-  const periodoLabel = formatearEtiquetaPeriodo(
-    params.anio,
-    params.tipoPeriodo,
-    params.mes,
-    params.mesDesde,
-    params.mesHasta
-  );
   const clasificacionConsultada: ClasificacionFiltro =
     params.alcance === 'externos' ? 'externos' : 'todas';
+  // El servicio central recibe un objeto ParametrosCostos (no argumentos sueltos).
+  const paramsPeriodo: ParametrosCostos = {
+    anio: params.anio,
+    tipoPeriodo: params.tipoPeriodo,
+    mes: params.mes,
+    mesDesde: params.mesDesde,
+    mesHasta: params.mesHasta,
+    clasificacion: clasificacionConsultada,
+    proyectos: params.proyectos || [],
+  };
+  const mesesConsultados = resolverMesesPeriodo(paramsPeriodo);
+  const periodoLabel = formatearEtiquetaPeriodo(paramsPeriodo, mesesConsultados);
 
   const estadoInfo = estadoCierreDelPeriodo(params.anio, mesesConsultados);
   const advertencias: string[] = [];
