@@ -1136,7 +1136,7 @@ export async function runPreliminarSync({
       // 4b. Materiales y Servicios desde SIP en vivo (costos_sip_live_batches)
       // Primero solo los datos generales de cada lote (son livianos); el contenido de cada mes se baja
       // después y solo si cambió, porque leer todos los lotes juntos supera el tiempo disponible.
-      const liveMeta = await getLiveBatches({ ano: 2026, metadataOnly: true });
+      const liveMeta = await supaFetch('costos_sip_live_batches?ano=eq.2026&select=batch_key,mes,synced_at,stats&order=synced_at.desc', { signal: AbortSignal.timeout(20000) });
       const sipBatchesByMes = new Map();
       for (const b of liveMeta || []) {
         if (String(b.batch_key || '').startsWith('drive-')) continue;
