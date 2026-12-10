@@ -475,3 +475,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/utils/exportInformeExternosSigmaPPTX.ts, src/context/FiltrosGlobalesContext.tsx, src/services/informeExternosDataService.ts, src/services/informeInternosDataService.ts.
 - Diferencias vs. línea base: ninguna en cifras; solo presentación.
 - Pendientes: ninguno.
+
+### 2026-12-10 — Informe PPT de Internos conectado a Suite Interna, Lámina Admon, MOD ECO y doble clic · Daniela
+- Qué cambió:
+  1. `informeInternosDataService.ts`: conectado a `danielaApi` (`fetchResumenEjecutivo`, `fetchCapex`, `fetchManttoActivos`, `fetchManttoGruas`, `fetchManttoInfra`, `fetchAdmon`, `fetchHorasHombre`), conservando el estado SIGMA (`Cerrado` / `Preliminar (uso interno)`), fecha de corte y comentarios editables en Supabase.
+  2. `exportInformeInternosSigmaPPTX.ts`: reactivada la Lámina 8 (MOD / ECO), agregada la Lámina 11 (`Gastos de Administración`, sin "(OPEX)"), y ajustadas las tablas/gráficas de las láminas 3, 7, 9 y 10 (`autoPage: false`, límites de filas y `colW` explícitos) para evitar superposiciones.
+  3. `InformeInternosPreview.tsx`: habilitadas las 11 láminas en vista previa (incluyendo MOD / ECO y Gastos de Administración) y conectado `onDoubleClick` en las tablas hacia `ExploradorDetalle`.
+- Archivos: `src/services/informeInternosDataService.ts`, `src/utils/exportInformeInternosSigmaPPTX.ts`, `src/components/InformeInternosPreview.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir `Informes de Gestión (PPT) → Informe Internos (PPT)`, revisar las 11 láminas (incluida `Gastos de Administración` y `MOD`), hacer doble clic en filas de tablas para abrir el Explorador, y descargar el `.pptx` verificando que nada se superponga.
+- Diferencias vs. línea base: toma los datos vivos/conciliados de la suite interna (`danielaApi`).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`.

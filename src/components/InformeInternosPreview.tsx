@@ -9,6 +9,7 @@ import {
 import { InformeInternosDataModel } from '../services/informeInternosDataService';
 import { ComentarioLamimaMap } from '../services/informeExternosDataService';
 import { formatLocaleVE, INFORMACION_NO_DISPONIBLE } from '../utils/formato';
+import { useExploradorDetalle } from '../context/ExploradorDetalleContext';
 
 interface Props {
   model: InformeInternosDataModel;
@@ -53,6 +54,7 @@ export const InformeInternosPreview: React.FC<Props> = ({
   soloLectura = false,
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
+  const { abrirExplorador } = useExploradorDetalle();
 
   const slides = useMemo<SlideMeta[]>(() => {
     const varCards = model.lamina4.tarjetas.map((t) => ({
@@ -102,7 +104,12 @@ export const InformeInternosPreview: React.FC<Props> = ({
         subtitulo: 'Matriz por 6 tipos de equipo (Materiales y Servicios), detalle y torta',
         commentKeys: [{ key: 'lamina-7-detalle-voces', label: 'Detalle de las Principales Voces de Gasto (Flota)' }],
       },
-      // D28: sin lámina de MOD de equipos móviles (Proyectos Internos no lleva Mano de Obra).
+      {
+        numero: 8,
+        titulo: `Mantto. Equipos Móviles – OPEX: Mano de Obra Directa ${model.mesNombre} ${model.anio}`,
+        subtitulo: 'MOD ECO por tipo de equipo, horas hombre, tarifa promedio y evolutivo semanal',
+        commentKeys: [],
+      },
       {
         numero: 9,
         titulo: `Mantto. Infraestructura – OPEX ${model.mesNombre} ${model.anio}`,
@@ -114,6 +121,12 @@ export const InformeInternosPreview: React.FC<Props> = ({
         titulo: `Mantto. Grúas – OPEX ${model.mesNombre} ${model.anio}`,
         subtitulo: '4 KPIs, evolutivo, Top 5 grúas, detalle variaciones y resumen Subieron / Bajaron',
         commentKeys: [{ key: 'lamina-10-gruas-variacion', label: 'Texto Subieron / Bajaron' }],
+      },
+      {
+        numero: 11,
+        titulo: `Gastos de Administración – ${model.mesNombre} ${model.anio}`,
+        subtitulo: 'KPIs, evolutivo mensual y tabla de cuentas de administración',
+        commentKeys: [],
       },
     ];
   }, [model]);
@@ -283,7 +296,19 @@ export const InformeInternosPreview: React.FC<Props> = ({
                 </thead>
                 <tbody>
                   {model.lamina3.proyectos.slice(0, 10).map((p) => (
-                    <tr key={p.cuentaAux} className="border-b border-slate-100">
+                    <tr
+                      key={p.cuentaAux}
+                      onDoubleClick={() =>
+                        abrirExplorador({
+                          categoria: 'Materiales Directos',
+                          tituloOrigen: `CAPEX · ${p.cuentaAux} ${p.nombreCorto}`,
+                          montoOrigenEsperado: p.montoMes,
+                          filtroProyectoCuenta: p.cuentaAux,
+                        })
+                      }
+                      title="Doble clic para ver detalle en Explorador"
+                      className="border-b border-slate-100 hover:bg-blue-50/60 cursor-pointer"
+                    >
                       <td className="p-1.5 font-mono text-[11px]">{p.cuentaAux}</td>
                       <td className="p-1.5">{p.nombreCorto}</td>
                       <td className="p-1.5 text-right tabular-nums">{fmtVE(p.monto2025)}</td>
@@ -359,7 +384,18 @@ export const InformeInternosPreview: React.FC<Props> = ({
               <tbody>
                 <tr className="bg-slate-100 font-bold text-[#002060]"><td className="p-1.5" colSpan={model.lamina5.proyectosColumnas.length + 3}>Materiales Directos</td></tr>
                 {model.lamina5.filasMateriales.map((f) => (
-                  <tr key={`mat-${f.vozGasto}`} className="border-b border-slate-100">
+                  <tr
+                    key={`mat-${f.vozGasto}`}
+                    onDoubleClick={() =>
+                      abrirExplorador({
+                        categoria: 'Materiales Directos',
+                        tituloOrigen: `CAPEX · Materiales · ${f.vozGasto}`,
+                        montoOrigenEsperado: f.totalUsd,
+                      })
+                    }
+                    title="Doble clic para ver detalle en Explorador"
+                    className="border-b border-slate-100 hover:bg-blue-50/60 cursor-pointer"
+                  >
                     <td className="p-1.5">{f.vozGasto}</td>
                     {model.lamina5.proyectosColumnas.map((c) => (
                       <td key={c.cuentaAux} className="p-1.5 text-right tabular-nums">{fmtVE(f.porProyecto[c.cuentaAux] || 0)}</td>
@@ -370,7 +406,18 @@ export const InformeInternosPreview: React.FC<Props> = ({
                 ))}
                 <tr className="bg-slate-100 font-bold text-[#002060]"><td className="p-1.5" colSpan={model.lamina5.proyectosColumnas.length + 3}>Servicios Directos</td></tr>
                 {model.lamina5.filasServicios.map((f) => (
-                  <tr key={`srv-${f.vozGasto}`} className="border-b border-slate-100">
+                  <tr
+                    key={`srv-${f.vozGasto}`}
+                    onDoubleClick={() =>
+                      abrirExplorador({
+                        categoria: 'Servicios Directos',
+                        tituloOrigen: `CAPEX · Servicios · ${f.vozGasto}`,
+                        montoOrigenEsperado: f.totalUsd,
+                      })
+                    }
+                    title="Doble clic para ver detalle en Explorador"
+                    className="border-b border-slate-100 hover:bg-blue-50/60 cursor-pointer"
+                  >
                     <td className="p-1.5">{f.vozGasto}</td>
                     {model.lamina5.proyectosColumnas.map((c) => (
                       <td key={c.cuentaAux} className="p-1.5 text-right tabular-nums">{fmtVE(f.porProyecto[c.cuentaAux] || 0)}</td>
@@ -589,7 +636,19 @@ export const InformeInternosPreview: React.FC<Props> = ({
                 </thead>
                 <tbody>
                   {model.lamina9.cuentas.slice(0, 9).map((c) => (
-                    <tr key={c.cuentaAux} className="border-b border-slate-100">
+                    <tr
+                      key={c.cuentaAux}
+                      onDoubleClick={() =>
+                        abrirExplorador({
+                          categoria: 'Materiales Directos',
+                          tituloOrigen: `Infraestructura · ${c.cuentaAux} ${c.nombreCorto}`,
+                          montoOrigenEsperado: c.montoMes,
+                          filtroProyectoCuenta: c.cuentaAux,
+                        })
+                      }
+                      title="Doble clic para ver detalle en Explorador"
+                      className="border-b border-slate-100 hover:bg-blue-50/60 cursor-pointer"
+                    >
                       <td className="p-1.5 font-mono text-[11px]">{c.cuentaAux}</td>
                       <td className="p-1.5">{c.nombreCorto}</td>
                       <td className="p-1.5 text-right tabular-nums">{fmtVE(c.ajuste2025)}</td>
@@ -652,7 +711,19 @@ export const InformeInternosPreview: React.FC<Props> = ({
                 </thead>
                 <tbody>
                   {model.lamina10.detalleVariaciones.map((g) => (
-                    <tr key={g.cuentaAux} className="border-b border-slate-100">
+                    <tr
+                      key={g.cuentaAux}
+                      onDoubleClick={() =>
+                        abrirExplorador({
+                          categoria: 'Materiales Directos',
+                          tituloOrigen: `Grúas · ${g.cuentaAux} ${g.nombreCorto}`,
+                          montoOrigenEsperado: g.montoMes,
+                          filtroProyectoCuenta: g.cuentaAux,
+                        })
+                      }
+                      title="Doble clic para ver detalle en Explorador"
+                      className="border-b border-slate-100 hover:bg-blue-50/60 cursor-pointer"
+                    >
                       <td className="p-1.5 font-mono text-[11px]">{g.cuentaAux}</td>
                       <td className="p-1.5">{g.nombreCorto}</td>
                       {model.mesesColumnas.map((m) => (
@@ -661,6 +732,86 @@ export const InformeInternosPreview: React.FC<Props> = ({
                       <td className="p-1.5 text-right font-bold tabular-nums">{fmtVar(g.variacionPct)}</td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        {/* Lámina 11: Gastos de Administración */}
+        {active.numero === 11 && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="border border-slate-800 border-t-4 border-t-[#002060] p-3 text-center">
+                <div className="text-[10px] font-bold text-[#002060]">TOTAL {model.mesNombre.toUpperCase()}</div>
+                <div className="text-lg font-black">{fmtUsd(model.lamina11.totalMesUsd)}</div>
+                <div className="text-[11px] text-slate-500">{fmtVar(model.lamina11.variacionPct)}</div>
+              </div>
+              <div className="border border-slate-800 border-t-4 border-t-[#002060] p-3 text-center">
+                <div className="text-[10px] font-bold text-[#002060]">TOTAL ACUMULADO {model.anio}</div>
+                <div className="text-lg font-black">{fmtUsd(model.lamina11.acumuladoAnioUsd)}</div>
+                <div className="text-[11px] text-slate-500">
+                  Mat: {fmtUsd(model.lamina11.materialesMesUsd)} | Serv: {fmtUsd(model.lamina11.serviciosMesUsd)}
+                </div>
+              </div>
+              <div className="border border-slate-800 border-t-4 border-t-[#002060] p-3 text-center">
+                <div className="text-[10px] font-bold text-[#002060]">CUENTA CON MAYOR GASTO</div>
+                <div className="text-lg font-black">
+                  {model.lamina11.cuentaMayorGasto
+                    ? fmtUsd(model.lamina11.cuentaMayorGasto.montoMes)
+                    : INFORMACION_NO_DISPONIBLE}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  {model.lamina11.cuentaMayorGasto
+                    ? `${model.lamina11.cuentaMayorGasto.cuentaAux} · ${model.lamina11.cuentaMayorGasto.nombreCorto}`
+                    : ''}
+                </div>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#002060] text-white">
+                    <th className="p-1.5 text-left">Cta. Aux</th>
+                    <th className="p-1.5 text-left">Cuenta</th>
+                    {model.mesesColumnas.map((m) => (
+                      <th key={m} className="p-1.5 text-right">{mesCortos[m]}</th>
+                    ))}
+                    <th className="p-1.5 text-right">Total {model.anio}</th>
+                    <th className="p-1.5 text-right">Var. %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.lamina11.cuentas.slice(0, 9).map((c) => (
+                    <tr
+                      key={c.cuentaAux}
+                      onDoubleClick={() =>
+                        abrirExplorador({
+                          categoria: 'Materiales Directos',
+                          tituloOrigen: `Gastos de Administración · ${c.cuentaAux} ${c.nombreCorto}`,
+                          montoOrigenEsperado: c.montoMes,
+                          filtroProyectoCuenta: c.cuentaAux,
+                        })
+                      }
+                      title="Doble clic para ver detalle en Explorador"
+                      className="border-b border-slate-100 hover:bg-blue-50/60 cursor-pointer"
+                    >
+                      <td className="p-1.5 font-mono text-[11px]">{c.cuentaAux}</td>
+                      <td className="p-1.5">{c.nombreCorto}</td>
+                      {model.mesesColumnas.map((m) => (
+                        <td key={m} className="p-1.5 text-right tabular-nums">{fmtVE(c.porMes[m] || 0)}</td>
+                      ))}
+                      <td className="p-1.5 text-right font-bold tabular-nums">{fmtVE(c.totalAnio)}</td>
+                      <td className="p-1.5 text-right font-bold tabular-nums">{fmtVar(c.variacionPct)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-200 font-bold">
+                    <td className="p-1.5" colSpan={2}>Total</td>
+                    {model.mesesColumnas.map((m) => (
+                      <td key={m} className="p-1.5 text-right tabular-nums">{fmtVE(model.lamina11.totalPorMes[m] || 0)}</td>
+                    ))}
+                    <td className="p-1.5 text-right tabular-nums">{fmtVE(model.lamina11.totalAnio)}</td>
+                    <td className="p-1.5 text-right tabular-nums"></td>
+                  </tr>
                 </tbody>
               </table>
             </div>

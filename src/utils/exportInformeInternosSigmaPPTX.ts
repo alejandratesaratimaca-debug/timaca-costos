@@ -17,7 +17,7 @@ import { ComentarioLamimaMap } from '../services/informeExternosDataService';
 import { formatLocaleVE, INFORMACION_NO_DISPONIBLE } from './formato';
 
 /** D28: Proyectos Internos no lleva Mano de Obra; la lámina de MOD de equipos móviles no se genera. */
-const INCLUIR_LAMINA_MOD_FLOTA = false;
+const INCLUIR_LAMINA_MOD_FLOTA = true;
 
 const COLOR_NAVY = '002060';
 const COLOR_PETROL = '156082';
@@ -604,7 +604,7 @@ export async function generateInformeInternosPPTX(
       showDataLabels: true,
     });
 
-    const proySlice = model.lamina3.proyectos.slice(0, 10);
+    const proySlice = model.lamina3.proyectos.slice(0, 8);
     const hdr = [
       hdrCell('Cta. Auxiliar', 'left'),
       hdrCell('Proyecto', 'left'),
@@ -638,9 +638,10 @@ export async function generateInformeInternosPPTX(
       y: 3.92,
       w: 12.73,
       fontFace: FONT_TABLE,
-      fontSize: 8.5,
+      fontSize: 8,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
-      rowH: 0.25,
+      rowH: 0.24,
+      autoPage: false,
     });
 
     slide.addText(getComentario('lamina-3-capex-nota'), {
@@ -1143,9 +1144,10 @@ export async function generateInformeInternosPPTX(
       y: 0.78,
       w: 8.3,
       fontFace: FONT_TABLE,
-      fontSize: 8,
+      fontSize: 7.5,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
-      rowH: 0.23,
+      rowH: 0.21,
+      autoPage: false,
     });
 
     slide.addText('Detalle de las Principales Voces de Gasto', {
@@ -1458,7 +1460,7 @@ export async function generateInformeInternosPPTX(
       ...mesesCols.map((m) => hdrCell(mesCortoNombre(m), 'right')),
       hdrCell(`Total ${model.anio}`, 'right'),
     ];
-    const rows = model.lamina9.cuentas.slice(0, 9).map((c) => [
+    const rows = model.lamina9.cuentas.slice(0, 8).map((c) => [
       { text: c.cuentaAux, options: { align: 'left' } },
       { text: c.nombreCorto, options: { align: 'left' } },
       { text: fmtVE(c.ajuste2025), options: { align: 'right' } },
@@ -1481,9 +1483,10 @@ export async function generateInformeInternosPPTX(
       y: 4.18,
       w: 12.73,
       fontFace: FONT_TABLE,
-      fontSize: 8.5,
+      fontSize: 8,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
-      rowH: 0.26,
+      rowH: 0.25,
+      autoPage: false,
     });
   }
 
@@ -1606,7 +1609,7 @@ export async function generateInformeInternosPPTX(
       color: COLOR_NAVY,
     });
 
-    const gruasDet = model.lamina10.detalleVariaciones.slice(0, 7);
+    const gruasDet = model.lamina10.detalleVariaciones.slice(0, 6);
     const hdr = [
       hdrCell('Cta. Auxiliar', 'left'),
       hdrCell('Grúa', 'left'),
@@ -1636,19 +1639,23 @@ export async function generateInformeInternosPPTX(
 
     const tableY = 4.26;
     const rowH = 0.28;
+    const mesColW = mesesCols.length > 0 ? Math.max(0.55, (12.73 - 1.15 - 2.15 - 1.15 - 1.0) / mesesCols.length) : 0.7;
+    const gruasColW = [1.15, 2.15, ...mesesCols.map(() => mesColW), 1.15, 1.0];
     slide.addTable([hdr, ...rows], {
       x: 0.3,
       y: tableY,
       w: 12.73,
+      colW: gruasColW,
       fontFace: FONT_TABLE,
-      fontSize: 8.5,
+      fontSize: 8,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH,
+      autoPage: false,
     });
 
     // Mini evolutivos en la última columna
     gruasDet.forEach((g, idx) => {
-      addMiniSparkline(slide, pptx, 12.05, tableY + (idx + 1) * rowH + 0.03, 0.9, rowH - 0.06, g.miniSerie);
+      addMiniSparkline(slide, pptx, 12.08, tableY + (idx + 1) * rowH + 0.03, 0.9, rowH - 0.06, g.miniSerie);
     });
 
     slide.addText(getComentario('lamina-10-gruas-variacion'), {
@@ -1660,6 +1667,111 @@ export async function generateInformeInternosPPTX(
       fontSize: 10,
       italic: true,
       color: COLOR_BLACK,
+    });
+  }
+
+  // ==================== LÁMINA 11: GASTOS DE ADMINISTRACIÓN ====================
+  {
+    const slide = pptx.addSlide();
+    slide.background = { color: COLOR_WHITE };
+    addSlideHeader(slide, `Gastos de Administración – ${model.mesNombre} ${model.anio}`, model);
+
+    const cw = 4.08;
+    const adm = model.lamina11;
+    addInternosKpiCard(
+      slide,
+      0.3,
+      0.78,
+      cw,
+      1.02,
+      `TOTAL ${model.mesNombre.toUpperCase()}`,
+      fmtUsd(adm.totalMesUsd),
+      fmtVarText(adm.variacionPct, adm.totalMesAntUsd)
+    );
+    addInternosKpiCard(
+      slide,
+      0.3 + cw + 0.24,
+      0.78,
+      cw,
+      1.02,
+      `TOTAL ACUMULADO ${model.anio}`,
+      fmtUsd(adm.acumuladoAnioUsd),
+      `Mat: ${fmtUsd(adm.materialesMesUsd)} | Serv: ${fmtUsd(adm.serviciosMesUsd)}`
+    );
+    const mg = adm.cuentaMayorGasto;
+    addInternosKpiCard(
+      slide,
+      0.3 + (cw + 0.24) * 2,
+      0.78,
+      cw,
+      1.02,
+      'CUENTA CON MAYOR GASTO',
+      mg ? fmtUsd(mg.montoMes) : INFORMACION_NO_DISPONIBLE,
+      mg ? `${mg.cuentaAux} · ${mg.nombreCorto}` : INFORMACION_NO_DISPONIBLE
+    );
+
+    addLineChartInternos(slide, pptx, {
+      x: 0.3,
+      y: 1.92,
+      w: 12.73,
+      h: 1.95,
+      title: 'EVOLUTIVO GASTOS DE ADMINISTRACIÓN',
+      series: [
+        {
+          name: 'Gastos de Administración',
+          labels: adm.serieEvolutivo.map((s) => s.mesCorto),
+          values: adm.serieEvolutivo.map((s) => Math.round(s.montoUsd)),
+        },
+      ],
+      showDataLabels: true,
+    });
+
+    const hdr = [
+      hdrCell('Cta. Auxiliar', 'left'),
+      hdrCell('Cuenta', 'left'),
+      ...mesesCols.map((m) => hdrCell(mesCortoNombre(m), 'right')),
+      hdrCell(`Total ${model.anio}`, 'right'),
+      hdrCell('Var. %', 'right'),
+    ];
+    const rows = adm.cuentas.slice(0, 8).map((c) => [
+      { text: c.cuentaAux, options: { align: 'left' } },
+      { text: c.nombreCorto, options: { align: 'left' } },
+      ...mesesCols.map((m) => ({ text: fmtVE(c.porMes[m] || 0), options: { align: 'right' } })),
+      { text: fmtVE(c.totalAnio), options: { bold: true, align: 'right' } },
+      {
+        text: fmtVarText(c.variacionPct),
+        options: {
+          bold: true,
+          color:
+            c.variacionPct === null || Math.abs(c.variacionPct) < 0.05
+              ? COLOR_AXIS
+              : c.variacionPct > 0
+              ? COLOR_GREEN
+              : COLOR_RED,
+          align: 'right',
+        },
+      },
+    ]);
+    rows.push([
+      { text: 'Total', options: { bold: true, fill: { color: COLOR_TOTAL_BG }, align: 'left' } },
+      { text: '', options: { bold: true, fill: { color: COLOR_TOTAL_BG }, align: 'left' } },
+      ...mesesCols.map((m) => ({
+        text: fmtVE(adm.totalPorMes[m] || 0),
+        options: { bold: true, fill: { color: COLOR_TOTAL_BG }, align: 'right' },
+      })),
+      { text: fmtVE(adm.totalAnio), options: { bold: true, fill: { color: COLOR_TOTAL_BG }, align: 'right' } },
+      { text: '', options: { bold: true, fill: { color: COLOR_TOTAL_BG }, align: 'right' } },
+    ]);
+
+    slide.addTable([hdr, ...rows], {
+      x: 0.3,
+      y: 4.0,
+      w: 12.73,
+      fontFace: FONT_TABLE,
+      fontSize: 8,
+      border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
+      rowH: 0.25,
+      autoPage: false,
     });
   }
 
@@ -1682,6 +1794,6 @@ export async function generateInformeInternosPPTX(
   return {
     blob: finalBlob,
     filename,
-    totalLaminas: 10,
+    totalLaminas: 11,
   };
 }
