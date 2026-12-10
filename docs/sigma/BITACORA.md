@@ -216,3 +216,25 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: SIP · Uso interno → Tablero anterior (Resumen General).
 - Diferencias vs. línea base: ninguna; es la misma vista de antes.
 - Pendientes: conectar `sigma_preliminar_alertas` en el Panel de alertas cuando se fusione la Etapa 2B.
+
+## 2026-12-09 · Etapa 6 · Daniela
+- Qué cambió:
+  - **D24 en `DECISIONES.md`:** registrada la definición aprobada de CAPEX/OPEX (CAPEX incluye Activos Productivos; Mantto. Flota incluye MOD de equipos móviles; Total OPEX = Mantto. Flota + Mantto. Infraestructura; Gastos de Administración tiene su propia pantalla pero no entra en Total OPEX ni en el Total del mes del Resumen CAPEX/OPEX; evolutivo general con 3 series).
+  - **Respaldo en `SIP · Uso interno`:** se conservó íntegra la suite anterior (`InternosDanielaSuiteView`) accesible desde `SIP · Uso interno → Internos (Suite anterior)` (`internos-suite-anterior`), sin tocar `src/components/daniela/`, `src/components/sip/` ni `MasterSipCore.tsx`.
+  - **Bloque 1 · Resumen CAPEX/OPEX y CAPEX (`InternosResumenView.tsx`, `InternosCapexView.tsx`, `InternosHubView.tsx`):** conectados a `costosCentralService.ts` y `FiltrosGlobalesContext`, con las 5 tarjetas KPI y evolutivo de 3 series (D24), tabla mensual `Descripción × Ene…Mes + Acum. Año`, proyectos CAPEX con `2025`, `Ajuste 2025` y variaciones, y voces de gasto Top 80 % con doble clic al `ExploradorDetalle`.
+  - **Bloque 2 · Flota, Infraestructura y Administración (`InternosFlotaView.tsx`, `InternosInfraView.tsx`, `InternosAdmonView.tsx`, `internosModFlotaService.ts`):** Mantenimiento de Flota con sub-vistas de Evolución y Top 10, los 6 grupos exactos de la plantilla (`Grúas`, `Equipos especiales`, `Camiones`, `Vehículos livianos`, `Autobuses`, `Otros equipos`), Grúas, Otros equipos, Materiales/Servicios Top 80 %, y Mano de Obra (MOD) leyendo `sigma_oficial_mod_hm` en solo lectura mediante `internosModFlotaService.ts` (2024–jun 2026) sin tocar `costosCentralService.ts`. Infraestructura y Administración conectados al servicio central con doble clic al `ExploradorDetalle`. Etiquetas `"Cerrado · Master Oficial"`, `"Preliminar (uso interno)"` y `"Pendiente de carga"`.
+- Archivos: `src/components/internos/internosUtils.ts`, `src/components/internos/InternosHubView.tsx`, `src/components/internos/InternosResumenView.tsx`, `src/components/internos/InternosCapexView.tsx`, `src/components/internos/InternosFlotaView.tsx`, `src/components/internos/InternosInfraView.tsx`, `src/components/internos/InternosAdmonView.tsx`, `src/services/internosModFlotaService.ts`, `src/App.tsx`, `src/components/Sidebar.tsx`, `docs/sigma/DECISIONES.md`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: iniciar sesión con Supabase Auth en el Preview de Vercel de `etapa-6-proyectos-internos`, cambiar al entorno **Proyectos Internos** y probar Resumen CAPEX/OPEX, CAPEX, Mantto. Flota (incl. Grúas y pestaña MOD), Infraestructura, Administración y `SIP · Uso interno → Internos (Suite anterior)`. Probar junio 2026 (cerrado), julio–octubre 2026 (`Preliminar (uso interno)`), noviembre–diciembre 2026 (`Pendiente de carga`) y doble clic en totales.
+- Diferencias vs. línea base: consume directamente `costosCentralService.ts` y `sigma_oficial_mod_hm` sin alterar fórmulas ni datos (0 diferencias respecto al servicio central; el detalle de HH/trabajadores de Flota desde julio 2026 queda pendiente de Etapa 2B).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`). Completar detalle de MOD de Flota desde julio 2026 y agrupador nativo por `tipoEquipo` en Etapa 2B.
+
+## 2026-12-09 · Etapa 6 (revisión) · Jessica (con Claude)
+- Qué cambió:
+  - La suite anterior de Internos ahora navega dentro de sí misma: antes, al tocar CAPEX, Flota, Grúas, Infraestructura o Administración saltaba a las pantallas nuevas y sus secciones dejaban de verse. Se agregó un estado propio de sub-pestaña (`suiteAnteriorSubTab`) en `App.tsx`.
+  - "Tarifas ECO · MDO y HM" (`internos-mdo-tabla`) vuelve a abrir su pantalla de la suite anterior.
+  - Las flechas de variación en las vistas nuevas de Internos usaban una propiedad inexistente (`.sube`) y siempre salían hacia abajo; ahora usan `direccion` y no muestran flecha con 0 % (INFORME_INTERNOS_SPEC §3).
+  - Se fusionó `reestructuracion-sigma` (Etapas 3 y 4) en la rama de la Etapa 6.
+- Archivos: `src/App.tsx`, `src/components/Sidebar.tsx`, `src/components/internos/Internos{Resumen,Capex,Flota,Infra}View.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: SIP · Uso interno → Internos (Suite anterior) → recorrer sus pestañas; SIP · Uso interno → Tarifas ECO · MDO y HM; variaciones en Resumen CAPEX/OPEX.
+- Diferencias vs. línea base: ninguna en cifras.
+- Pendientes: integrar `internosModFlotaService.ts` al servicio central después de la Etapa 2B; fuente de MOD de Flota desde julio 2026.
