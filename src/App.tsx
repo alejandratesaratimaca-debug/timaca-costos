@@ -51,6 +51,7 @@ const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => 
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
 const InformeMensualView = lazy(() => import('./components/InformeMensualView').then(m => ({ default: m.InformeMensualView })));
+const InformeExternosSigmaView = lazy(() => import('./components/InformeExternosSigmaView').then(m => ({ default: m.InformeExternosSigmaView })));
 const CategoriaDetalleView = lazy(() => import('./components/CategoriaDetalleView').then(m => ({ default: m.CategoriaDetalleView })));
 const MatrizProyectosCategoriasView = lazy(() => import('./components/MatrizProyectosCategoriasView').then(m => ({ default: m.MatrizProyectosCategoriasView })));
 const MatrizProyectosAnteriorView = lazy(() => import('./components/MatrizProyectosAnteriorView').then(m => ({ default: m.MatrizProyectosAnteriorView })));
@@ -943,8 +944,11 @@ function AppContent() {
               />
             )}
 
-            {/* 4. MÓDULO PRESENTACIÓN EJECUTIVA */}
-            {activeTab === 'informe' && (
+            {/* 4. MÓDULO PRESENTACIÓN EJECUTIVA (Etapa 8) */}
+            {activeTab === 'informe' && <InformeExternosSigmaView />}
+
+            {/* Generador PPT anterior conservado intacto en SIP · Uso interno (§1.1) */}
+            {activeTab === 'informe-anterior' && (
               <InformeMensualView 
                 onVolver={() => setActiveTab('dashboard')} 
                 onSwitchToInternos={() => {
