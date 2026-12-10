@@ -203,6 +203,36 @@ async function insertInChunks(table, rows, chunkSize = 400) {
 // Parsers estrictos (sin fallbacks silenciosos a octubre ni datos personales)
 // ----------------------------------------------------------------------------
 
+/**
+ * D27 · MOD por mes calendario: reparte una semana [desde, hasta] entre los meses
+ * según los días que caen en cada uno (del 1 al 30/31). Devuelve [{ano, mes_num, fraccion}].
+ * Si las fechas no sirven (vacías, invertidas o un rango de más de 31 días) devuelve null.
+ */
+function repartirPorMesCalendario(desdeParsed, hastaParsed) {
+  if (!desdeParsed || !desdeParsed.iso || !hastaParsed || !hastaParsed.iso) return null;
+  const d0 = Date.parse(`${desdeParsed.iso}T00:00:00Z`);
+  const d1 = Date.parse(`${hastaParsed.iso}T00:00:00Z`);
+  if (!Number.isFinite(d0) || !Number.isFinite(d1) || d1 < d0) return null;
+  const totalDias = Math.round((d1 - d0) / 86400000) + 1;
+  if (totalDias < 1 || totalDias > 31) return null;
+  const porMes = new Map();
+  for (let i = 0; i < totalDias; i++) {
+    const d = new Date(d0 + i * 86400000);
+    const key = `${d.getUTCFullYear()}|${d.getUTCMonth() + 1}`;
+    porMes.set(key, (porMes.get(key) || 0) + 1);
+  }
+  return Array.from(porMes.entries()).map(([key, dias]) => {
+    const [ano, mes] = key.split('|').map(Number);
+    const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+    return {
+      ano,
+      mes_num: mes,
+      fraccion: dias / totalDias,
+      iso: `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`,
+    };
+  });
+}
+
 function parseModStrict(wb, file, currentMaxYear) {
   const hintCuenta = inferCuentaFromFolder(file.folderPath);
   const aggMap = new Map(); // key -> { anio, mes, semana, clasificacion, cuenta_aux, horas, total_usd, workers: Set, registros }
@@ -231,7 +261,8 @@ function parseModStrict(wb, file, currentMaxYear) {
     const idxSemana = headers.findIndex((h) => h.includes('semana'));
     const idxFechaPago = headers.findIndex((h) => h.includes('fecha de pago') || h.includes('fecha pago'));
     const idxDesde = headers.findIndex((h) => h.includes('desde') || h === 'fecha');
-    // Sin columna de fecha de pago, la semana se asigna por "Fecha Hasta" (cierre de la semana), igual que el Master.
+    // D27: sin columna de fecha de pago, cada semana se reparte por días calendario entre los meses
+    // que toca (Fecha Desde → Fecha Hasta). Si falta Fecha Desde, se usa "Fecha Hasta" completa (D26).
     const idxHasta = headers.findIndex((h) => h.includes('hasta'));
     const idxCedula = headers.findIndex((h) => h.includes('cedula') || h.includes('cédula'));
     const idxNombre = headers.findIndex((h) => h.includes('apellidos') || h.includes('trabajador') || h.includes('nombre'));
@@ -258,6 +289,22 @@ function parseModStrict(wb, file, currentMaxYear) {
     }
     const fechaHojaRaw = fechaHoja
       ? rowsToProcess.map(fechaDeFila).find((f) => String(f) === fechaHoja)
+      : '';
+    // Fecha Desde más frecuente de la hoja (para filas que la traen vacía)
+    const conteoDesde = new Map();
+    if (idxDesde !== -1 && idxHasta !== -1) {
+      for (const r of rowsToProcess) {
+        const f = r[idxDesde];
+        if (f !== '' && f !== null && f !== undefined) conteoDesde.set(String(f), (conteoDesde.get(String(f)) || 0) + 1);
+      }
+    }
+    let desdeHojaKey = '';
+    let maxDesde = 0;
+    for (const [k, n] of conteoDesde.entries()) {
+      if (n > maxDesde) { maxDesde = n; desdeHojaKey = k; }
+    }
+    const desdeHojaRaw = desdeHojaKey
+      ? rowsToProcess.map((r) => r[idxDesde]).find((f) => String(f) === desdeHojaKey)
       : '';
     let filasConFechaDeHoja = 0;
     // Semana más frecuente de la hoja, para filas que la traen vacía
@@ -301,7 +348,16 @@ function parseModStrict(wb, file, currentMaxYear) {
         return;
       }
 
-      if (!isPreliminaryPeriod(dateCheck.ano, dateCheck.mes_num)) {
+      // Piezas por mes: D27 reparte por días calendario; si no hay Fecha Desde, va completo al mes de la fecha (D26).
+      let piezas = [{ ano: dateCheck.ano, mes_num: dateCheck.mes_num, fraccion: 1 }];
+      const usaFechaPago = idxFechaPago !== -1 && r[idxFechaPago] !== '';
+      if (!usaFechaPago && idxDesde !== -1 && idxHasta !== -1) {
+        const rawDesde = r[idxDesde] !== '' && r[idxDesde] !== null && r[idxDesde] !== undefined ? r[idxDesde] : desdeHojaRaw;
+        const reparto = repartirPorMesCalendario(parseExcelDate(rawDesde), parsedDate);
+        if (reparto && reparto.every((p) => validateStrictDate(p, currentMaxYear).ok)) piezas = reparto;
+      }
+      const piezasVigentes = piezas.filter((p) => isPreliminaryPeriod(p.ano, p.mes_num));
+      if (piezasVigentes.length === 0) {
         historicalIgnoredCount += 1;
         return;
       }
@@ -329,28 +385,30 @@ function parseModStrict(wb, file, currentMaxYear) {
       const horas = round2(hNorm + hExt);
       const clasificacion = classifyCuenta(cta);
 
-      const key = `${dateCheck.ano}|${dateCheck.mes_num}|${sem}|${clasificacion}|${cta}`;
-      let acc = aggMap.get(key);
-      if (!acc) {
-        acc = {
-          drive_file_id: file.id,
-          anio: dateCheck.ano,
-          mes: dateCheck.mes_num,
-          semana: sem,
-          clasificacion,
-          cuenta_aux: cta,
-          horas: 0,
-          total_usd: 0,
-          workers: new Set(),
-          registros: 0,
-          fuente: `Drive: ${file.name}`,
-        };
-        aggMap.set(key, acc);
+      for (const pieza of piezasVigentes) {
+        const key = `${pieza.ano}|${pieza.mes_num}|${sem}|${clasificacion}|${cta}`;
+        let acc = aggMap.get(key);
+        if (!acc) {
+          acc = {
+            drive_file_id: file.id,
+            anio: pieza.ano,
+            mes: pieza.mes_num,
+            semana: sem,
+            clasificacion,
+            cuenta_aux: cta,
+            horas: 0,
+            total_usd: 0,
+            workers: new Set(),
+            registros: 0,
+            fuente: `Drive: ${file.name}`,
+          };
+          aggMap.set(key, acc);
+        }
+        acc.horas = round4(acc.horas + horas * pieza.fraccion);
+        acc.total_usd = round4(acc.total_usd + totUsd * pieza.fraccion);
+        acc.workers.add(workerKey);
+        acc.registros += 1;
       }
-      acc.horas = round2(acc.horas + horas);
-      acc.total_usd = round4(acc.total_usd + totUsd);
-      acc.workers.add(workerKey);
-      acc.registros += 1;
       rawValidRows += 1;
     });
 
@@ -376,7 +434,7 @@ function parseModStrict(wb, file, currentMaxYear) {
     semana: a.semana,
     clasificacion: a.clasificacion,
     cuenta_aux: a.cuenta_aux,
-    horas: a.horas,
+    horas: round2(a.horas),
     total_usd: round2(a.total_usd),
     trabajadores_distintos: a.workers.size,
     registros: a.registros,

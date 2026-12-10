@@ -383,3 +383,11 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: Preview de `reestructuracion-sigma` → Análisis por Categoría → Costos Indirectos; elegir Junio 2026 (Según Master) y Octubre 2026 (MOD pagada) y confirmar que el total cambia con el mes y que el % suma 100,00 %.
 - Diferencias vs. línea base: sin cambios de datos; `tsc` sin errores nuevos frente a la rama de integración; `npm run build` en verde.
 - Pendientes: decisión sobre las diferencias de `%` entre el prorrateo D18 (MOD pagada) y `Hoja2` del archivo de Indirectos.
+
+## 2026-12-09 · D27 MOD por mes calendario · Jessica (con Claude)
+- Qué cambió: `parseModStrict` en `api/_preliminarSyncHelper.js` reparte cada semana de nómina entre meses por días calendario (D27). Antes la semana completa iba al mes de su "Fecha Hasta" (D26). Horas y montos se reparten en la misma proporción; el número de semana se conserva en cada parte.
+- Origen: la revisión de la Etapa 5C mostró que la Hoja2 de Indirectos y el sistema no tomaban la misma MOD de octubre; Jessica definió que cada mes lleva solo del 1 al 30/31.
+- Archivos: `api/_preliminarSyncHelper.js`, `docs/sigma/DECISIONES.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: Importaciones → Sincronizar ahora con "forzar"; en Mano de Obra la semana 44 aparece repartida entre octubre y noviembre.
+- Diferencias vs. línea base: cambia la MOD preliminar de jul–nov 2026 y por tanto el % de prorrateo de Indirectos de esos meses; ene–jun no cambia (Master).
+- Pendientes: ninguno.
