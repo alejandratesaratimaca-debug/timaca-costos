@@ -751,7 +751,7 @@ export async function syncLiveFromSip({
     try {
       const prevResp = await fetch(
         `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=eq.${encodeURIComponent(batchKey)}&select=desde,hasta,master_items,consumos_items,compras_items&limit=1`,
-        { headers: supabaseHeaders(), signal: AbortSignal.timeout(15000) }
+        { headers: supabaseHeaders(), signal: AbortSignal.timeout(25000) }
       );
       const prevRows = prevResp.ok ? await prevResp.json() : [];
       const prev = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
@@ -804,7 +804,7 @@ export async function syncLiveFromSip({
     method: 'POST',
     headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
     body: JSON.stringify(batchPayload),
-    signal: AbortSignal.timeout(15000)
+    signal: AbortSignal.timeout(append ? 28000 : 15000)
   });
 
   if (normalizedCuentasSip.length > 0) {
