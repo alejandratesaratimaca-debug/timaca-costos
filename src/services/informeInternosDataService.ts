@@ -676,10 +676,9 @@ export async function buildInformeInternosData(
         const f = filas.reduce((a, x) => (Math.abs(x.total) > Math.abs(a.total) ? x : a), filas[0]);
         f.total += d;
         const cats = Object.keys(f.porCat) as CategoriaOficial[];
-        let kMax: CategoriaOficial | 'Ajuste' = cats[0];
-        for (const k of cats) if (Math.abs(f.porCat[k]) > Math.abs(kMax === 'Ajuste' ? f.ajuste : f.porCat[kMax])) kMax = k;
-        if (Math.abs(f.ajuste) > Math.abs(kMax === 'Ajuste' ? f.ajuste : f.porCat[kMax])) kMax = 'Ajuste';
-        if (kMax === 'Ajuste') f.ajuste += d;
+        let kMax: CategoriaOficial = cats[0];
+        for (const k of cats) if (Math.abs(f.porCat[k]) > Math.abs(f.porCat[kMax])) kMax = k;
+        if (Math.abs(f.ajuste) > Math.abs(f.porCat[kMax])) f.ajuste += d;
         else f.porCat[kMax] += d;
       }
     }
