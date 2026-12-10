@@ -106,6 +106,8 @@ export interface ResumenMesSerie {
   ajusteUsd: number;
   totalConAjusteUsd: number;
   porCategoria: Record<CategoriaOficial, number>;
+  /** Categorías de Externos que ese mes siguen "Pendiente de carga" (D23: Materiales/Servicios desde noviembre). */
+  categoriasPendientes?: CategoriaOficial[];
 }
 
 export interface ComparacionLineaBaseMes {
@@ -1348,6 +1350,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
           }
         } else if (mes >= 11 && esMesConsultado) {
           const mesInfo = MESES_SIGMA.find((x) => x.num === mes);
+          if (sMes) sMes.categoriasPendientes = [...categoriasParaFallback];
           for (const cat of categoriasParaFallback) {
             categoriasPendientes.add(cat);
             advertencias.push(`${cat} (${mesInfo?.nombre || mes} ${params.anio}): Pendiente de carga.`);
@@ -1441,8 +1444,11 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
   const totalAnteriorUsd = hasMesPrev
     ? round2(CATEGORIAS_OFICIALES.reduce((acc, c) => acc + catAnterior[c], 0))
     : null;
+  // Si en el período hay categorías de Externos pendientes de carga, el total está incompleto:
+  // no se calcula variación (compararía un mes parcial contra uno completo).
+  const hayPendientesExternos = Array.from(categoriasPendientes).some((c) => !categoriasConDatosPrelim.has(c));
   const variacionTotalPct =
-    totalAnteriorUsd !== null && totalAnteriorUsd > 0
+    !hayPendientesExternos && totalAnteriorUsd !== null && totalAnteriorUsd > 0
       ? ((totalMesUsd - totalAnteriorUsd) / totalAnteriorUsd) * 100
       : null;
 
@@ -1450,7 +1456,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     const valMes = round2(catNormal[cat]);
     const valAj = round2(catAjuste[cat]);
     const valAnt = hasMesPrev ? round2(catAnterior[cat]) : null;
-    const varPct = valAnt !== null && valAnt > 0 ? ((valMes - valAnt) / valAnt) * 100 : null;
+    const catIncompleta = categoriasPendientes.has(cat) && !categoriasConDatosPrelim.has(cat);
+    const varPct = !catIncompleta && valAnt !== null && valAnt > 0 ? ((valMes - valAnt) / valAnt) * 100 : null;
 
     let lbSec2: number | null = null;
     if (

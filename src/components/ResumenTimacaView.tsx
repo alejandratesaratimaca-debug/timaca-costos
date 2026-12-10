@@ -565,7 +565,7 @@ export const ResumenTimacaView: React.FC<ResumenTimacaViewProps> = ({
           {/* 2. Evolución mensual apilable + Distribución por tipo de costo */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
             {/* Evolución mensual apilable por clasificación */}
-            <section className="xl:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+            <section className="xl:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs flex flex-col">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -814,7 +814,8 @@ export const ResumenTimacaView: React.FC<ResumenTimacaViewProps> = ({
                                 sinDat ? 'text-slate-400 italic text-[10px]' : 'text-slate-700'
                               }`}
                             >
-                              {sinDat
+                              {sinDat ||
+                              (sMes?.categoriasPendientes?.includes(cat) && !(sMes?.porCategoria[cat] || 0))
                                 ? PENDIENTE_DE_CARGA
                                 : formatUSDVE(
                                     sMes?.porCategoria[cat] || 0,
@@ -909,7 +910,7 @@ export const ResumenTimacaView: React.FC<ResumenTimacaViewProps> = ({
                         </td>
                       );
                     })}
-                    <td className="px-3.5 py-2.5 text-right font-mono bg-[#020C54] text-white whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 text-right font-mono bg-[#020C54] !text-white whitespace-nowrap">
                       {serieAnualTotal?.sinDatos
                         ? PENDIENTE_DE_CARGA
                         : formatUSDVE(
