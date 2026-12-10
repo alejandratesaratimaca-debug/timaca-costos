@@ -761,6 +761,20 @@ export async function runPreliminarSync({
   const currentMaxYear = now.getUTCFullYear();
   const currentMonth = now.getUTCMonth() + 1;
 
+  // 0. Candado: una sola sincronización a la vez (botón y Apps Script). Las funciones duran
+  // máximo 60 s, así que una carga "en_proceso" de hace más de 90 s se considera abandonada.
+  const haceNoventa = new Date(Date.now() - 90000).toISOString();
+  const enCurso = await supaFetch(
+    `sigma_preliminar_cargas?select=id,iniciado_en&estado=eq.en_proceso&iniciado_en=gt.${encodeURIComponent(haceNoventa)}&limit=1`
+  );
+  if (Array.isArray(enCurso) && enCurso.length > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Ya hay una sincronización en curso. Espera un minuto y vuelve a intentar.',
+    };
+  }
+
   // 1. Registrar inicio de carga
   const [cargaRow] = await supaFetch('sigma_preliminar_cargas', {
     method: 'POST',
