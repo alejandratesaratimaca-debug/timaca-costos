@@ -193,3 +193,16 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: ejecutar `node scripts/calibracion/verificar_regla_fija.mjs` y `npm run build`; aplicar la migración `20261209_sigma_preliminar_drive.sql` en Supabase, configurar `DRIVE_SYNC_SECRET` y `SUPABASE_SERVICE_ROLE_KEY` en Vercel y probar `SIP · Uso interno → Importaciones y Sincronización`.
 - Diferencias vs. línea base: en `costos_sip_live_batches` solo existe el lote `2026-diciembre` (faltan junio–noviembre). El cruce por registro de junio contra `unificada_junio.json` mostró 4.820 coincidencias en Materiales y 0 en Servicios (reportado en `datos_fuente/calibracion_junio_sip.md`), por lo que Materiales y Servicios conservan D22 hasta sincronizar junio–noviembre en SIP en vivo.
 - Pendientes: ejecutar la migración SQL en Supabase; configurar variables en Vercel y Apps Script; sincronizar SIP en vivo para junio–noviembre y re-ejecutar `calibrar_sip_junio.mjs` para migrar Materiales y Servicios.
+
+## 2026-12-09 · Etapa 2B (revisión y prueba) · Jessica (con Claude)
+- Qué cambió en la prueba del Preview:
+  - Botón "Sincronizar ahora": avanzaba siempre sobre los mismos 12 archivos. Ahora avanza por partes (offset), procesa 6 archivos en paralelo y usa una firma "fechaISO|hash" (el Apps Script compara la fecha; el botón, el contenido).
+  - Candado: una sola sincronización a la vez, para no duplicar filas.
+  - MOD: la semana se asigna por "Fecha Hasta" (como el Master); sin columna de fecha de pago. Filas con trabajador y monto pero sin fecha toman la fecha y semana de su hoja, con aviso.
+  - Indirectos: no cargaba ningún mes por una variable inexistente; ya prorratea julio a octubre sobre la MOD pagada (D18).
+  - Consultas paginadas (más de 1000 filas): desaparecen los faltantes falsos de HM.
+  - SIP en vivo: se ignoran registros ≤ junio 2026.
+  - Se corrigió en Drive el archivo "2026 - Briquetas Refractario sem 40 a 43" (5 fechas con año 2029).
+  - D25: HM de Briquetas, PMH y Macagua/Tocoma en 0 hasta que se suministren.
+- Resultado: 110 archivos, 0 errores. Avisos reales: SIP en vivo jul–nov sin sincronizar (requiere el túnel), MOD de Boca Grande e Indirectos de noviembre sin subir, fechas vacías en Briquetas sem 46–47.
+- Pendientes: instalar el Apps Script (cada 10 minutos); sincronizar SIP en vivo jun–nov y calibrar Materiales y Servicios contra junio.

@@ -1165,7 +1165,9 @@ export async function runPreliminarSync({
         { cuenta: 'TTE-C-0668', nombre: 'Briquetas' },
         { cuenta: 'TTE-C-0671', nombre: 'PMH' },
       ];
-      const expectedHmZonas = ['Pellas', 'Briquetas', 'PMH', 'Macagua/Tocoma'];
+      // D25: HM de Briquetas, PMH y Macagua/Tocoma aún no se suministran; quedan en 0 sin alerta.
+      // Cuando lleguen sus archivos, agregarlas de nuevo aquí.
+      const expectedHmZonas = ['Pellas'];
 
       for (let mes = 7; mes <= Math.max(limitMes, 11); mes++) {
         if (!indMeses.has(mes)) {
