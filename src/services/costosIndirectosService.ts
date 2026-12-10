@@ -289,7 +289,7 @@ async function fetchCargaActivaId(): Promise<string | null> {
     .from('sigma_oficial_cargas')
     .select('id')
     .eq('estado', 'activa')
-    .order('created_at', { ascending: false })
+    .order('cargado_en', { ascending: false })
     .limit(1);
 
   if (error) {
