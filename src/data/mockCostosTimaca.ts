@@ -129,8 +129,9 @@ export const TABLA_PPT_DISTRIBUCION_2026 = [
   {
     categoria: 'Materiales Directos',
     // Oct 2026 = suma de la matriz por proyecto de la presentación de cierre (decisión de Jessica, 10/12/2026)
-    meses: [268645, 531944, 565344, 465011, 183689, 473348, 239441, 561462.88, 823463.09, 517059.84],
-    total2026: 4629407.81,
+    // Ago 2026 = presentación de cierre de agosto (8 Informe Costos Ago 2026)
+    meses: [268645, 531944, 565344, 465011, 183689, 473348, 239441, 506924, 823463.09, 517059.84],
+    total2026: 4574868.93,
     variacion: '-37,2%',
     variacionNum: -37.21,
     esPositiva: false
@@ -138,8 +139,9 @@ export const TABLA_PPT_DISTRIBUCION_2026 = [
   {
     categoria: 'Servicios Directos',
     // Oct 2026 = suma de la matriz por proyecto de la presentación de cierre (decisión de Jessica, 10/12/2026)
-    meses: [128145, 162086, 230866, 91405, 75734, 1639332, 359067, 632926.13, 280541.26, 527303.99],
-    total2026: 4127406.38,
+    // Ago 2026 = presentación de cierre de agosto (8 Informe Costos Ago 2026)
+    meses: [128145, 162086, 230866, 91405, 75734, 1639332, 359067, 81585, 280541.26, 527303.99],
+    total2026: 3576065.25,
     variacion: '+88,0%',
     variacionNum: 87.96,
     esPositiva: true
