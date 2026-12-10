@@ -1,6 +1,6 @@
 import { formatLocaleVE } from '../utils/formato';
 import { useFiltrosGlobales } from '../context/FiltrosGlobalesContext';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useCostos } from '../context/CostosContext';
 import { 
   TABLA_PPT_DISTRIBUCION_2026, 
@@ -58,6 +58,7 @@ import {
 import * as XLSX from 'xlsx';
 import { DesglosePartidaView } from './DesglosePartidaView';
 import { MaterialesDirectosPiloto } from './MaterialesDirectosPiloto';
+import { HorasMaquinaView } from './HorasMaquinaView';
 import { REGISTROS_REALES_MANO_OBRA_AGOSTO_2026 } from '../data/realManoObraAugust2026';
 
 function toTitleCase(str: string): string {
@@ -163,13 +164,16 @@ interface CategoriaDetalleViewProps {
   onOpenDesglosePartida?: (concepto: string, categoria: string, proyectoCodigo?: string, mesNum?: number) => void;
   onVolver?: () => void;
   onGoToHojaMotivos?: () => void;
+  /** Si true, conserva la vista anterior de Horas Máquina (SIP · Uso interno, §1.1) */
+  soloVistaLegacyHM?: boolean;
 }
 
 export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({ 
   initialCategoria,
   onOpenDesglosePartida,
   onVolver,
-  onGoToHojaMotivos
+  onGoToHojaMotivos,
+  soloVistaLegacyHM = false
 }) => {
   const { resumenMeses, salidas } = useCostos();
 
@@ -295,13 +299,21 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
     return resumenMeses.find(m => m.mes === mesAnteriorNum) || resumenMeses[0];
   }, [resumenMeses, mesAnteriorNum]);
 
-  // Data from PPT matrix for this category
+  // Data from PPT matrix for this category (normalizando tildes para corregir hallazgo §13 en Horas Máquina)
   const pptCatRow = useMemo(() => {
-    return TABLA_PPT_DISTRIBUCION_2026.find(c => 
-      c.categoria.toLowerCase() === selectedCat.toLowerCase() ||
-      c.categoria.includes(selectedCat) ||
-      selectedCat.includes(c.categoria)
-    ) || TABLA_PPT_DISTRIBUCION_2026[0];
+    const norm = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    const target = norm(selectedCat);
+    return (
+      TABLA_PPT_DISTRIBUCION_2026.find((c) => {
+        const cand = norm(c.categoria);
+        return cand === target || cand.includes(target) || target.includes(cand);
+      }) || TABLA_PPT_DISTRIBUCION_2026[0]
+    );
   }, [selectedCat]);
 
   // Salidas in this category for current month (Costos Indirectos NUNCA provienen de vales SIP)
@@ -1400,9 +1412,11 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
         })}
       </div>
 
-      {/* Pantalla piloto Etapa 2: Materiales Directos conectada al Servicio Central y Explorador (§4.5, §5) */}
+      {/* Pantalla piloto Etapa 2 (Materiales Directos) y Etapa 5B (Horas Máquina §7.5) */}
       {selectedCat === 'Materiales Directos' ? (
         <MaterialesDirectosPiloto />
+      ) : (selectedCat === 'Horas Maquina' || selectedCat === 'Horas Máquina') && !soloVistaLegacyHM ? (
+        <HorasMaquinaView />
       ) : (
       <>
       {/* ========================================================================= */}

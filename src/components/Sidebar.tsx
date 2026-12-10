@@ -68,9 +68,12 @@ const SIP_TAB_IDS = new Set([
   'internos-suite-anterior',
   'internos-mod',
   'catalogo-precios',
+  'catalogo-precios-anterior',
   'internos-mdo-tabla',
   'importar',
   'usuarios',
+  'horas-maquina-anterior',
+  'mano-obra-interna',
 ]);
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -339,6 +342,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onClick: () => handleNav('catalogo-precios', 'costos'),
     },
     {
+      id: 'catalogo-precios-anterior',
+      label: 'Catálogo de Precios anterior',
+      icon: DollarSign,
+      isActive: moduloActivo === 'costos' && activeTab === 'catalogo-precios-anterior',
+      onClick: () => handleNav('catalogo-precios-anterior', 'costos'),
+    },
+    {
       id: 'internos-mdo-tabla',
       label: 'Tarifas ECO · MDO y HM',
       icon: Settings,
@@ -358,6 +368,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Users,
       isActive: moduloActivo === 'costos' && activeTab === 'usuarios',
       onClick: () => handleNav('usuarios', 'costos'),
+    },
+    {
+      id: 'horas-maquina-anterior',
+      label: 'Horas Máquina anterior (Drive)',
+      icon: Truck,
+      isActive: moduloActivo === 'costos' && activeTab === 'horas-maquina-anterior',
+      onClick: () => handleNav('horas-maquina-anterior', 'costos', 'externos'),
     },
     {
       id: 'mano-obra-interna',

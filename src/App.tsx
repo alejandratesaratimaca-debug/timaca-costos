@@ -60,6 +60,7 @@ const ManoObraGerencialView = lazy(() => import('./components/ManoObraGerencialV
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
 const MasterUnificadoSipView = lazy(() => import('./components/MasterUnificadoSipView').then(m => ({ default: m.MasterUnificadoSipView })));
 const CatalogoPreciosView = lazy(() => import('./components/CatalogoPreciosView').then(m => ({ default: m.CatalogoPreciosView })));
+const CatalogoPreciosAnteriorView = lazy(() => import('./components/CatalogoPreciosAnteriorView').then(m => ({ default: m.CatalogoPreciosAnteriorView })));
 const HerramientasModuleView = lazy(() => import('./components/herramientas/HerramientasModuleView').then(m => ({ default: m.HerramientasModuleView })));
 const CertificadosModuleView = lazy(() => import('./components/certificados/CertificadosModuleView').then(m => ({ default: m.CertificadosModuleView })));
 const SIPPmhModuleView = lazy(() => import('./components/sip-pmh/SIPPmhModuleView').then(m => ({ default: m.SIPPmhModuleView })));
@@ -656,6 +657,8 @@ function AppContent() {
             />
           ) : activeTab === 'catalogo-precios' ? (
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
+          ) : activeTab === 'catalogo-precios-anterior' ? (
+            <CatalogoPreciosAnteriorView currentUser={currentUser} onVolver={() => setActiveTab('catalogo-precios')} />
           ) : esInternos ? (
           <>
             {activeTab !== 'usuarios' &&
@@ -1046,6 +1049,19 @@ function AppContent() {
                   setSelectedCategoriaParaDetalle(cat);
                   setProyectosSubTab('categorias');
                   setActiveTab('proyectos-timaca');
+                }}
+              />
+            )}
+
+            {activeTab === 'horas-maquina-anterior' && (
+              <CategoriaDetalleView
+                initialCategoria="Horas Maquina"
+                soloVistaLegacyHM
+                onVolver={() => setActiveTab('horas-maquina')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
                 }}
               />
             )}

@@ -22,6 +22,7 @@ export function nombreMesCortoMod(mes: number): string {
 }
 
 async function getCargaOficialActivaId(): Promise<string | null> {
+  if (!supabase) return null;
   const { data, error } = await supabase
     .from('sigma_oficial_cargas')
     .select('id')
@@ -48,6 +49,10 @@ export async function getSemanasModPorProyecto(params: {
   requiereSesion: boolean;
   error: string | null;
 }> {
+  if (!supabase) {
+    return { semanas: [], requiereSesion: true, error: 'Supabase no está configurado.' };
+  }
+  const sb = supabase;
   const { anio, meses, cuentaAux } = params;
   if (!cuentaAux || meses.length === 0) {
     return { semanas: [], requiereSesion: false, error: null };
@@ -65,7 +70,7 @@ export async function getSemanasModPorProyecto(params: {
         return { semanas: [], requiereSesion: true, error: null };
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await sb
         .from('sigma_oficial_mod_hm')
         .select('anio, mes, semana, cuenta_aux, horas, total_usd, trabajadores_distintos, registros')
         .eq('carga_id', cargaId)
@@ -97,7 +102,7 @@ export async function getSemanasModPorProyecto(params: {
     }
 
     if (mesesPreliminares.length > 0) {
-      const { data, error } = await supabase
+      const { data, error } = await sb
         .from('sigma_preliminar_mod')
         .select('anio, mes, semana, cuenta_aux, horas, total_usd, trabajadores_distintos, registros')
         .eq('anio', anio)
