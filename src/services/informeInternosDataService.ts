@@ -165,7 +165,7 @@ export interface InformeInternosDataModel {
   mesNombre: string;
   mesAnteriorNombre: string | null;
   etiquetaPeriodo: string;
-  estadoCierre: EstadoCierreMes;
+  estadoCierre: EstadoCierreMes | 'mixto';
   etiquetaEstado: string;
   esPreliminar: boolean;
   sinDatos: boolean;
@@ -572,13 +572,16 @@ export async function buildInformeInternosData(
       ? [mesCorte]
       : Array.from({ length: Math.max(1, mesHasta - mesDesde + 1) }, (_, i) => mesDesde + i);
 
+  // Tarjetas "Total {Mes}" y comparaciones contra el mes anterior: siempre el mes de corte
+  // (el acumulado va en las tablas "Total {Año}"), igual que el informe de Externos.
   const basePeriodo = (clasificacion: 'internos-capex' | 'opex-flota' | 'opex-infra'): ParametrosCostos => ({
     anio,
-    tipoPeriodo,
+    tipoPeriodo: 'mes',
     mes: mesCorte,
-    mesDesde,
-    mesHasta,
+    mesDesde: mesCorte,
+    mesHasta: mesCorte,
     clasificacion,
+    proyectos: [],
     incluirNormalizaciones,
   });
 
@@ -589,16 +592,18 @@ export async function buildInformeInternosData(
     mesDesde: 1,
     mesHasta: mesCorte,
     clasificacion,
+    proyectos: [],
     incluirNormalizaciones: true,
   });
 
   const base2025 = (clasificacion: 'internos-capex' | 'opex-flota' | 'opex-infra'): ParametrosCostos => ({
-    anio: 2025,
+    anio: anio - 1,
     tipoPeriodo: 'acumulado',
     mes: 12,
     mesDesde: 1,
     mesHasta: 12,
     clasificacion,
+    proyectos: [],
     incluirNormalizaciones: true,
   });
 
@@ -824,7 +829,7 @@ export async function buildInformeInternosData(
     }
     const m = vocesCapexPorCuenta.get(r.cuentaAux)!;
     const voz = r.vozGasto || 'Sin voz de gasto';
-    m.set(voz, (m.get(voz) || 0) + (Number(r.montoUsd) || 0));
+    m.set(voz, (m.get(voz) || 0) + (Number(r.totalUsd) || 0));
   }
 
   const proyectosPorVariacion = [...proyectosCapex]
@@ -883,7 +888,7 @@ export async function buildInformeInternosData(
         });
       }
       const entry = mapa.get(voz)!;
-      const monto = Number(r.montoUsd) || 0;
+      const monto = Number(r.totalUsd) || 0;
       if (topColKeys.has(r.cuentaAux)) {
         entry.porProyecto[r.cuentaAux] = (entry.porProyecto[r.cuentaAux] || 0) + monto;
       } else {
@@ -893,7 +898,7 @@ export async function buildInformeInternosData(
       entry.itemsDetalle.push({
         descripcion: r.descripcion || voz,
         cuentaAux: r.cuentaAux,
-        nombreCorto: nombreCortoCuenta(r.cuentaAux, r.nombreProyecto),
+        nombreCorto: nombreCortoCuenta(r.cuentaAux, r.proyectoNombre),
         totalUsd: monto,
       });
     }
@@ -1059,8 +1064,8 @@ export async function buildInformeInternosData(
 
     for (const r of regFlotaPer) {
       if (r.categoria !== categoria) continue;
-      const grupo = clasificarTipoEquipoPlantilla(null, r.nombreProyecto, r.cuentaAux);
-      const monto = Number(r.montoUsd) || 0;
+      const grupo = clasificarTipoEquipoPlantilla(null, r.proyectoNombre, r.cuentaAux);
+      const monto = Number(r.totalUsd) || 0;
       subtotal[grupo] += monto;
       total += monto;
 
@@ -1084,7 +1089,7 @@ export async function buildInformeInternosData(
       entry.itemsDetalle.push({
         descripcion: r.descripcion || voz,
         cuentaAux: r.cuentaAux,
-        nombreCorto: nombreCortoCuenta(r.cuentaAux, r.nombreProyecto),
+        nombreCorto: nombreCortoCuenta(r.cuentaAux, r.proyectoNombre),
         totalUsd: monto,
       });
     }
@@ -1313,7 +1318,7 @@ export async function buildInformeInternosData(
     lamina5,
     lamina6,
     lamina7,
-    lamina8,
+    lamina8: modFlota,
     lamina9,
     lamina10,
     comentariosDefault,

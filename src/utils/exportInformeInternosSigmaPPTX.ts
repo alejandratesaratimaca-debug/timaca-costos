@@ -1258,7 +1258,7 @@ export async function generateInformeInternosPPTX(
         hdrCell('Tarifa promedio ($/HR)', 'right'),
         hdrCell('Costo total MOD ($)', 'right'),
       ];
-      const rows = mod.porGrupo.map((g) => [
+      const rows: pptxgen.TableRow[] = mod.porGrupo.map((g) => [
         { text: g.grupo, options: { align: 'left' } },
         { text: fmtVE(g.trabajadores), options: { align: 'right' } },
         { text: fmtVE(g.horas, 1), options: { align: 'right' } },
