@@ -497,3 +497,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Qué se hizo: cada monto del informe se redondea al dólar igual que en SIGMA y cada total es la suma exacta de lo que se ve; los % de Top 80 %, Top Materiales y Prorrateo suman 100,0 %. La fila Total de la lámina de despachos ahora incluye el Ajuste del mes (Total mes + Total Ajuste).
 - Archivos: src/services/informeExternosDataService.ts, src/utils/exportInformeExternosSigmaPPTX.ts, docs/sigma/BITACORA.md.
 - Diferencias vs. línea base: ninguna en montos; solo redondeo de presentación.
+
+### 2026-12-10 — Proyectos TIMACA muestra los proyectos con presupuesto aunque no tengan costos · Jessica (con Claude)
+- Qué se hizo: los proyectos externos con presupuesto cargado y sin costos todavía (por ejemplo el Shiploader) aparecen en Proyectos TIMACA en 0, para que el presupuesto total y el % de consumo coincidan con el informe y los cuadros de costos.
+- Archivos: src/components/MatrizProyectosCategoriasView.tsx, docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: el presupuesto total de la vista sube por los proyectos con presupuesto sin costos; los acumulados no cambian.

@@ -25,7 +25,7 @@ import {
   filtrosGlobalesAParametros,
   getCostos,
 } from '../services/costosCentralService';
-import { getPresupuestoPorCuenta } from '../data/presupuestosOficiales';
+import { getPresupuestoPorCuenta, PRESUPUESTOS_OFICIALES_TIMACA } from '../data/presupuestosOficiales';
 import {
   PENDIENTE_DE_CARGA,
   formatPorcentajeVE,
@@ -260,6 +260,16 @@ export const MatrizProyectosCategoriasView: React.FC<
       ...map26.keys(),
       ...mapPer.keys(),
     ]);
+    // Proyectos con presupuesto aunque todavía no tengan costos: se muestran (en 0) para que el
+    // presupuesto total y el % de consumo sean los mismos en SIGMA, en el informe y en los cuadros de costos.
+    const sinFiltroProyecto =
+      (!filtros.proyectos || filtros.proyectos.length === 0) && !filtros.cuentaAuxiliar;
+    const clasifVista = filtros.clasificacion === 'todas' ? 'externos' : filtros.clasificacion;
+    if (sinFiltroProyecto && clasifVista === 'externos') {
+      for (const pr of PRESUPUESTOS_OFICIALES_TIMACA) {
+        if ((pr.totalPresupuesto || 0) > 0) todasCuentas.add(pr.cuentaAuxiliar);
+      }
+    }
 
     const rows: FilaProyectoTimaca[] = [];
 
@@ -269,10 +279,34 @@ export const MatrizProyectosCategoriasView: React.FC<
       const p26 = map26.get(cta);
       const pPer = mapPer.get(cta);
 
-      const ref = pPer || p26 || p25 || p24;
+      const pres = getPresupuestoPorCuenta(cta);
+      const ref =
+        pPer ||
+        p26 ||
+        p25 ||
+        p24 ||
+        (pres && pres.totalPresupuesto > 0
+          ? ({
+              cuentaAux: cta,
+              nombre: pres.proyecto,
+              nombreCorto: cta,
+              clasificacion: 'Externo',
+              totalMesUsd: 0,
+              ajusteUsd: 0,
+              totalConAjusteUsd: 0,
+              porcentaje: 0,
+              porMes: {},
+              porCategoria: {
+                'Materiales Directos': 0,
+                'Servicios Directos': 0,
+                'Mano de Obra Directa': 0,
+                'Horas Máquina': 0,
+                'Costos Indirectos': 0,
+              },
+            } as ResumenProyectoPeriodo)
+          : undefined);
       if (!ref) continue;
 
-      const pres = getPresupuestoPorCuenta(cta);
       const meta = proyectosMeta[cta];
 
       const monto2024 = p24 ? p24.totalConAjusteUsd : 0;
@@ -295,7 +329,8 @@ export const MatrizProyectosCategoriasView: React.FC<
         Math.abs(acumuladoHistorico) < 0.01 &&
         Math.abs(ejecutadoPeriodo) < 0.01 &&
         Math.abs(monto2024) < 0.01 &&
-        Math.abs(monto2025) < 0.01
+        Math.abs(monto2025) < 0.01 &&
+        !((pres?.totalPresupuesto || 0) > 0)
       ) {
         continue;
       }
@@ -314,7 +349,9 @@ export const MatrizProyectosCategoriasView: React.FC<
           ? monto2025 + ajuste2025
           : monto2024;
       const estado: EstadoProyecto =
-        Math.abs(actividadAnioActual) > 0.01 || Math.abs(ejecutadoPeriodo) > 0.01
+        Math.abs(actividadAnioActual) > 0.01 ||
+        Math.abs(ejecutadoPeriodo) > 0.01 ||
+        (Math.abs(acumuladoHistorico) < 0.01 && presupuesto > 0)
           ? 'En ejecución'
           : 'Culminado';
 
