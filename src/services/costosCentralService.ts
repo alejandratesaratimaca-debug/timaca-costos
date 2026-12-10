@@ -1231,7 +1231,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     // Decisión por categoría (nunca por mes completo):
     // - Para MOD, Horas Máquina y Costos Indirectos: si hay datos de ESA categoría en `sigma_preliminar_*`, se usan.
     //   Si no hay datos de esa categoría: en jul–oct se usa el Tablero (D22); desde noviembre queda "Pendiente de carga" (nunca 0).
-    // - Materiales Directos y Servicios Directos conservan D22 en jul–oct y "Pendiente de carga" desde nov hasta calibrar SIP en vivo.
+    // - Materiales Directos y Servicios Directos conservan D22 en jul–oct; desde nov salen del SIP en vivo (D31).
     if (incluyeExternos) {
       const conSesion = await tieneSesionSupabase();
       const [prelimModRows, prelimItemRows] = conSesion
@@ -1264,8 +1264,13 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
           }
         }
 
-        // (ii) Horas Máquina y Costos Indirectos desde `sigma_preliminar_items` (por separado)
-        for (const catItem of ['Horas Máquina', 'Costos Indirectos'] as CategoriaOficial[]) {
+        // (ii) Horas Máquina y Costos Indirectos desde `sigma_preliminar_items` (por separado).
+        // D31: desde noviembre 2026, Materiales y Servicios salen del SIP en vivo (preliminar) hasta que llegue el cierre.
+        const catsItems: CategoriaOficial[] =
+          mes >= 11
+            ? ['Materiales Directos', 'Servicios Directos', 'Horas Máquina', 'Costos Indirectos']
+            : ['Horas Máquina', 'Costos Indirectos'];
+        for (const catItem of catsItems) {
           const rowsCat = prelimItemRows.filter(
             (r) =>
               r.mes === mes &&

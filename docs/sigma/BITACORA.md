@@ -463,3 +463,9 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/data/mockCostosTimaca.ts, src/data/realProyectosMensual2026.ts, docs/sigma/DECISIONES.md.
 - Diferencias vs. línea base: agosto antes 561.462,88 / 632.926,13; septiembre antes 823.463,09 / 280.541,26.
 - Pendientes: ninguno para julio–octubre.
+
+### 2026-12-10 — D31: Noviembre con Materiales y Servicios del SIP
+- Qué se hizo: el Resumen deja de mostrar "Pendiente de carga" en Materiales y Servicios de Externos desde noviembre; toma los vales del SIP ya sincronizados. MOD, Horas Máquina e Indirectos siguen saliendo de Drive.
+- Archivos: src/services/costosCentralService.ts, docs/sigma/DECISIONES.md.
+- Diferencias vs. línea base: noviembre pasa de "Pendiente de carga" a la suma de los vales del SIP.
+- Pendientes: cargar la presentación de cierre de noviembre cuando exista.
