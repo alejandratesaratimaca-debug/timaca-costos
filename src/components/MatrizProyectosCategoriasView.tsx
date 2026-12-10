@@ -457,20 +457,23 @@ export const MatrizProyectosCategoriasView: React.FC<
 
   // Totales de las filas visibles
   const totales = useMemo(() => {
+    // Sin decimales, el total es la suma de los montos tal como se ven (al dólar), para que la columna sume
+    // exacto y coincida con el informe PPT y los cuadros de costos (mismo redondeo por proyecto).
+    const v = (x: number) => (filtros.mostrarDecimales ? x : Math.round(x));
     return filasFiltradas.reduce(
       (acc, r) => {
-        acc.monto2024 += r.monto2024;
-        acc.monto2025 += r.monto2025;
-        acc.ajuste2025 += r.ajuste2025;
-        acc.presupuesto += r.presupuesto;
+        acc.monto2024 += v(r.monto2024);
+        acc.monto2025 += v(r.monto2025);
+        acc.ajuste2025 += v(r.ajuste2025);
+        acc.presupuesto += v(r.presupuesto);
         if (r.tienePresupuesto) {
-          acc.acumuladoConPresupuesto += r.acumuladoHistorico;
+          acc.acumuladoConPresupuesto += v(r.acumuladoHistorico);
         }
-        acc.acumuladoHistorico += r.acumuladoHistorico;
-        acc.ejecutadoPeriodo += r.ejecutadoPeriodo;
-        acc.ajustePeriodo += r.ajustePeriodo;
-        acc.modPeriodo += r.porCategoriaPeriodo['Mano de Obra Directa'] || 0;
-        acc.matPeriodo += r.porCategoriaPeriodo['Materiales Directos'] || 0;
+        acc.acumuladoHistorico += v(r.acumuladoHistorico);
+        acc.ejecutadoPeriodo += v(r.ejecutadoPeriodo);
+        acc.ajustePeriodo += v(r.ajustePeriodo);
+        acc.modPeriodo += v(r.porCategoriaPeriodo['Mano de Obra Directa'] || 0);
+        acc.matPeriodo += v(r.porCategoriaPeriodo['Materiales Directos'] || 0);
         return acc;
       },
       {
@@ -486,7 +489,7 @@ export const MatrizProyectosCategoriasView: React.FC<
         matPeriodo: 0,
       }
     );
-  }, [filasFiltradas]);
+  }, [filasFiltradas, filtros.mostrarDecimales]);
 
   const pctConsumoGlobal =
     totales.presupuesto > 0
