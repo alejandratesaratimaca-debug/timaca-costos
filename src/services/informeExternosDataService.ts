@@ -1562,7 +1562,15 @@ export async function buildInformeExternosData(
   for (const p of resExt2025.porProyecto) {
     ext2025.set(p.cuentaAux, { tot: redondearUsd(p.totalMesUsd), aj: redondearUsd(p.ajusteUsd) });
   }
-  cuadrarRedondeoInforme(modelo, canon, ext2025);
+  // Acumulado histórico = suma de lo que se ve por año: años anteriores al dólar + meses del año (enteros del informe)
+  const acumAnteriores = new Map<string, number>();
+  resExtHistoricos.forEach((res, i) => {
+    if (aniosHistorico[i] === params.anio) return;
+    for (const p of res.porProyecto) {
+      acumAnteriores.set(p.cuentaAux, (acumAnteriores.get(p.cuentaAux) || 0) + redondearUsd(p.totalConAjusteUsd));
+    }
+  });
+  cuadrarRedondeoInforme(modelo, canon, ext2025, acumAnteriores);
   // Comentarios con los montos ya cuadrados (los mismos que se ven en las tablas)
   {
     const cd = modelo.comentariosDefault;
@@ -1684,8 +1692,18 @@ function repartirEntero(total: number, montos: number[]): { valores: number[]; s
  * - Los detalles (servicios, horas máquina, indirectos, materiales) se reparten sobre el total oficial ya redondeado,
  *   en proporción a su detalle: ya no hay líneas "Diferencia contra el total oficial".
  */
-function cuadrarRedondeoInforme(m: InformeExternosDataModel, canon: CanonMapa, ext2025: Map<string, { tot: number; aj: number }>): void {
+function cuadrarRedondeoInforme(
+  m: InformeExternosDataModel,
+  canon: CanonMapa,
+  ext2025: Map<string, { tot: number; aj: number }>,
+  acumAnteriores: Map<string, number>
+): void {
   const r = redondearUsd;
+  const acumulado = (cta: string, exacto: number) => {
+    const pm = canon.get(cta);
+    if (!pm) return r(exacto);
+    return (acumAnteriores.get(cta) || 0) + m.mesesTabla.reduce((a, mes) => a + (pm[mes]?.total || 0), 0);
+  };
   const meses = m.mesesTabla;
   const sumMes = (filas: Array<{ porMes: Record<number, number> }>, mes: number) =>
     filas.reduce((a, f) => a + (f.porMes[mes] || 0), 0);
@@ -1863,8 +1881,12 @@ function cuadrarRedondeoInforme(m: InformeExternosDataModel, canon: CanonMapa, e
         f.ajusteMesUsd = r(f.ajusteMesUsd);
         f.totalMesUsd = r(f.totalMesUsd);
       }
-      f.acumuladoDesde2024Usd = r(f.acumuladoDesde2024Usd);
-      if (f.presupuestoUsd !== null) f.presupuestoUsd = r(f.presupuestoUsd);
+      f.acumuladoDesde2024Usd = acumulado(f.cuentaAux, f.acumuladoDesde2024Usd);
+      if (f.presupuestoUsd !== null) {
+        f.presupuestoUsd = r(f.presupuestoUsd);
+        f.porcentajeConsumo = f.presupuestoUsd > 0 ? (f.acumuladoDesde2024Usd / f.presupuestoUsd) * 100 : f.porcentajeConsumo;
+        f.excedePresupuesto = f.porcentajeConsumo !== null && f.porcentajeConsumo > 100;
+      }
     }
     l5.totalMesNormalUsd = l5.filas.reduce((a, f) => a + f.totalMesUsd, 0);
     l5.totalMesAjusteUsd = l5.filas.reduce((a, f) => a + f.ajusteMesUsd, 0);
@@ -1937,7 +1959,7 @@ function cuadrarRedondeoInforme(m: InformeExternosDataModel, canon: CanonMapa, e
     pd.totalMesUsd = pd.serieMensual.find((x) => x.mes === m.mesCorte)?.totalUsd || 0;
     pd.totalAnteriorUsd = m.mesAnterior ? pd.serieMensual.find((x) => x.mes === m.mesAnterior)?.totalUsd ?? null : null;
     pd.variacionPct = calcVariacionPct(pd.totalMesUsd, pd.totalAnteriorUsd);
-    pd.acumuladoHistoricoUsd = r(pd.acumuladoHistoricoUsd);
+    pd.acumuladoHistoricoUsd = acumulado(pd.cuentaAux, pd.acumuladoHistoricoUsd);
     const objCat = (cat: CategoriaOficial) => (mes: number) => pd.tablaCategorias.find((t) => t.categoria === cat)?.porMes[mes] || 0;
 
     pd.serviciosDirectos.filas = cuadrarDetalle(pd.serviciosDirectos.filas, objCat('Servicios Directos'), () => ({
