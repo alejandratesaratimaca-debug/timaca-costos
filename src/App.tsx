@@ -41,6 +41,7 @@ import {
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
 const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
+const InternosHubView = lazy(() => import('./components/internos/InternosHubView').then(m => ({ default: m.InternosHubView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
@@ -650,16 +651,14 @@ function AppContent() {
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
           ) : esInternos ? (
           <>
-            {activeTab !== 'usuarios' && (
+            {activeTab !== 'usuarios' &&
+            (activeTab === 'internos-suite-anterior' ||
+              activeTab === 'internos-mod' ||
+              activeTab === 'internos-ppt' ||
+              activeTab === 'informe') ? (
               <InternosDanielaSuiteView
                 activeSubTab={
-                  activeTab === 'internos-capex' ? 'capex' :
-                  activeTab === 'internos-activos' || activeTab === 'internos-flota' ? 'activos' :
-                  activeTab === 'internos-gruas' ? 'gruas' :
-                  activeTab === 'internos-infra' ? 'infra' :
-                  activeTab === 'internos-admon' ? 'admon' :
                   activeTab === 'internos-mod' ? 'horas_hombre' :
-                  activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' :
                   activeTab === 'internos-ppt' || activeTab === 'informe' ? 'presentacion' :
                   'resumen'
                 }
@@ -681,7 +680,14 @@ function AppContent() {
                 currentUser={currentUser}
                 onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
-            )}
+            ) : activeTab !== 'usuarios' ? (
+              <InternosHubView
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                currentUser={currentUser}
+                onDrillDownToMaster={() => setActiveTab('unificada-sip')}
+              />
+            ) : null}
 
             {activeTab === 'usuarios' && (
               <UsuariosView

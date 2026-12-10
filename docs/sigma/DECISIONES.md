@@ -27,6 +27,7 @@ Copia viva de §2 de `CONTEXTO.md`. Las decisiones aprobadas no se cambian sin a
 | D20 | **Rol Gerencia:** lo tienen las 3 usuarias (Alejandra, Daniela y Jessica) para ver el sistema como la gerencia, sin perder su rol actual de edición. Resuelve P4. | 2026-12-09 |
 | D21 | **Proyectos detallados en el informe de Externos:** rotan cada mes. Se detallan los proyectos **activos (con imputación) en el mes** del informe. Resuelve P5. | 2026-12-09 |
 | D22 | **Julio a octubre de 2026 (preliminares), Externos:** mientras no se cargue la información completa de Drive, el sistema muestra las cifras del Tablero actual (`TABLA_PPT_DISTRIBUCION_2026`), marcadas "Preliminar (uso interno)". La información completa de julio a noviembre está en Google Drive y se incorpora en la Etapa 2B. | 2026-12-09 |
+| D24 | **Definiciones CAPEX / OPEX (Proyectos Internos, plantilla de junio):** CAPEX incluye Activos Productivos; Mantto. Flota incluye la MOD de equipos móviles; Total OPEX = Mantto. Flota + Mantto. Infraestructura; Gastos de Administración tiene su propia pantalla, pero no entra en Total OPEX ni en el Total del mes del Resumen CAPEX/OPEX; el evolutivo general lleva las 3 series (CAPEX, Flota, Infraestructura). Decidido por Jessica y aprobado por el equipo. | 2026-12-09 |
 
 ## Pendientes: preguntar antes de implementar
 | ID | Pregunta | Respuesta |
