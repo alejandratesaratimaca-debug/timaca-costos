@@ -16,6 +16,7 @@ interface Props {
   onChangeComentario: (clave: string, valor: string) => void;
   onGuardarComentario: (clave: string) => Promise<void>;
   savingCommentKey: string | null;
+  soloLectura?: boolean;
 }
 
 const fmtVE = (v: number | null | undefined, dec = 0): string => {
@@ -49,6 +50,7 @@ export const InformeInternosPreview: React.FC<Props> = ({
   onChangeComentario,
   onGuardarComentario,
   savingCommentKey,
+  soloLectura = false,
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
 
@@ -672,36 +674,48 @@ export const InformeInternosPreview: React.FC<Props> = ({
           {active.commentKeys.map((ck) => (
             <div key={ck.key} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold text-slate-700">{ck.label}</label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onChangeComentario(ck.key, model.comentariosDefault[ck.key] || INFORMACION_NO_DISPONIBLE)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Restaurar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onGuardarComentario(ck.key)}
-                    disabled={savingCommentKey === ck.key}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#002060] text-white text-[11px] font-semibold hover:bg-[#001744] disabled:opacity-50 cursor-pointer"
-                  >
-                    {savingCommentKey === ck.key ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Save className="w-3 h-3" />
-                    )}
-                    Guardar
-                  </button>
-                </div>
+                <label className="text-xs font-bold text-slate-700">
+                  {ck.label}{soloLectura ? ' (solo lectura)' : ''}
+                </label>
+                {!soloLectura && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onChangeComentario(ck.key, model.comentariosDefault[ck.key] || INFORMACION_NO_DISPONIBLE)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Restaurar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onGuardarComentario(ck.key)}
+                      disabled={savingCommentKey === ck.key}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#002060] text-white text-[11px] font-semibold hover:bg-[#001744] disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingCommentKey === ck.key ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Save className="w-3 h-3" />
+                      )}
+                      Guardar
+                    </button>
+                  </div>
+                )}
               </div>
               <textarea
                 rows={2}
+                readOnly={soloLectura}
                 value={comentarios[ck.key] ?? model.comentariosDefault[ck.key] ?? ''}
-                onChange={(e) => onChangeComentario(ck.key, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800"
+                onChange={(e) => {
+                  if (soloLectura) return;
+                  onChangeComentario(ck.key, e.target.value);
+                }}
+                className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-xs ${
+                  soloLectura
+                    ? 'bg-slate-100/80 text-slate-700 cursor-default'
+                    : 'bg-white text-slate-800'
+                }`}
               />
             </div>
           ))}

@@ -44,6 +44,7 @@ interface SidebarProps {
   setIsCollapsed: (collapsed: boolean) => void;
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
+  modoGerencia?: boolean;
 }
 
 interface NavItem {
@@ -56,7 +57,7 @@ interface NavItem {
   dotColor?: string;
 }
 
-const SIP_TAB_IDS = new Set([
+export const SIP_TAB_IDS = new Set([
   'unificada-sip',
   'cuentas-auxiliares',
   'unificada-consumos',
@@ -92,6 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsCollapsed,
   mobileOpen,
   setMobileOpen,
+  modoGerencia = false,
 }) => {
   const esInternos = entornoActivo === 'internos';
   const [externosOpen, setExternosOpen] = useState<boolean>(true);
@@ -446,8 +448,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
   };
 
-  const puedeVerExternos = currentUser?.permisos?.ambitoEdicion !== 'internos';
-  const puedeVerInternos = currentUser?.permisos?.ambitoEdicion !== 'externos';
+  const puedeVerExternos = modoGerencia || currentUser?.permisos?.ambitoEdicion !== 'internos';
+  const puedeVerInternos = modoGerencia || currentUser?.permisos?.ambitoEdicion !== 'externos';
 
   return (
     <>
@@ -654,7 +656,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </div>
 
-          {/* SIP · USO INTERNO */}
+          {/* SIP · USO INTERNO (oculto para rol Gerencia §9.3) */}
+          {!modoGerencia && (
           <div className="pt-2 border-t border-slate-200 space-y-1">
             {!isCollapsed ? (
               <button
@@ -696,36 +699,64 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
           </div>
+          )}
         </nav>
 
         {/* Footer del Sidebar: Usuario y Salir */}
         <div className="p-2 border-t border-slate-200 space-y-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleNav('usuarios', 'costos')}
-            className={`w-full flex items-center rounded-lg p-2 transition-colors cursor-pointer hover:bg-slate-100 ${
-              isCollapsed ? 'justify-center' : 'gap-2.5 text-left'
-            } ${activeTab === 'usuarios' ? 'bg-slate-100 ring-1 ring-slate-300' : ''}`}
-            title="Administración de Usuarios y Permisos"
-          >
+          {modoGerencia ? (
             <div
-              className={`w-7 h-7 rounded-full ${
-                currentUser.avatarColor || 'bg-[#020C54]'
-              } text-white flex items-center justify-center font-bold text-xs shrink-0`}
+              className={`w-full flex items-center rounded-lg p-2 bg-slate-50 border border-slate-200/80 ${
+                isCollapsed ? 'justify-center' : 'gap-2.5 text-left'
+              }`}
+              title={`${currentUser.nombre} · Gerencia (solo lectura)`}
             >
-              {currentUser.nombre.slice(0, 1)}
-            </div>
-            {!isCollapsed && (
-              <div className="min-w-0 flex-1">
-                <span className="font-semibold text-xs text-slate-800 block leading-tight">
-                  {currentUser.nombre}
-                </span>
-                <span className="text-[11px] text-slate-500 block leading-tight">
-                  {currentUser.rol}
-                </span>
+              <div
+                className={`w-7 h-7 rounded-full ${
+                  currentUser.avatarColor || 'bg-[#020C54]'
+                } text-white flex items-center justify-center font-bold text-xs shrink-0`}
+              >
+                {currentUser.nombre.slice(0, 1)}
               </div>
-            )}
-          </button>
+              {!isCollapsed && (
+                <div className="min-w-0 flex-1">
+                  <span className="font-semibold text-xs text-slate-800 block leading-tight">
+                    {currentUser.nombre}
+                  </span>
+                  <span className="text-[11px] text-indigo-700 font-medium block leading-tight">
+                    Gerencia · Solo lectura
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleNav('usuarios', 'costos')}
+              className={`w-full flex items-center rounded-lg p-2 transition-colors cursor-pointer hover:bg-slate-100 ${
+                isCollapsed ? 'justify-center' : 'gap-2.5 text-left'
+              } ${activeTab === 'usuarios' ? 'bg-slate-100 ring-1 ring-slate-300' : ''}`}
+              title="Administración de Usuarios y Permisos"
+            >
+              <div
+                className={`w-7 h-7 rounded-full ${
+                  currentUser.avatarColor || 'bg-[#020C54]'
+                } text-white flex items-center justify-center font-bold text-xs shrink-0`}
+              >
+                {currentUser.nombre.slice(0, 1)}
+              </div>
+              {!isCollapsed && (
+                <div className="min-w-0 flex-1">
+                  <span className="font-semibold text-xs text-slate-800 block leading-tight">
+                    {currentUser.nombre}
+                  </span>
+                  <span className="text-[11px] text-slate-500 block leading-tight">
+                    {currentUser.rol}
+                  </span>
+                </div>
+              )}
+            </button>
+          )}
 
           {onLogout && (
             <button
