@@ -337,3 +337,9 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Revisión: la vista anterior de MOD se conserva completa; el detalle por trabajador no se guarda (D17); `src/data/conciliacionMod2026.ts` solo mueve datos que ya existían en `ManoObraDiariaView.tsx`.
 - Archivos: `src/components/Sidebar.tsx`, `src/services/modSemanasService.ts`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
 - Pendientes: verificar en el Preview, con sesión de Supabase, la MOD de julio a noviembre contra la sincronización de Drive.
+
+## 2026-12-09 · SIP en vivo: mes del lote · Jessica (con Claude)
+- Qué cambió: `syncLiveFromSip` tomaba el mes actual cuando el botón "Sincronizar SIP en Vivo" (Sábana Master) solo enviaba las fechas; todo quedaba guardado como `2026-diciembre`. Ahora, si no llega el nombre del mes, lo toma de la fecha de inicio. No se tocó `MasterSipCore.tsx`.
+- Archivos: `api/_sipLiveHelper.js`, `docs/sigma/BITACORA.md`.
+- Cómo probar: con el túnel encendido, sincronizar julio desde la Sábana Master y verificar que se cree el lote `2026-julio`.
+- Pendientes: sincronizar junio a noviembre con el túnel de Jessica (VPN) y calibrar Materiales y Servicios contra junio (D23).
