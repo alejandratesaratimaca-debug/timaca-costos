@@ -1393,9 +1393,10 @@ export async function generateInformeExternosPPTX(
     });
 
     const pctOtros =
-      model.lamina6.totalGeneralMaterialesUsd > 0
+      (model.lamina6 as { porcentajeOtrasVoces?: number }).porcentajeOtrasVoces ??
+      (model.lamina6.totalGeneralMaterialesUsd > 0
         ? (model.lamina6.otrasVocesAcumuladasUsd / model.lamina6.totalGeneralMaterialesUsd) * 100
-        : 0;
+        : 0);
     acumRows.push([
       { text: 'Otros', options: { fill: { color: COLOR_GRAY_ROW }, align: 'left' } },
       { text: fmtVE(model.lamina6.otrasVocesAcumuladasUsd), options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },

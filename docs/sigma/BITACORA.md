@@ -492,3 +492,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/services/costosCentralService.ts (campo aditivo `ajustePorMes` y D31 en el Explorador), src/services/informeExternosDataService.ts, src/utils/exportInformeExternosSigmaPPTX.ts, docs/sigma/BITACORA.md.
 - Diferencias vs. línea base: ninguna en los totales oficiales; cambian las líneas de detalle para cuadrar con ellos.
 - Pendientes: la pantalla de Horas Máquina lee los ítems del Master y en algunos meses de Pellas no coincide con el total oficial (ya lo reporta su conciliación).
+
+### 2026-12-10 — Informe Externos: redondeo uniforme · Jessica (con Claude)
+- Qué se hizo: cada monto del informe se redondea al dólar igual que en SIGMA y cada total es la suma exacta de lo que se ve; los % de Top 80 %, Top Materiales y Prorrateo suman 100,0 %. La fila Total de la lámina de despachos ahora incluye el Ajuste del mes (Total mes + Total Ajuste).
+- Archivos: src/services/informeExternosDataService.ts, src/utils/exportInformeExternosSigmaPPTX.ts, docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: ninguna en montos; solo redondeo de presentación.
