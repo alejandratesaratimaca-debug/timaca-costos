@@ -908,6 +908,11 @@ function AppContent() {
               <ManoObraDiariaView onVolver={() => setActiveTab('dashboard')} />
             )}
 
+            {/* 3.1 MÓDULO MANO DE OBRA INTERNO (Devengo 30/31, Corte Semanal, Conciliación) */}
+            {activeTab === 'mano-obra-interna' && (
+              <ManoObraDiariaView onVolver={() => setActiveTab('mano-obra')} />
+            )}
+
             {/* 3B. MÓDULO HORAS MÁQUINA */}
             {activeTab === 'horas-maquina' && (
               <CategoriaDetalleView

@@ -359,6 +359,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       isActive: moduloActivo === 'costos' && activeTab === 'usuarios',
       onClick: () => handleNav('usuarios', 'costos'),
     },
+    {
+      id: 'mano-obra-interna',
+      label: 'MOD · Devengo y Conciliación',
+      icon: Clock,
+      isActive: moduloActivo === 'costos' && activeTab === 'mano-obra-interna',
+      onClick: () => handleNav('mano-obra-interna', 'costos', 'externos'),
+    },
   ];
 
   const renderItem = (item: NavItem) => {

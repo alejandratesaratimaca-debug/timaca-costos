@@ -533,47 +533,47 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
       )}
 
       {/* Mode Selector Tabs (Devengo 30/31 Días vs Corte Semanal vs Comparativa) */}
-      <div className="bg-white p-2 rounded-2xl border border-neutral-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-neutral-100 p-1.5 rounded-xl border border-neutral-200/80 w-full md:w-auto">
+      <div className="bg-white p-2.5 rounded-2xl border border-neutral-200 shadow-xs flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 bg-neutral-100 p-1.5 rounded-xl border border-neutral-200/80 w-full">
           <button
             onClick={() => setVistaModo('devengo')}
-            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
               vistaModo === 'devengo'
                 ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-700/50'
                 : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
             }`}
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="w-4 h-4 shrink-0" />
             <span>📅 Devengo Mensual (30 / 31 Días Exactos)</span>
           </button>
 
           <button
             onClick={() => setVistaModo('semanal')}
-            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
               vistaModo === 'semanal'
                 ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-700/50'
                 : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
             }`}
           >
-            <Clock className="w-4 h-4" />
+            <Clock className="w-4 h-4 shrink-0" />
             <span>📋 Corte Semanal RRHH (Semanas de Pago)</span>
           </button>
 
           <button
             onClick={() => setVistaModo('comparativa')}
-            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
               vistaModo === 'comparativa'
                 ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-700/50'
                 : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
             }`}
           >
-            <TableProperties className="w-4 h-4" />
+            <TableProperties className="w-4 h-4 shrink-0" />
             <span>⚖️ Conciliación & Desfases (Comparativa)</span>
           </button>
         </div>
 
         {/* Informative Badge */}
-        <div className="text-[11px] font-medium text-neutral-500 px-3 flex items-center gap-1.5">
+        <div className="text-[11px] font-medium text-neutral-600 bg-neutral-50 border border-neutral-200/60 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           <span>
             {vistaModo === 'devengo' && 'Prorrata matemática 7 días: cada mes acumula exactamente del día 01 al 30/31'}
