@@ -73,6 +73,7 @@ const SIP_TAB_IDS = new Set([
   'importar',
   'usuarios',
   'horas-maquina-anterior',
+  'mano-obra-interna',
 ]);
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -374,6 +375,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Truck,
       isActive: moduloActivo === 'costos' && activeTab === 'horas-maquina-anterior',
       onClick: () => handleNav('horas-maquina-anterior', 'costos', 'externos'),
+    },
+    {
+      id: 'mano-obra-interna',
+      label: 'MOD · Devengo y Conciliación',
+      icon: Clock,
+      isActive: moduloActivo === 'costos' && activeTab === 'mano-obra-interna',
+      onClick: () => handleNav('mano-obra-interna', 'costos', 'externos'),
     },
   ];
 

@@ -328,7 +328,13 @@ export async function syncLiveFromSip({
   }
 
   const nowParsed = parseSipDate('', true);
-  const targetMes = (mesKey || nowParsed.mes || 'diciembre').toLowerCase();
+  // Si no llega el nombre del mes (el botón de la Sábana solo envía las fechas), se toma del
+  // mes de la fecha "inicio". Antes se asumía el mes actual y todo se guardaba como diciembre.
+  const inicioParsed = inicio ? parseSipDate(String(inicio), false) : null;
+  const mesDesdeInicio = inicioParsed && inicioParsed.iso ? inicioParsed.mes : '';
+  const anoDesdeInicio = inicioParsed && inicioParsed.iso ? inicioParsed.ano : null;
+  if (!mesKey && anoDesdeInicio) ano = anoDesdeInicio;
+  const targetMes = (mesKey || mesDesdeInicio || nowParsed.mes || 'diciembre').toLowerCase();
   const targetNum = MONTH_NAME_TO_NUM[targetMes] || (nowParsed.ano === Number(ano) ? 12 : 12);
   const defaultDesde = `${ano}-${String(targetNum).padStart(2, '0')}-01`;
   const lastDayOfMonth = new Date(Date.UTC(Number(ano), targetNum, 0)).getUTCDate();
