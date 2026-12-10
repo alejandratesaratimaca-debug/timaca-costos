@@ -97,15 +97,10 @@ export const InformeInternosPreview: React.FC<Props> = ({
       {
         numero: 7,
         titulo: `Voces de Gasto – Top 80% | Mantto. Flota (OPEX) - ${model.mesNombre} ${model.anio}`,
-        subtitulo: 'Matriz por 6 tipos de equipo (Materiales, Servicios, MOD), detalle y torta',
+        subtitulo: 'Matriz por 6 tipos de equipo (Materiales y Servicios), detalle y torta',
         commentKeys: [{ key: 'lamina-7-detalle-voces', label: 'Detalle de las Principales Voces de Gasto (Flota)' }],
       },
-      {
-        numero: 8,
-        titulo: `Mantto. Equipos Móviles – OPEX: Mano de Obra Directa ${model.mesNombre} ${model.anio}`,
-        subtitulo: 'Trabajadores, HH, costo total MOD, tabla por tipo de equipo y evolutivo semanal',
-        commentKeys: [],
-      },
+      // D28: sin lámina de MOD de equipos móviles (Proyectos Internos no lleva Mano de Obra).
       {
         numero: 9,
         titulo: `Mantto. Infraestructura – OPEX ${model.mesNombre} ${model.anio}`,
@@ -126,7 +121,7 @@ export const InformeInternosPreview: React.FC<Props> = ({
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
-      {/* Navegador de las 10 láminas */}
+      {/* Navegador de las 9 láminas */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
           <button
@@ -139,7 +134,7 @@ export const InformeInternosPreview: React.FC<Props> = ({
           </button>
           <div>
             <div className="text-xs font-bold text-[#002060]">
-              Lámina {active.numero} de {slides.length} · {active.titulo}
+              Lámina {slideIdx + 1} de {slides.length} · {active.titulo}
             </div>
             <div className="text-[11px] text-slate-500">{active.subtitulo}</div>
           </div>

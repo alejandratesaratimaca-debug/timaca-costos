@@ -408,3 +408,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: Informes de Gestión (PPT) → Informe Externos / Internos → 2026, Tipo "Mes", Junio → Generar y descargar.
 - Diferencias vs. línea base (sin cifras, D17): en la prueba de junio Externos cuadra con la plantilla mes a mes (ene–jun) y por categoría en junio. Quedan para confirmar: (1) la repartición de Internos entre Infraestructura y Administración y el CAPEX de mayo difieren de la plantilla por las definiciones D24; (2) Costos Indirectos ene–abr difieren entre plantilla, Master conciliado (D16) y Hoja2 del archivo de Drive.
 - Pendientes: prueba de aceptación de junio de Internos con la plantilla.
+
+## 2026-12-09 · D28 sin MOD en Internos · Jessica (con Claude)
+- Qué cambió: el Informe de Internos ya no genera la lámina de MOD de equipos móviles (constante `INCLUIR_LAMINA_MOD_FLOTA = false`, se conserva el código); la lámina de voces de Flota solo muestra el bloque de Mano de Obra y su porción en la torta si hubiera datos. La vista previa queda en 9 láminas.
+- Archivos: `src/utils/exportInformeInternosSigmaPPTX.ts`, `src/components/InformeInternosPreview.tsx`, `src/components/InformeExternosSigmaView.tsx`, `docs/sigma/DECISIONES.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: Informes de Gestión (PPT) → Informe Internos → Junio 2026 → la vista previa muestra 9 láminas y el .pptx no trae la lámina de MOD.
+- Diferencias vs. línea base: ninguna en cifras.
+- Pendientes: ninguno.
