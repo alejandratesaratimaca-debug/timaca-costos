@@ -711,6 +711,47 @@ async function cargarPreliminarHMAnio(anio: number): Promise<PreliminarAnioCache
 // Conversión de filas fuente a RegistroHM unificado
 // ============================================================================
 
+function esActividadEquipoSinUso(actividad: string | null, descripcion: string | null): boolean {
+  const texto = stripAccents(`${actividad || ''} ${descripcion || ''}`.toUpperCase());
+  return /\b(SIN ACTIVIDAD|FUERA DE SERVICIO|STAND\s*BY|PARADO|NO UTILIZADO|SIN USO)\b/.test(texto);
+}
+
+function calcularValidacionRegistroHM(
+  totalUsd: number,
+  horas: number | null,
+  tarifaUsd: number | null,
+  actividad: string | null,
+  descripcion: string | null
+): {
+  esperadoUsd: number | null;
+  diferenciaValidacionUsd: number | null;
+  tieneDiferenciaValidacion: boolean;
+  validacionEstado: ValidacionEstadoHM;
+} {
+  if (Math.abs(totalUsd) < TOLERANCIA_VALIDACION_USD && esActividadEquipoSinUso(actividad, descripcion)) {
+    return {
+      esperadoUsd: 0,
+      diferenciaValidacionUsd: 0,
+      tieneDiferenciaValidacion: false,
+      validacionEstado: 'cuadra',
+    };
+  }
+  const esperadoUsd =
+    horas !== null && tarifaUsd !== null ? Math.round(horas * tarifaUsd * 10000) / 10000 : null;
+  const diferenciaValidacionUsd =
+    esperadoUsd !== null ? Math.round((totalUsd - esperadoUsd) * 10000) / 10000 : null;
+  const tieneDiferenciaValidacion =
+    diferenciaValidacionUsd !== null && Math.abs(diferenciaValidacionUsd) >= TOLERANCIA_VALIDACION_USD;
+  const validacionEstado: ValidacionEstadoHM =
+    esperadoUsd === null ? 'sin_datos' : tieneDiferenciaValidacion ? 'diferencia' : 'cuadra';
+  return {
+    esperadoUsd,
+    diferenciaValidacionUsd,
+    tieneDiferenciaValidacion,
+    validacionEstado,
+  };
+}
+
 function mapFilaOficialARegistro(row: any): RegistroHM {
   const anio = Number(row.anio);
   const mes = Number(row.mes);
@@ -736,13 +777,18 @@ function mapFilaOficialARegistro(row: any): RegistroHM {
       : parseTiempoTotalAHoras(row.tiempo_total);
 
   const totalUsd = Number(row.total_usd || 0);
-  const esperadoUsd = horas !== null && tarifaUsd !== null ? Math.round(horas * tarifaUsd * 10000) / 10000 : null;
-  const diferenciaValidacionUsd =
-    esperadoUsd !== null ? Math.round((totalUsd - esperadoUsd) * 10000) / 10000 : null;
-  const tieneDiferenciaValidacion =
-    diferenciaValidacionUsd !== null && Math.abs(diferenciaValidacionUsd) >= TOLERANCIA_VALIDACION_USD;
-  const validacionEstado: ValidacionEstadoHM =
-    esperadoUsd === null ? 'sin_datos' : tieneDiferenciaValidacion ? 'diferencia' : 'cuadra';
+  const {
+    esperadoUsd,
+    diferenciaValidacionUsd,
+    tieneDiferenciaValidacion,
+    validacionEstado,
+  } = calcularValidacionRegistroHM(
+    totalUsd,
+    horas,
+    tarifaUsd,
+    cleanText(row.actividad),
+    cleanText(row.descripcion)
+  );
 
   const tipoLinea = cleanText(row.tipo_linea) || 'Normal';
   const esAjuste = Boolean(row.es_ajuste) || tipoLinea === 'Ajuste';
@@ -817,14 +863,18 @@ function mapFilaPreliminarARegistro(row: any, idx: number): RegistroHM {
   const horas = horasRaw !== null ? horasRaw : parseTiempoTotalAHoras(row.tiempo_total);
 
   const totalUsd = Number(row.total_usd ?? row.monto_usd ?? 0);
-  const esperadoUsd =
-    horas !== null && tarifaUsd !== null ? Math.round(horas * tarifaUsd * 10000) / 10000 : null;
-  const diferenciaValidacionUsd =
-    esperadoUsd !== null ? Math.round((totalUsd - esperadoUsd) * 10000) / 10000 : null;
-  const tieneDiferenciaValidacion =
-    diferenciaValidacionUsd !== null && Math.abs(diferenciaValidacionUsd) >= TOLERANCIA_VALIDACION_USD;
-  const validacionEstado: ValidacionEstadoHM =
-    esperadoUsd === null ? 'sin_datos' : tieneDiferenciaValidacion ? 'diferencia' : 'cuadra';
+  const {
+    esperadoUsd,
+    diferenciaValidacionUsd,
+    tieneDiferenciaValidacion,
+    validacionEstado,
+  } = calcularValidacionRegistroHM(
+    totalUsd,
+    horas,
+    tarifaUsd,
+    cleanText(row.actividad),
+    cleanText(row.descripcion)
+  );
 
   const tipoLinea = cleanText(row.tipo_linea) || 'Normal';
   const esAjuste = Boolean(row.es_ajuste) || tipoLinea === 'Ajuste';
