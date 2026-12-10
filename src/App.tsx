@@ -56,6 +56,7 @@ const MatrizProyectosCategoriasView = lazy(() => import('./components/MatrizProy
 const MatrizProyectosAnteriorView = lazy(() => import('./components/MatrizProyectosAnteriorView').then(m => ({ default: m.MatrizProyectosAnteriorView })));
 const DesglosePartidaView = lazy(() => import('./components/DesglosePartidaView').then(m => ({ default: m.DesglosePartidaView })));
 const ManoObraDiariaView = lazy(() => import('./components/ManoObraDiariaView').then(m => ({ default: m.ManoObraDiariaView })));
+const ManoObraGerencialView = lazy(() => import('./components/ManoObraGerencialView').then(m => ({ default: m.ManoObraGerencialView })));
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
 const MasterUnificadoSipView = lazy(() => import('./components/MasterUnificadoSipView').then(m => ({ default: m.MasterUnificadoSipView })));
 const CatalogoPreciosView = lazy(() => import('./components/CatalogoPreciosView').then(m => ({ default: m.CatalogoPreciosView })));
@@ -903,9 +904,9 @@ function AppContent() {
               />
             )}
 
-            {/* 3. MÓDULO MANO DE OBRA (MOD) */}
+            {/* 3. MÓDULO MANO DE OBRA (MOD) - VISTA GERENCIAL (§7.4) */}
             {activeTab === 'mano-obra' && (
-              <ManoObraDiariaView onVolver={() => setActiveTab('dashboard')} />
+              <ManoObraGerencialView onVolver={() => setActiveTab('dashboard')} />
             )}
 
             {/* 3.1 MÓDULO MANO DE OBRA INTERNO (Devengo 30/31, Corte Semanal, Conciliación) */}
