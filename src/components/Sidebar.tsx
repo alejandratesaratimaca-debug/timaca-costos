@@ -64,6 +64,7 @@ const SIP_TAB_IDS = new Set([
   'unificada-servicios',
   'unificada-correcciones',
   'matriz-anterior',
+  'tablero-anterior',
   'internos-mod',
   'catalogo-precios',
   'internos-mdo-tabla',
@@ -304,6 +305,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: TableProperties,
       isActive: moduloActivo === 'costos' && activeTab === 'matriz-anterior',
       onClick: () => handleNav('matriz-anterior', 'costos', 'externos'),
+    },
+    {
+      id: 'tablero-anterior',
+      label: 'Tablero anterior (Resumen General)',
+      icon: LayoutDashboard,
+      isActive: moduloActivo === 'costos' && activeTab === 'tablero-anterior',
+      onClick: () => handleNav('tablero-anterior', 'costos', 'externos'),
     },
     {
       id: 'internos-mod',
