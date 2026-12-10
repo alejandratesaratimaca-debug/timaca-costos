@@ -1014,6 +1014,16 @@ export async function getHorasMaquinaData(
     }
   }
 
+  // D25: determinar qué meses preliminares tienen carga en sigma_preliminar_items ANTES de filtrar por zona
+  const mesesConCargaPreliminar = new Set<number>();
+  for (const r of registrosClasif) {
+    if (r.estadoCierre === 'preliminar') {
+      mesesConCargaPreliminar.add(r.mes);
+    }
+  }
+  const ZONAS_D25_EN_CERO = new Set<string>(ZONAS_HM_PRINCIPALES.map((z) => stripAccents(z)));
+  const esZonaD25 = Boolean(zonaFiltro && ZONAS_D25_EN_CERO.has(stripAccents(zonaFiltro)));
+
   // ==========================================================================
   // 1. Distribución mensual por tipo de equipo (12 meses del año)
   // ==========================================================================
@@ -1043,6 +1053,12 @@ export async function getHorasMaquinaData(
       }
     }
 
+    // D25: "Pendiente de carga" se decide por mes ANTES de filtrar por zona.
+    // Si el mes preliminar sí tiene carga (ej. jul–nov con Pellas) y la zona filtrada es
+    // Briquetas, PMH o Macagua/Tocoma sin filas, se muestra en 0 sin alerta.
+    const tieneCargaMes = estadoMes !== 'preliminar' || mesesConCargaPreliminar.has(mes);
+    const sinDatos = estadoMes === 'preliminar' && !tieneCargaMes;
+
     // Ajuste #1: si es mes oficial (2024–jun 2026) y los ítems no traen horas, usar sigma_oficial_mod_hm
     let horasMes: number | null = hayHorasItems ? horasItems : null;
     if (!hayHorasItems && estadoMes === 'cerrado' && puedeUsarModHm) {
@@ -1056,10 +1072,16 @@ export async function getHorasMaquinaData(
           }
         }
       }
+    } else if (
+      !hayHorasItems &&
+      estadoMes === 'preliminar' &&
+      tieneCargaMes &&
+      esZonaD25 &&
+      regsMes.length === 0
+    ) {
+      horasMes = 0;
     }
 
-    // Sin datos: en meses preliminares (jul 2026+) si no hay registros cargados en sigma_preliminar_items
-    const sinDatos = estadoMes === 'preliminar' && regsMes.length === 0;
     const etiquetaMes = sinDatos
       ? 'Pendiente de carga'
       : estadoMes === 'cerrado'
@@ -1149,6 +1171,10 @@ export async function getHorasMaquinaData(
     fuenteHoras = 'sigma_oficial_mod_hm';
   } else if (hayHorasDesdeRegistros) {
     horasAcumuladas = horasDesdeRegistros;
+    fuenteHoras = 'registros';
+  } else if (!sinDatosPeriodo && esZonaD25 && registrosPeriodo.length === 0) {
+    // D25: zonas sin archivos en Drive se muestran en 0,0 h cuando el mes tiene carga preliminar
+    horasAcumuladas = 0;
     fuenteHoras = 'registros';
   }
 
@@ -1526,13 +1552,10 @@ async function construirConciliacionContraCentral(args: {
       let nota = 'Cuadra con el servicio central.';
       if (mHM.sinDatos && sinDatosCentral) {
         nota = 'Ambos en Pendiente de carga.';
-      } else if (anio === 2026 && mHM.mes >= 7 && mHM.mes <= 10 && !cuadra) {
-        nota =
-          'Diferencia esperada bajo D22: el servicio central usa el Tablero hasta que se fusione Etapa 2B; HM lee sigma_preliminar_items.';
       } else if (mHM.sinDatos && centralUsd !== null && centralUsd > 0) {
         nota = 'Sin registros en sigma_preliminar_items para este mes (servicio central tiene monto).';
       } else if (!cuadra) {
-        nota = 'Diferencia detectada frente al servicio central (no corregida en silencio, §1.9).';
+        nota = 'Diferencia real detectada frente al servicio central bajo D23 (no corregida en silencio, §1.9).';
       }
 
       return {
@@ -1565,7 +1588,7 @@ async function construirConciliacionContraCentral(args: {
 
     const notaGeneral = cuadraPeriodo
       ? 'Los totales mensuales de Horas Máquina coinciden con el servicio central.'
-      : `Se detectaron diferencias frente al servicio central en ${mesesConDiferencia} mes(es) del período (en jul–oct 2026 es esperado mientras se fusiona la Etapa 2B por D22).`;
+      : `Se detectaron diferencias reales frente al servicio central en ${mesesConDiferencia} mes(es) del período (D23; no corregidas en silencio).`;
 
     return {
       mensual,

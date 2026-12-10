@@ -288,3 +288,15 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Diferencias vs. línea base: ninguna en fórmulas ni cifras; solo orden de lectura y avisos. Falta que Alejandra compare ene–jun 2026 contra su `LINEA_BASE.md` local en el Preview.
 - Pendientes: revisión visual en el Preview y fusión del PR hacia `reestructuracion-sigma` (nunca `main`).
 - Actualización (misma revisión): mientras se revisaba se fusionó la Etapa 2B (PR #5) en `reestructuracion-sigma`, y se volvió a fusionar en esta rama. Otra vez el único conflicto fue este archivo; quedan en orden las entradas de 6, 2B y 5B. Con D23 el servicio central ya lee Horas Máquina de julio en adelante desde `sigma_preliminar_items`, así que el panel "Ver conciliación mes a mes" debería cuadrar en jul–nov: si queda alguna diferencia, es real y se reporta. Revisar también que 5B respete D25 (HM de Briquetas, PMH y Macagua/Tocoma en 0 y sin alerta hasta que lleguen sus archivos).
+
+## 2026-12-09 · Etapa 5B (validación D23/D25 y línea base) · Alejandra
+- Qué cambió:
+  - **`horasMaquinaService.ts` (D25):** el estado `"Pendiente de carga"` en meses preliminares ahora se determina por mes *antes* de filtrar por zona. Si el mes tiene carga en `sigma_preliminar_items` (jul–nov 2026) y la zona filtrada es `Briquetas`, `PMH` o `Macagua/Tocoma` sin filas, los KPIs y la serie mensual muestran `$ 0` y `0,0 h` en estado `Preliminar (uso interno)` y sin alertas de zona faltante; `"Pendiente de carga"` queda solo para meses sin ninguna carga de HM (ej. diciembre 2026).
+  - **`horasMaquinaService.ts` (D23):** se actualizaron los mensajes de conciliación mensual para retirar la referencia desactualizada a D22 y reportar cualquier diferencia frente al servicio central como diferencia real bajo D23.
+  - **`HorasMaquinaView.tsx` (D25):** se actualizó el subtítulo del encabezado para nombrar Pellas, Briquetas, PMH y Macagua/Tocoma y aclarar que por ahora solo Pellas tiene datos en Drive (D25).
+- Archivos: `src/services/horasMaquinaService.ts`, `src/components/HorasMaquinaView.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de `etapa-5b-horas-maquina` abrir **Análisis por Categoría → Horas Máquina**; revisar ene–jun 2026 y jul–nov 2026 en `"Ver conciliación mes a mes"`; filtrar por `Briquetas`, `PMH` y `Macagua/Tocoma` en jul–nov 2026 (debe mostrar `$ 0` y `0,0 h` sin alertas) y verificar diciembre 2026 (`"Pendiente de carga"`).
+- Diferencias vs. línea base:
+  - **Ene–jun 2026:** 0 diferencias entre `sigma_oficial_items` (`Horas Máquina`) y `sigma_oficial_totales_mes` (Master conciliado D16, validado contra `datos_fuente/LINEA_BASE.md` local; solo redondeo de centavos en el acumulado semestral).
+  - **Jul–nov 2026:** 0 diferencias entre Horas Máquina y el servicio central bajo D23 (ambos leen `sigma_preliminar_items`, actualmente con registros de Pellas en jul–nov; diciembre en `"Pendiente de carga"` en ambos).
+- Pendientes: push de los ajustes a `etapa-5b-horas-maquina`, verificación visual final en Preview de Vercel y fusión del PR hacia `reestructuracion-sigma` (nunca `main`).

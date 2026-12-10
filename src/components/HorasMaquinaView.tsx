@@ -475,11 +475,11 @@ export const HorasMaquinaView: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Tabla unificada de registros de Briquetas, PMH y Macagua/Tocoma con validación{' '}
+              Tabla unificada de registros de Pellas, Briquetas, PMH y Macagua/Tocoma con validación{' '}
               <span className="font-mono font-semibold text-slate-700">
                 Total = horas × tarifa
               </span>
-              . Doble clic en un equipo para ver proyectos y registros.
+              . Por ahora solo Pellas tiene datos en Drive; Briquetas, PMH y Macagua/Tocoma se muestran en 0 hasta recibir sus archivos (D25). Doble clic en un equipo para ver proyectos y registros.
             </p>
           </div>
 
