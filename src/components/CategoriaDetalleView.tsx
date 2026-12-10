@@ -59,6 +59,7 @@ import * as XLSX from 'xlsx';
 import { DesglosePartidaView } from './DesglosePartidaView';
 import { MaterialesDirectosPiloto } from './MaterialesDirectosPiloto';
 import { HorasMaquinaView } from './HorasMaquinaView';
+import { CostosIndirectosView } from './CostosIndirectosView';
 import { REGISTROS_REALES_MANO_OBRA_AGOSTO_2026 } from '../data/realManoObraAugust2026';
 
 function toTitleCase(str: string): string {
@@ -166,6 +167,8 @@ interface CategoriaDetalleViewProps {
   onGoToHojaMotivos?: () => void;
   /** Si true, conserva la vista anterior de Horas Máquina (SIP · Uso interno, §1.1) */
   soloVistaLegacyHM?: boolean;
+  /** Si true, conserva la vista anterior de Costos Indirectos (SIP · Uso interno, §1.1) */
+  soloVistaLegacyIndirectos?: boolean;
 }
 
 export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({ 
@@ -173,7 +176,8 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
   onOpenDesglosePartida,
   onVolver,
   onGoToHojaMotivos,
-  soloVistaLegacyHM = false
+  soloVistaLegacyHM = false,
+  soloVistaLegacyIndirectos = false
 }) => {
   const { resumenMeses, salidas } = useCostos();
 
@@ -368,6 +372,12 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
       return Math.round(salidasCatActual.reduce((sum, s) => sum + s.montoTotal, 0));
     }
     if (alcanceProyectos === 'global') {
+      if (selectedCat === 'Costos Indirectos') {
+        const idx = selectedMesNum - 1;
+        if (idx >= 0 && idx < pptCatRow.meses.length) {
+          return pptCatRow.meses[idx];
+        }
+      }
       return Math.round(salidasCatActual.reduce((sum, s) => sum + s.montoTotal, 0));
     }
     const idx = selectedMesNum - 1;
@@ -388,6 +398,12 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
       return Math.round(salidasCatAnterior.reduce((sum, s) => sum + s.montoTotal, 0));
     }
     if (alcanceProyectos === 'global') {
+      if (selectedCat === 'Costos Indirectos') {
+        const idx = selectedMesNum - 2;
+        if (idx >= 0 && idx < pptCatRow.meses.length) {
+          return pptCatRow.meses[idx];
+        }
+      }
       return Math.round(salidasCatAnterior.reduce((sum, s) => sum + s.montoTotal, 0));
     }
     const idx = selectedMesNum - 2;
@@ -1412,11 +1428,13 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
         })}
       </div>
 
-      {/* Pantalla piloto Etapa 2 (Materiales Directos) y Etapa 5B (Horas Máquina §7.5) */}
+      {/* Pantalla piloto Etapa 2 (Materiales Directos), Etapa 5B (Horas Máquina §7.5) y Etapa 5C (Costos Indirectos §7.6) */}
       {selectedCat === 'Materiales Directos' ? (
         <MaterialesDirectosPiloto />
       ) : (selectedCat === 'Horas Maquina' || selectedCat === 'Horas Máquina') && !soloVistaLegacyHM ? (
         <HorasMaquinaView />
+      ) : selectedCat === 'Costos Indirectos' && !soloVistaLegacyIndirectos ? (
+        <CostosIndirectosView />
       ) : (
       <>
       {/* ========================================================================= */}

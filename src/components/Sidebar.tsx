@@ -75,6 +75,7 @@ const SIP_TAB_IDS = new Set([
   'horas-maquina-anterior',
   'mano-obra-interna',
   'informe-anterior',
+  'costos-indirectos-anterior',
 ]);
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -390,6 +391,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Presentation,
       isActive: moduloActivo === 'costos' && activeTab === 'informe-anterior',
       onClick: () => handleNav('informe-anterior', 'costos', 'externos'),
+    },
+    {
+      id: 'costos-indirectos-anterior',
+      label: 'Costos Indirectos anterior (Drive)',
+      icon: Layers,
+      isActive: moduloActivo === 'costos' && activeTab === 'costos-indirectos-anterior',
+      onClick: () => handleNav('costos-indirectos-anterior', 'costos', 'externos'),
     },
   ];
 
