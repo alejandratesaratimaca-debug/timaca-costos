@@ -182,6 +182,22 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Diferencias vs. línea base: las reportadas por Alejandra (ene–jun 0; Externos jul–oct 0 frente al Tablero actual).
 - Pendientes: Etapa 2B (Jessica). Corregir en la fuente el registro de nómina de octubre con año 2029.
 
+## 2026-12-09 · Etapa 4 · Daniela
+- Qué cambió:
+  - **Bloque 1 · Vista general de Proyectos TIMACA (`MatrizProyectosCategoriasView.tsx`):** conectada al servicio central (`costosCentralService.ts`, sin cifras escritas en código) y a `src/data/presupuestosOficiales.ts`. Incluye columnas de histórico oficial `2024`, `2025` y `Ajuste 2025` (D9, D13), `Presupuesto`, `Acumulado histórico` desde el inicio del proyecto (incluyendo 2024), `Ejecutado período` y `% Consumo`, ordenada de mayor a menor, con culminados en gris y consumo `> 100 %` en rojo. Proyectos sin presupuesto muestran `"Sin presupuesto cargado"`. Filtros de Estado (`En ejecución` / `Culminado`), Cliente y buscador integrados con `FiltrosGlobalesContext`. Doble clic en fila abre la ficha; doble clic en cualquier total abre `ExploradorDetalle` ordenado de mayor a menor. Etiquetas `"Cerrado · Master Oficial"`, `"Preliminar (uso interno)"` (julio+) y `"Pendiente de carga"` en meses sin datos.
+  - **Bloque 2 · Ficha del proyecto (`ProyectosView.tsx` y `src/components/proyectos/*`):** en modo `"5 Rubros"` (por defecto) lee el servicio central con las 5 categorías oficiales (corrigiendo `TTE-C-0706` y similares que antes sumaban solo vales SIP), conservando el selector `"5 Rubros / Compras SIP"` (§7.2). Los 4 KPIs son exactamente `Costo Total Ejecutado`, `Mano de Obra (MOD)`, `Materiales Directos` y `Presupuesto Histórico` (con `% de consumo` y en rojo si pasa de `100 %`, o `"Sin presupuesto cargado"`). Incluye evolutivo mensual, distribución en 5 rubros y tabla `Rubro × Meses` (con línea `Ajuste` D13 y `"Pendiente de carga"` en meses sin datos), con doble clic en cualquier total abriendo `ExploradorDetalle`. Se corrigieron los `"%%"` duplicados y textos truncados (§13).
+- Archivos: `src/components/MatrizProyectosCategoriasView.tsx`, `src/components/ProyectosView.tsx`, `src/components/proyectos/ProyectosKpiGrid.tsx`, `src/components/proyectos/ProyectosHeader.tsx`, `src/components/proyectos/ProyectosEvolutivoChart.tsx`, `src/components/proyectos/ProyectosCategoriasBreakdown.tsx`, `src/components/proyectos/proyectosTypes.ts`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: iniciar sesión con Supabase Auth en el Preview de Vercel de la rama `etapa-4-proyectos-timaca`, abrir **Proyectos TIMACA** (vista general y ficha de proyecto, ej. `TTE-C-0706`), probar filtros de año (2024, 2025, 2026), meses cerrados (junio 2026), preliminares (julio–octubre 2026) y sin datos (noviembre–diciembre 2026 `"Pendiente de carga"`), y hacer doble clic en totales para abrir el Explorador de Detalle.
+- Diferencias vs. línea base: consume directamente `costosCentralService.ts` sin alterar fórmulas ni datos (0 diferencias respecto a lo entregado por el servicio central en Etapa 2). En el cruce de presupuestos (`presupuestosOficiales.ts`): 77 entradas (22 con presupuesto `> 0`, 55 en `0`); 0 presupuestos sin código coincidente; 32 cuentas con gasto en 2026 sin presupuesto cargado (`> 0`).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`). Cargar en `presupuestosOficiales.ts` los presupuestos faltantes de las cuentas activas que hoy muestran `"Sin presupuesto cargado"`.
+
+## 2026-12-09 · Etapa 4 (revisión) · Jessica (con Claude)
+- Qué cambió: la vista nueva de Proyectos TIMACA reemplazó la Matriz anterior y se perdían funciones (Imprimir lámina oficial, Excel con motivos, Vista por categoría, Auditoría contra Modelo Estrella). Para no borrar funcionalidades (§1.1), la vista anterior se conserva sin cambios en `src/components/MatrizProyectosAnteriorView.tsx` y se abre desde SIP · Uso interno → "Matriz anterior (lámina e impresión)" (pestaña `matriz-anterior`).
+- Archivos: `src/components/MatrizProyectosAnteriorView.tsx` (nuevo), `src/App.tsx` (lazy import y bloque `matriz-anterior`), `src/components/Sidebar.tsx` (entrada en SIP · Uso interno), `docs/sigma/BITACORA.md`.
+- Cómo probar: SIP · Uso interno → Matriz anterior (lámina e impresión).
+- Diferencias vs. línea base: ninguna; es la misma vista de antes.
+- Pendientes: presupuestos faltantes de 32 cuentas con gasto en 2026 (4 no existen en `presupuestosOficiales.ts` y 28 están en 0). Los define Jessica.
+
 
 ## 2026-12-09 · Etapa 3 · Alejandra
 - Qué cambió:
@@ -193,3 +209,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: abrir el Preview de Vercel de `etapa-3-resumen-tablero`; probar **Resumen TIMACA** (5 KPIs, evolución apilable, distribución, tabla lámina 2, Panel de alertas y doble clic al Explorador) y **Tablero Ejecutivo** (6 KPIs, doble clic en categorías y en celdas de la tabla dinámica Proyecto × Categoría, Top 80 % de proyectos y voces de gasto, botón `"Proyectos TIMACA"` y meses nov–dic 2026 como `"Pendiente de carga"`).
 - Diferencias vs. línea base: 0 diferencias (se consumen exclusivamente `getCostos()` y `getDetalleExplorador()` de la Etapa 2 sin modificar fórmulas ni cifras; ene–jun 2026 coincide con `datos_fuente/LINEA_BASE.md` §12 y jul–oct 2026 con `LINEA_BASE.md` §2 por D22).
 - Pendientes: push de la rama `etapa-3-resumen-tablero` desde PowerShell (por autenticación interactiva de Git en terminal), abrir PR hacia `reestructuracion-sigma` y conectar `sigma_preliminar_alertas` en `PanelAlertasSigma.tsx` cuando se fusione la Etapa 2B.
+
+## 2026-12-09 · Etapa 3 (revisión) · Jessica (con Claude)
+- Qué cambió: el Tablero Ejecutivo nuevo reemplazó al `DashboardView` anterior (Resumen General), que tenía accesos a Informe, Importar, Mano de Obra, Categorías, Meses y Semanas. Para no borrar funcionalidades (§1.1), se conserva completo en SIP · Uso interno → "Tablero anterior (Resumen General)" (pestaña `tablero-anterior`). Se fusionó `reestructuracion-sigma` (Etapa 4) en la rama de la Etapa 3.
+- Archivos: `src/App.tsx` (bloque `tablero-anterior`), `src/components/Sidebar.tsx` (entrada en SIP · Uso interno), `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: SIP · Uso interno → Tablero anterior (Resumen General).
+- Diferencias vs. línea base: ninguna; es la misma vista de antes.
+- Pendientes: conectar `sigma_preliminar_alertas` en el Panel de alertas cuando se fusione la Etapa 2B.

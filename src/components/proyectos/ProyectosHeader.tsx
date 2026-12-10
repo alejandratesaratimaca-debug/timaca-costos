@@ -16,7 +16,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { SipCuentaSummary } from '../../services/sipDataService';
-import { safeFormatUSD } from '../../utils/numericHelpers';
+import { formatPorcentajeVE, formatUSDVE } from '../../utils/formato';
 
 interface ProyectosHeaderProps {
   onVolver?: () => void;
@@ -32,6 +32,7 @@ interface ProyectosHeaderProps {
   isRefreshing: boolean;
   onExportExcel: () => void;
   mesLabel?: string;
+  etiquetaEstado?: string;
 }
 
 export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
@@ -47,7 +48,8 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
   onRefresh,
   isRefreshing,
   onExportExcel,
-  mesLabel
+  mesLabel,
+  etiquetaEstado,
 }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
@@ -126,12 +128,17 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
 
           {/* Main Title */}
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-base sm:text-lg font-black tracking-tight text-white truncate">
-              {activeCuenta?.proyectoCorto || 'Proyectos Externos'}
+            <h1 className="text-base sm:text-lg font-black tracking-tight text-white">
+              {activeCuenta?.proyectoCorto || 'Proyectos TIMACA'}
             </h1>
             <span className="font-mono text-xs font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-700/60 shrink-0 hidden sm:inline-block">
               {activeCuenta?.codigo || 'TTE-C'}
             </span>
+            {etiquetaEstado && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-amber-200 border border-white/15 shrink-0 hidden md:inline-block">
+                {etiquetaEstado}
+              </span>
+            )}
           </div>
         </div>
 
@@ -160,8 +167,8 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
           )}
 
           {/* User Avatar */}
-          <div className="w-8 h-8 rounded-full bg-blue-600 border-2 border-white/20 flex items-center justify-center text-white font-bold text-xs shadow-xs" title="Alejandra Tesara · Auditoría">
-            AT
+          <div className="w-8 h-8 rounded-full bg-blue-600 border-2 border-white/20 flex items-center justify-center text-white font-bold text-[10px] shadow-xs" title="SIGMA · Proyectos TIMACA">
+            PROY
           </div>
         </div>
       </div>
@@ -192,7 +199,7 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
                   </span>
                 </div>
                 <span className="text-[10px] text-slate-500 font-mono block">
-                  {activeCuenta?.cliente} · {safeFormatUSD(activeCuenta?.totalMonto || 0, false)}
+                  {activeCuenta?.cliente} · {formatUSDVE(activeCuenta?.totalMonto || 0, false)}
                 </span>
               </div>
             </div>
@@ -261,10 +268,10 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
 
                       <div className="text-right shrink-0 pl-2">
                         <span className={`font-mono font-bold block ${isSelected ? 'text-white' : 'text-slate-900'}`}>
-                          {safeFormatUSD(c.totalMonto, false)}
+                          {formatUSDVE(c.totalMonto, false)}
                         </span>
                         <span className={`text-[10px] ${isSelected ? 'text-blue-200' : 'text-slate-400'}`}>
-                          {c.porcentaje}% · {c.salidasCount} mov.
+                          {formatPorcentajeVE(c.porcentaje, 1)}{c.salidasCount > 0 ? ` · ${c.salidasCount} mov.` : ''}
                         </span>
                       </div>
                     </div>
@@ -288,7 +295,7 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>5 Rubros ($12.05M)</span>
+              <span>5 Rubros</span>
             </button>
             <button
               onClick={() => setDataMode('sip_compras')}
@@ -299,32 +306,41 @@ export const ProyectosHeader: React.FC<ProyectosHeaderProps> = ({
               }`}
             >
               <Boxes className="w-3.5 h-3.5" />
-              <span>Compras SIP ($4.95M)</span>
+              <span>Compras SIP</span>
             </button>
           </div>
 
-          {/* Period Selector */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
-            <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <select
-              value={selectedMesNum}
-              onChange={(e) => setSelectedMesNum(Number(e.target.value))}
-              className="text-xs font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
-            >
-              <option value={0}>Año 2026 (Consolidado)</option>
-              <option value={11}>Noviembre 2026 (En Curso / Hoy)</option>
-              <option value={10}>Octubre 2026</option>
-              <option value={9}>Septiembre 2026</option>
-              <option value={8}>Agosto 2026</option>
-              <option value={7}>Julio 2026</option>
-              <option value={6}>Junio 2026</option>
-              <option value={5}>Mayo 2026</option>
-              <option value={4}>Abril 2026</option>
-              <option value={3}>Marzo 2026</option>
-              <option value={2}>Febrero 2026</option>
-              <option value={1}>Enero 2026</option>
-            </select>
-          </div>
+          {/* Period Selector (solo en Compras SIP; en 5 Rubros manda el filtro global) */}
+          {dataMode === 'sip_compras' ? (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <select
+                value={selectedMesNum}
+                onChange={(e) => setSelectedMesNum(Number(e.target.value))}
+                className="text-xs font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+              >
+                <option value={0}>Año 2026 (Consolidado)</option>
+                <option value={11}>Noviembre 2026 (En Curso / Hoy)</option>
+                <option value={10}>Octubre 2026</option>
+                <option value={9}>Septiembre 2026</option>
+                <option value={8}>Agosto 2026</option>
+                <option value={7}>Julio 2026</option>
+                <option value={6}>Junio 2026</option>
+                <option value={5}>Mayo 2026</option>
+                <option value={4}>Abril 2026</option>
+                <option value={3}>Marzo 2026</option>
+                <option value={2}>Febrero 2026</option>
+                <option value={1}>Enero 2026</option>
+              </select>
+            </div>
+          ) : (
+            mesLabel && (
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>{mesLabel}</span>
+              </div>
+            )
+          )}
 
           {/* Refresh SIP */}
           <button
