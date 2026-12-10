@@ -38,6 +38,7 @@ interface ManoObraGerencialViewProps {
   onVolver?: () => void;
   onAbrirValidadorNomina?: () => void;
   renderValidadorModal?: (isOpen: boolean, onClose: () => void) => React.ReactNode;
+  soloLectura?: boolean;
 }
 
 interface FilaProyectoMod {
@@ -54,6 +55,7 @@ interface FilaProyectoMod {
 export const ManoObraGerencialView: React.FC<ManoObraGerencialViewProps> = ({
   onVolver,
   renderValidadorModal,
+  soloLectura = false,
 }) => {
   const { filtros } = useFiltrosGlobales();
 
@@ -295,15 +297,17 @@ export const ManoObraGerencialView: React.FC<ManoObraGerencialViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => setValidadorOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Subir Nómina Semanal (.xlsx)
-          </button>
-        </div>
+        {!soloLectura && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => setValidadorOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              Subir Nómina Semanal (.xlsx)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Avisos del servicio central */}

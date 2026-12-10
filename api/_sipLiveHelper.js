@@ -304,7 +304,8 @@ export async function syncLiveFromSip({
   ano = 2026,
   proyectosMeta = [],
   requestedBy = 'Vercel En Vivo',
-  append = false
+  append = false,
+  parte = null
 }) {
   const sipUser = String(process.env.SIP_USER || '').trim();
   const sipPass = String(process.env.SIP_PASS || '').replace(/^[\s\u00a0]+|[\s\u00a0]+$/g, '');
@@ -741,7 +742,19 @@ export async function syncLiveFromSip({
   comprasList.length = 0;
 
   const syncedAt = new Date().toISOString();
-  const batchKey = `${ano}-${targetMes}`;
+  // parte = 2, 3…: el mes se guarda en lotes separados (2026-septiembre-p2) porque un solo registro
+  // muy grande supera el tiempo máximo de Supabase. Los lectores suman todos los lotes del mes.
+  const parteNum = Number(parte) > 1 ? Math.floor(Number(parte)) : null;
+  const batchKey = parteNum ? `${ano}-${targetMes}-p${parteNum}` : `${ano}-${targetMes}`;
+  if (!parteNum && !append) {
+    // Sincronización completa del mes: se borran las partes extra que hubiera de antes para no duplicar.
+    try {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=like.${encodeURIComponent(`${ano}-${targetMes}-p`)}*`,
+        { method: 'DELETE', headers: supabaseHeaders({ Prefer: 'return=minimal' }), signal: AbortSignal.timeout(10000) }
+      );
+    } catch {}
+  }
 
   // Meses grandes se piden por partes (append = true): se suman al lote del mes ya guardado,
   // sin duplicar registros, para que siga habiendo un solo lote por mes.
@@ -751,7 +764,7 @@ export async function syncLiveFromSip({
     try {
       const prevResp = await fetch(
         `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=eq.${encodeURIComponent(batchKey)}&select=desde,hasta,master_items,consumos_items,compras_items&limit=1`,
-        { headers: supabaseHeaders(), signal: AbortSignal.timeout(15000) }
+        { headers: supabaseHeaders(), signal: AbortSignal.timeout(25000) }
       );
       const prevRows = prevResp.ok ? await prevResp.json() : [];
       const prev = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
@@ -804,7 +817,7 @@ export async function syncLiveFromSip({
     method: 'POST',
     headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
     body: JSON.stringify(batchPayload),
-    signal: AbortSignal.timeout(15000)
+    signal: AbortSignal.timeout(append ? 28000 : 15000)
   });
 
   if (normalizedCuentasSip.length > 0) {

@@ -3,6 +3,7 @@ import { UsuarioSistema, USUARIOS_INICIALES_TIMACA } from '../types/usuarios';
 import { SuiteModulo } from '../types/suite';
 import { TimacaLogo } from './TimacaLogo';
 import { iniciarSesion } from '../lib/auth';
+import { supabase } from '../lib/supabaseClient';
 import { 
   Lock, 
   User, 
@@ -161,6 +162,31 @@ export const LoginPortadaView: React.FC<LoginPortadaViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [recordarSesion, setRecordarSesion] = useState(true);
+  const [avisoRecuperar, setAvisoRecuperar] = useState<string | null>(null);
+
+  // "¿Olvidaste tu clave?": Supabase envía un correo con un enlace para crear una clave nueva.
+  const recuperarClave = async () => {
+    setErrorMsg(null);
+    setAvisoRecuperar(null);
+    let correo = identificador.trim().toLowerCase();
+    if (!correo) {
+      setErrorMsg('Escribe primero tu correo y luego haz clic en "¿Olvidaste tu clave?".');
+      return;
+    }
+    if (!correo.includes('@')) correo = `${correo}@timaca.com.ve`;
+    if (!supabase) {
+      setErrorMsg('No se pudo conectar con el servidor de claves.');
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(correo, {
+      redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+    });
+    if (error) {
+      setErrorMsg(`No se pudo enviar el correo: ${error.message}`);
+      return;
+    }
+    setAvisoRecuperar(`Te enviamos un correo a ${correo}. Ábrelo y haz clic en el enlace para crear tu clave nueva.`);
+  };
 
   // Reloj y fecha en vivo (Venezuela)
   const [currentDateTime, setCurrentDateTime] = useState(new Date());
@@ -448,10 +474,20 @@ export const LoginPortadaView: React.FC<LoginPortadaViewProps> = ({
                     />
                     <span>Mantener sesión iniciada</span>
                   </label>
-                  <span className="text-xs text-slate-500 font-medium cursor-help hover:text-blue-600" title="Contacta a Sistemas para restablecer credenciales">
+                  <button
+                    type="button"
+                    onClick={recuperarClave}
+                    className="text-xs text-slate-500 font-medium hover:text-blue-600 underline-offset-2 hover:underline"
+                    title="Te llega un correo para crear una clave nueva"
+                  >
                     ¿Olvidaste tu clave?
-                  </span>
+                  </button>
                 </div>
+                {avisoRecuperar && (
+                  <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                    {avisoRecuperar}
+                  </p>
+                )}
 
                 {/* Botón de Ingreso Dinámico según Departamento */}
                 <button

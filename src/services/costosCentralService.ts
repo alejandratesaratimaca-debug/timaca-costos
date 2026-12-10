@@ -106,6 +106,8 @@ export interface ResumenMesSerie {
   ajusteUsd: number;
   totalConAjusteUsd: number;
   porCategoria: Record<CategoriaOficial, number>;
+  /** Categorías de Externos que ese mes siguen "Pendiente de carga" (D23: Materiales/Servicios desde noviembre). */
+  categoriasPendientes?: CategoriaOficial[];
 }
 
 export interface ComparacionLineaBaseMes {
@@ -1229,7 +1231,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     // Decisión por categoría (nunca por mes completo):
     // - Para MOD, Horas Máquina y Costos Indirectos: si hay datos de ESA categoría en `sigma_preliminar_*`, se usan.
     //   Si no hay datos de esa categoría: en jul–oct se usa el Tablero (D22); desde noviembre queda "Pendiente de carga" (nunca 0).
-    // - Materiales Directos y Servicios Directos conservan D22 en jul–oct y "Pendiente de carga" desde nov hasta calibrar SIP en vivo.
+    // - Materiales Directos y Servicios Directos conservan D22 en jul–oct; desde nov salen del SIP en vivo (D31).
     if (incluyeExternos) {
       const conSesion = await tieneSesionSupabase();
       const [prelimModRows, prelimItemRows] = conSesion
@@ -1262,8 +1264,13 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
           }
         }
 
-        // (ii) Horas Máquina y Costos Indirectos desde `sigma_preliminar_items` (por separado)
-        for (const catItem of ['Horas Máquina', 'Costos Indirectos'] as CategoriaOficial[]) {
+        // (ii) Horas Máquina y Costos Indirectos desde `sigma_preliminar_items` (por separado).
+        // D31: desde noviembre 2026, Materiales y Servicios salen del SIP en vivo (preliminar) hasta que llegue el cierre.
+        const catsItems: CategoriaOficial[] =
+          mes >= 11
+            ? ['Materiales Directos', 'Servicios Directos', 'Horas Máquina', 'Costos Indirectos']
+            : ['Horas Máquina', 'Costos Indirectos'];
+        for (const catItem of catsItems) {
           const rowsCat = prelimItemRows.filter(
             (r) =>
               r.mes === mes &&
@@ -1348,6 +1355,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
           }
         } else if (mes >= 11 && esMesConsultado) {
           const mesInfo = MESES_SIGMA.find((x) => x.num === mes);
+          if (sMes) sMes.categoriasPendientes = [...categoriasParaFallback];
           for (const cat of categoriasParaFallback) {
             categoriasPendientes.add(cat);
             advertencias.push(`${cat} (${mesInfo?.nombre || mes} ${params.anio}): Pendiente de carga.`);
@@ -1441,8 +1449,11 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
   const totalAnteriorUsd = hasMesPrev
     ? round2(CATEGORIAS_OFICIALES.reduce((acc, c) => acc + catAnterior[c], 0))
     : null;
+  // Si en el período hay categorías de Externos pendientes de carga, el total está incompleto:
+  // no se calcula variación (compararía un mes parcial contra uno completo).
+  const hayPendientesExternos = Array.from(categoriasPendientes).some((c) => !categoriasConDatosPrelim.has(c));
   const variacionTotalPct =
-    totalAnteriorUsd !== null && totalAnteriorUsd > 0
+    !hayPendientesExternos && totalAnteriorUsd !== null && totalAnteriorUsd > 0
       ? ((totalMesUsd - totalAnteriorUsd) / totalAnteriorUsd) * 100
       : null;
 
@@ -1450,7 +1461,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     const valMes = round2(catNormal[cat]);
     const valAj = round2(catAjuste[cat]);
     const valAnt = hasMesPrev ? round2(catAnterior[cat]) : null;
-    const varPct = valAnt !== null && valAnt > 0 ? ((valMes - valAnt) / valAnt) * 100 : null;
+    const catIncompleta = categoriasPendientes.has(cat) && !categoriasConDatosPrelim.has(cat);
+    const varPct = !catIncompleta && valAnt !== null && valAnt > 0 ? ((valMes - valAnt) / valAnt) * 100 : null;
 
     let lbSec2: number | null = null;
     if (
@@ -1731,6 +1743,89 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
           if (!incluirAjustes && r.tipoLinea === 'Ajuste') continue;
           registros.push(r);
         }
+      }
+    }
+  }
+
+  // Cierre oficial (D22): en julio–octubre 2026 Materiales y Servicios de Externos son los montos de la
+  // presentación de cierre, que salieron del análisis y de corregir imputaciones. Cada proyecto se lleva a su
+  // monto oficial con una línea de corrección dentro del mismo proyecto (los vales del SIP quedan como detalle).
+  if (
+    filtros.anio === 2026 &&
+    (categoria === 'Materiales Directos' || categoria === 'Servicios Directos') &&
+    (filtros.clasificacion === 'externos' || filtros.clasificacion === 'todas')
+  ) {
+    const claveMatriz = categoria === 'Materiales Directos' ? 'Materiales Directos' : 'Servicios';
+    for (const mes of mesesPrelim) {
+      if (mes < 7 || mes > 10) continue;
+      const sMesOrigen = resumenOrigen.serieMensual.find((x) => x.mes === mes);
+      if (!sMesOrigen || sMesOrigen.sinDatos) continue;
+      const info = MESES_SIGMA.find((x) => x.num === mes);
+      const fechaFin = `2026-${String(mes).padStart(2, '0')}-${String(new Date(Date.UTC(2026, mes, 0)).getUTCDate()).padStart(2, '0')}`;
+      const lineaCierre = (cuentaAux: string, monto: number, voz: string, descripcion: string) =>
+        registros.push({
+          id: `CIERRE-${mes}-${categoria}-${cuentaAux}`,
+          fecha: fechaFin,
+          mes,
+          documento: `CIERRE ${String(info?.nombre || mes).toUpperCase()}`,
+          pedido: null,
+          cuentaAux,
+          proyectoNombre: getNombreProyecto(cuentaAux),
+          categoria,
+          vozGasto: voz,
+          codigo: null,
+          descripcion,
+          unidad: null,
+          cantidad: null,
+          precioUnitarioUsd: null,
+          totalUsd: round2(monto),
+          tipoLinea: 'Normal',
+          origen: 'Presentación de cierre (D22)',
+          motivo: 'Análisis de cierre y corrección de imputaciones',
+          semana: null,
+          equipo: null,
+          tipoEquipo: null,
+        });
+
+      // Monto oficial por proyecto (matriz de la presentación) frente a lo que traen los vales
+      const detallePorProyecto = new Map<string, number>();
+      for (const r of registros) {
+        if (r.mes !== mes || r.tipoLinea === 'Ajuste') continue;
+        detallePorProyecto.set(r.cuentaAux, (detallePorProyecto.get(r.cuentaAux) || 0) + (Number(r.totalUsd) || 0));
+      }
+      const oficialPorProyecto = new Map<string, number>();
+      for (const proj of Object.values(MATRIZ_REAL_PROYECTOS_MENSUAL_2026)) {
+        if (proyectosSet && !proyectosSet.has(proj.cuentaAuxiliar)) continue;
+        const v = Number(proj.byCategoriaMes?.[mes - 1]?.[claveMatriz] || 0);
+        if (v !== 0) oficialPorProyecto.set(proj.cuentaAuxiliar, v);
+      }
+      const cuentas = new Set<string>([...oficialPorProyecto.keys(), ...detallePorProyecto.keys()]);
+      for (const cta of cuentas) {
+        if (!cta.startsWith('TTE-C-')) continue;
+        const dif = (oficialPorProyecto.get(cta) || 0) - (detallePorProyecto.get(cta) || 0);
+        if (Math.abs(dif) < 1) continue;
+        lineaCierre(
+          cta,
+          dif,
+          'Corrección de imputación (cierre)',
+          `Correcciones de imputación del análisis de cierre de ${info?.nombre || mes}: lleva el proyecto al monto de la presentación oficial`
+        );
+      }
+
+      // Si el cuadro por categoría de la presentación no suma lo mismo que su matriz por proyecto,
+      // la diferencia queda en una línea propia (no se reparte a ningún proyecto).
+      const totalDetalleMes = registros
+        .filter((r) => r.mes === mes && r.tipoLinea !== 'Ajuste')
+        .reduce((acc, r) => acc + (Number(r.totalUsd) || 0), 0);
+      const oficialMes = Number(sMesOrigen.porCategoria[categoria] || 0);
+      const residual = round2(oficialMes - totalDetalleMes);
+      if (!proyectosSet && Math.abs(residual) >= 1) {
+        lineaCierre(
+          'CIERRE-CATEGORIA',
+          residual,
+          'Diferencia cuadro por categoría vs. matriz por proyecto',
+          `En la presentación de ${info?.nombre || mes}, el total de ${categoria} del cuadro por categoría no coincide con la suma de su matriz por proyecto`
+        );
       }
     }
   }

@@ -1134,23 +1134,47 @@ export async function runPreliminarSync({
       }
 
       // 4b. Materiales y Servicios desde SIP en vivo (costos_sip_live_batches)
-      const liveBatches = await getLiveBatches({ ano: 2026 });
+      // Primero solo los datos generales de cada lote (son livianos); el contenido de cada mes se baja
+      // después y solo si cambió, porque leer todos los lotes juntos supera el tiempo disponible.
+      const liveMeta = await supaFetch('costos_sip_live_batches?ano=eq.2026&select=batch_key,mes,synced_at,stats&order=synced_at.desc', { signal: AbortSignal.timeout(20000) });
       const sipBatchesByMes = new Map();
-      for (const b of liveBatches || []) {
+      for (const b of liveMeta || []) {
         if (String(b.batch_key || '').startsWith('drive-')) continue;
         const mesName = String(b.mes || '').toLowerCase().trim();
         const mesNum = MESES_ES.indexOf(mesName);
         if (mesNum >= 7) {
-          sipBatchesByMes.set(mesNum, b);
+          // Un mes grande puede venir en varios lotes (2026-septiembre y 2026-septiembre-p2): se suman.
+          const prev = sipBatchesByMes.get(mesNum);
+          const totalMaster = Number(b?.stats?.total_master || 0);
+          if (!prev) {
+            sipBatchesByMes.set(mesNum, { keys: [b.batch_key], totalMaster, _firma: String(b.synced_at || '') });
+          } else {
+            prev.keys.push(b.batch_key);
+            prev.totalMaster += totalMaster;
+            prev._firma = [prev._firma, String(b.synced_at || '')].sort().join('|');
+          }
         }
       }
+      const leerMasterItems = async (keys) => {
+        const out = [];
+        for (const k of keys) {
+          const rows = await supaFetch(
+            `costos_sip_live_batches?batch_key=eq.${encodeURIComponent(k)}&select=master_items&limit=1`,
+            { signal: AbortSignal.timeout(30000) }
+          );
+          const arr = Array.isArray(rows) && rows[0] && Array.isArray(rows[0].master_items) ? rows[0].master_items : [];
+          out.push(...arr);
+        }
+        return out;
+      };
 
+      const sipMesesPendientes = [];
       const globalAlerts = [];
       const limitMes = Math.min(currentMonth, 11);
 
       for (let mes = 7; mes <= Math.max(limitMes, 11); mes++) {
         const sipBatch = sipBatchesByMes.get(mes);
-        if (!sipBatch || !Array.isArray(sipBatch.master_items) || sipBatch.master_items.length === 0) {
+        if (!sipBatch || sipBatch.totalMaster === 0) {
           globalAlerts.push({
             carga_id: cargaId,
             anio: 2026,
@@ -1164,10 +1188,14 @@ export async function runPreliminarSync({
         } else {
           const vId = `sip-live-2026-${String(mes).padStart(2, '0')}`;
           const prev = existingMap.get(vId);
-          const sig = String(sipBatch.synced_at || '');
-          if (force || !prev || prev.fecha_modificacion !== sig) {
+          const sig = String(sipBatch._firma || sipBatch.synced_at || '');
+          if ((force || !prev || prev.fecha_modificacion !== sig) && Date.now() - inicioMs > 30000) {
+            // Sin tiempo en esta llamada: el mes queda para la siguiente (Apps Script cada 10 min o el botón).
+            sipMesesPendientes.push(mes);
+          } else if (force || !prev || prev.fecha_modificacion !== sig) {
+            const masterItemsMes = await leerMasterItems(sipBatch.keys);
             const { items: sipItems, alerts: sipAlerts } = normalizeSipMasterItems(
-              sipBatch.master_items,
+              masterItemsMes,
               vId,
               `SIP en vivo (${MESES_ES[mes]} 2026)`,
               currentMaxYear

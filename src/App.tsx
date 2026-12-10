@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { RecuperarClaveModal } from './components/RecuperarClaveModal';
 import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
 import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
@@ -12,11 +13,16 @@ import { ExploradorDetalle } from './components/ExploradorDetalle';
 import { limpiarCacheCostosCentral } from './services/costosCentralService';
 import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, SIP_TAB_IDS } from './components/Sidebar';
 import { LoginPortadaView } from './components/LoginPortadaView';
 import { VersionUpdateNotifier } from './components/VersionUpdateNotifier';
 import { SalidaCosto } from './types/costos';
-import { UsuarioSistema, USUARIOS_INICIALES_TIMACA } from './types/usuarios';
+import {
+  UsuarioSistema,
+  USUARIOS_INICIALES_TIMACA,
+  esRolGerencia,
+  puedeActivarVistaGerencia,
+} from './types/usuarios';
 import { SuiteModulo } from './types/suite';
 import { 
   FolderCheck, 
@@ -30,7 +36,9 @@ import {
   Layers,
   FileText,
   DollarSign,
-  Clock
+  Clock,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { restaurarSesion, cerrarSesion } from './lib/auth';
 import {
@@ -161,6 +169,7 @@ const ACTIVE_CAT_STORAGE_KEY = 'TIMACA_ACTIVE_CAT_NAV';
 const ACTIVE_PARTIDA_STORAGE_KEY = 'TIMACA_ACTIVE_PARTIDA_NAV';
 const ENTORNO_STORAGE_KEY = 'TIMACA_ENTORNO_ACTIVO';
 const MODULO_STORAGE_KEY = 'TIMACA_MODULO_SUITE_ACTIVO';
+const VISTA_GERENCIA_STORAGE_KEY = 'TIMACA_VISTA_COMO_GERENCIA_V1';
 
 function AppContent() {
   const { filtros } = useFiltrosGlobales();
@@ -202,6 +211,30 @@ function AppContent() {
     return false;
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Modo «Ver como Gerencia» (D20): disponible para rol Administrador o permiso canViewAsGerencia.
+  // Se persiste solo en sessionStorage para no alterar el rol real del usuario.
+  const [vistaComoGerencia, setVistaComoGerencia] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(VISTA_GERENCIA_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleVistaGerencia = () => {
+    setVistaComoGerencia((prev) => {
+      const next = !prev;
+      try {
+        if (next) {
+          sessionStorage.setItem(VISTA_GERENCIA_STORAGE_KEY, '1');
+        } else {
+          sessionStorage.removeItem(VISTA_GERENCIA_STORAGE_KEY);
+        }
+      } catch {}
+      return next;
+    });
+  };
 
   const handleToggleSidebarCollapsed = (collapsed: boolean) => {
     localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', String(collapsed));
@@ -454,13 +487,38 @@ function AppContent() {
 
     if (targetTab) {
       setActiveTab(targetTab);
+    } else if (esRolGerencia(user)) {
+      setEntornoActivoState('externos');
+      localStorage.setItem(ENTORNO_STORAGE_KEY, 'externos');
+      setActiveTab('resumen-timaca');
     } else if (chosenModulo === 'costos') {
       setActiveTab(chosen === 'internos' ? 'internos-dashboard' : 'dashboard');
     }
   };
 
+  const esGerenciaReal = esRolGerencia(currentUser);
+  const puedeVerComoGerencia = puedeActivarVistaGerencia(currentUser);
+  const modoGerenciaActivo = esGerenciaReal || (puedeVerComoGerencia && vistaComoGerencia);
+
+  // Salvaguarda §9.3: en rol Gerencia (real o simulado) se ocultan y bloquean las rutas de SIP · Uso interno y modales de escritura
+  useEffect(() => {
+    if (!modoGerenciaActivo) return;
+    if (moduloActivo !== 'costos') {
+      setModuloActivoState('costos');
+      localStorage.setItem(MODULO_STORAGE_KEY, 'costos');
+    }
+    if (SIP_TAB_IDS.has(activeTab)) {
+      setEntornoActivoState('externos');
+      localStorage.setItem(ENTORNO_STORAGE_KEY, 'externos');
+      setActiveTab('resumen-timaca');
+    }
+    if (isFormOpen) setIsFormOpen(false);
+    if (isImportOpen) setIsImportOpen(false);
+  }, [modoGerenciaActivo, moduloActivo, activeTab, isFormOpen, isImportOpen]);
+
   // Salvaguarda: Bloquear acceso a internos si el usuario tiene ámbito restringido a externos
   useEffect(() => {
+    if (modoGerenciaActivo) return;
     if (currentUser?.permisos?.ambitoEdicion === 'externos') {
       if (entornoActivo !== 'externos') {
         setEntornoActivoState('externos');
@@ -470,11 +528,15 @@ function AppContent() {
         setActiveTab('dashboard');
       }
     }
-  }, [currentUser, entornoActivo, activeTab]);
+  }, [currentUser, entornoActivo, activeTab, modoGerenciaActivo]);
 
   const handleLogout = () => {
     void cerrarSesion();
     setIsAuthenticated(false);
+    setVistaComoGerencia(false);
+    try {
+      sessionStorage.removeItem(VISTA_GERENCIA_STORAGE_KEY);
+    } catch {}
     localStorage.removeItem(AUTH_STATE_STORAGE_KEY);
     setActiveTab('unificada-sip');
   };
@@ -536,10 +598,29 @@ function AppContent() {
         setIsCollapsed={handleToggleSidebarCollapsed}
         mobileOpen={mobileSidebarOpen}
         setMobileOpen={setMobileSidebarOpen}
+        modoGerencia={modoGerenciaActivo}
       />
 
       {/* Contenedor Principal (TopBar Header + Contenido + Footer) */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        {puedeVerComoGerencia && vistaComoGerencia && (
+          <div className="bg-indigo-950 text-indigo-50 px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-indigo-800">
+            <div className="flex items-center gap-2">
+              <Eye className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+              <span>
+                <strong>Vista Gerencia activa (solo lectura)</strong> · Estás viendo Resumen TIMACA, Proyectos Externos, Proyectos Internos e Informes de Gestión sin SIP · Uso interno. Tu rol de edición no ha cambiado.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleVistaGerencia}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              Volver a mi rol
+            </button>
+          </div>
+        )}
         <Header
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -552,6 +633,10 @@ function AppContent() {
           moduloActivo={moduloActivo}
           onCambiarModulo={handleCambiarModulo}
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          modoGerencia={modoGerenciaActivo}
+          puedeVerComoGerencia={puedeVerComoGerencia}
+          vistaComoGerencia={vistaComoGerencia}
+          onToggleVistaGerencia={handleToggleVistaGerencia}
         />
 
         {/* Barra unificada de filtros globales (§4.1, §4.2, §4.3, §4.4) */}
@@ -663,7 +748,7 @@ function AppContent() {
           ) : esInternos ? (
           <>
             {activeTab === 'informe-internos' ? (
-              <InformeExternosSigmaView initialTipoInforme="internos" />
+              <InformeExternosSigmaView initialTipoInforme="internos" soloLectura={modoGerenciaActivo} />
             ) : activeTab !== 'usuarios' &&
             (activeTab === 'internos-suite-anterior' ||
               activeTab === 'internos-mod' ||
@@ -912,7 +997,10 @@ function AppContent() {
 
             {/* 3. MÓDULO MANO DE OBRA (MOD) - VISTA GERENCIAL (§7.4) */}
             {activeTab === 'mano-obra' && (
-              <ManoObraGerencialView onVolver={() => setActiveTab('dashboard')} />
+              <ManoObraGerencialView
+                onVolver={() => setActiveTab('dashboard')}
+                soloLectura={modoGerenciaActivo}
+              />
             )}
 
             {/* 3.1 MÓDULO MANO DE OBRA INTERNO (Devengo 30/31, Corte Semanal, Conciliación) */}
@@ -947,7 +1035,7 @@ function AppContent() {
             )}
 
             {/* 4. MÓDULO PRESENTACIÓN EJECUTIVA (Etapa 8) */}
-            {activeTab === 'informe' && <InformeExternosSigmaView />}
+            {activeTab === 'informe' && <InformeExternosSigmaView soloLectura={modoGerenciaActivo} />}
 
             {/* Generador PPT anterior conservado intacto en SIP · Uso interno (§1.1) */}
             {activeTab === 'informe-anterior' && (
@@ -1262,6 +1350,7 @@ export function App() {
           <CostosProvider>
             <AppContent />
             <ExploradorDetalle />
+            <RecuperarClaveModal />
           </CostosProvider>
         </ExploradorDetalleProvider>
       </FiltrosGlobalesProvider>

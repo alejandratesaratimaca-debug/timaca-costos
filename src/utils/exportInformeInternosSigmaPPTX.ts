@@ -6,7 +6,8 @@
  * - `docs/sigma/CONTEXTO.md §10.2` (16:9 13,333 × 7,5 in, fondo blanco, Aptos Display / Aptos / Aptos Narrow)
  * - D7 Formato venezolano de números
  * - D17 Cero cifras escritas en código; si falta un dato, "Información no disponible"
- * - D24 CAPEX incluye Activos Productivos; Flota incluye MOD equipos móviles; Total OPEX = Flota + Infra
+ * - D24 CAPEX incluye Activos Productivos; Total OPEX = Flota + Infra
+ * - D28 Proyectos Internos no lleva Mano de Obra: sin lámina de MOD de equipos móviles (9 láminas)
  */
 
 import pptxgen from 'pptxgenjs';
@@ -14,6 +15,9 @@ import JSZip from 'jszip';
 import { InformeInternosDataModel } from '../services/informeInternosDataService';
 import { ComentarioLamimaMap } from '../services/informeExternosDataService';
 import { formatLocaleVE, INFORMACION_NO_DISPONIBLE } from './formato';
+
+/** D28: Proyectos Internos no lleva Mano de Obra; la lámina de MOD de equipos móviles no se genera. */
+const INCLUIR_LAMINA_MOD_FLOTA = false;
 
 const COLOR_NAVY = '002060';
 const COLOR_PETROL = '156082';
@@ -1120,7 +1124,10 @@ export async function generateInformeInternosPPTX(
 
     pushFlotaGrupo('Materiales Directos', model.lamina7.filasMateriales, model.lamina7.subtotalMateriales, model.lamina7.totalMateriales);
     pushFlotaGrupo('Servicios Directos', model.lamina7.filasServicios, model.lamina7.subtotalServicios, model.lamina7.totalServicios);
-    pushFlotaGrupo('Mano de Obra Directa', model.lamina7.filasMod, model.lamina7.subtotalMod, model.lamina7.totalMod);
+    // D28: Internos no lleva Mano de Obra; el bloque solo aparece si algún día hubiera datos.
+    if (Math.abs(model.lamina7.totalMod) > 0.01) {
+      pushFlotaGrupo('Mano de Obra Directa', model.lamina7.filasMod, model.lamina7.subtotalMod, model.lamina7.totalMod);
+    }
 
     rows.push([
       { text: 'Total costos directos', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'left' } },
@@ -1187,8 +1194,8 @@ export async function generateInformeInternosPPTX(
       [
         {
           name: 'Distribución',
-          labels: model.lamina7.distribucionTorta.map((d) => d.label),
-          values: model.lamina7.distribucionTorta.map((d) => Math.max(0, Math.round(d.montoUsd))),
+          labels: model.lamina7.distribucionTorta.filter((d) => Math.abs(d.montoUsd) > 0.01).map((d) => d.label),
+          values: model.lamina7.distribucionTorta.filter((d) => Math.abs(d.montoUsd) > 0.01).map((d) => Math.max(0, Math.round(d.montoUsd))),
         },
       ],
       {
@@ -1210,7 +1217,8 @@ export async function generateInformeInternosPPTX(
   }
 
   // ==================== LÁMINA 8: MOD EQUIPOS MÓVILES ====================
-  {
+  // D28: se quita del informe (Proyectos Internos no lleva Mano de Obra). Se conserva el código.
+  if (INCLUIR_LAMINA_MOD_FLOTA) {
     const slide = pptx.addSlide();
     slide.background = { color: COLOR_WHITE };
     addSlideHeader(

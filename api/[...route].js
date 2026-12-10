@@ -333,7 +333,8 @@ export default async function handler(req, res) {
         ano: Number(bodyObj.ano || query.ano || 2026),
         proyectosMeta,
         requestedBy: bodyObj.usuario || 'Vercel En Vivo',
-        append: Boolean(bodyObj.append)
+        append: Boolean(bodyObj.append),
+        parte: bodyObj.parte || null
       });
 
       if (result.success) {

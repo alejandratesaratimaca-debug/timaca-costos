@@ -52,10 +52,12 @@ const fmtUsd = (v: number | null | undefined, dec = 0): string =>
 
 export interface InformeExternosSigmaViewProps {
   initialTipoInforme?: 'externos' | 'internos' | 'ambos';
+  soloLectura?: boolean;
 }
 
 export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> = ({
   initialTipoInforme = 'externos',
+  soloLectura = false,
 }) => {
   const { filtros } = useFiltrosGlobales();
 
@@ -515,7 +517,7 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
                     setVistaPreviaTab('internos');
                   }}
                 />
-                <span>Proyectos Internos (10 láminas)</span>
+                <span>Proyectos Internos (9 láminas)</span>
               </label>
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
                 <input
@@ -668,7 +670,7 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            Vista previa: Proyectos Internos (10 láminas)
+            Vista previa: Proyectos Internos (9 láminas)
           </button>
         </div>
       )}
@@ -685,6 +687,7 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
             }
             onGuardarComentario={handleGuardarComentarioInternos}
             savingCommentKey={savingCommentKey}
+            soloLectura={soloLectura}
           />
         )}
 
@@ -1132,9 +1135,11 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
                 {activeSlide.commentKeys.length > 0 && (
                   <div className="pt-4 border-t border-slate-200 space-y-3">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      Comentarios editables de la lámina (guardados para {model.mesNombre} {model.anio})
+                      {soloLectura
+                        ? `Comentarios de la lámina (solo lectura · ${model.mesNombre} ${model.anio})`
+                        : `Comentarios editables de la lámina (guardados para ${model.mesNombre} ${model.anio})`}
                     </h4>
-                    {commentFeedback && (
+                    {!soloLectura && commentFeedback && (
                       <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
                         {commentFeedback}
                       </div>
@@ -1143,43 +1148,51 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
                       <div key={ck.key} className="bg-[#F2F2F2] border border-[#AEAEAE] rounded-xl p-3 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <label className="text-xs font-bold text-slate-800">{ck.label}</label>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setComentarios((prev) => ({
-                                  ...prev,
-                                  [ck.key]: model.comentariosDefault[ck.key] || INFORMACION_NO_DISPONIBLE,
-                                }))
-                              }
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              Sugerencia automática
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleGuardarComentario(ck.key)}
-                              disabled={savingCommentKey === ck.key}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#002060] text-white text-[11px] font-semibold hover:bg-[#001744] cursor-pointer disabled:opacity-50"
-                            >
-                              {savingCommentKey === ck.key ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <Save className="w-3 h-3" />
-                              )}
-                              Guardar
-                            </button>
-                          </div>
+                          {!soloLectura && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setComentarios((prev) => ({
+                                    ...prev,
+                                    [ck.key]: model.comentariosDefault[ck.key] || INFORMACION_NO_DISPONIBLE,
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                Sugerencia automática
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleGuardarComentario(ck.key)}
+                                disabled={savingCommentKey === ck.key}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#002060] text-white text-[11px] font-semibold hover:bg-[#001744] cursor-pointer disabled:opacity-50"
+                              >
+                                {savingCommentKey === ck.key ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Save className="w-3 h-3" />
+                                )}
+                                Guardar
+                              </button>
+                            </div>
+                          )}
                         </div>
                         <textarea
                           rows={2}
+                          readOnly={soloLectura}
                           value={comentarios[ck.key] ?? ''}
-                          onChange={(e) =>
-                            setComentarios((prev) => ({ ...prev, [ck.key]: e.target.value }))
-                          }
+                          onChange={(e) => {
+                            if (soloLectura) return;
+                            setComentarios((prev) => ({ ...prev, [ck.key]: e.target.value }));
+                          }}
                           placeholder={INFORMACION_NO_DISPONIBLE}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs italic text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002060]/30"
+                          className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-xs italic focus:outline-none ${
+                            soloLectura
+                              ? 'bg-slate-100/80 text-slate-700 cursor-default'
+                              : 'bg-white text-slate-800 focus:ring-2 focus:ring-[#002060]/30'
+                          }`}
                         />
                       </div>
                     ))}

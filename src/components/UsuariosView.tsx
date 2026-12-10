@@ -198,7 +198,23 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
         canValidarImputaciones: true,
         canEditInternos: true,
         canEditExternos: true,
+        canViewAsGerencia: true,
         ambitoEdicion: 'todo'
+      };
+    } else if (role === 'Gerencia') {
+      p = {
+        canEditSalidas: false,
+        canCreateSalidas: false,
+        canDeleteSalidas: false,
+        canImportFiles: false,
+        canAuditManoObra: false,
+        canExportExcel: true,
+        canManageUsers: false,
+        canValidarImputaciones: false,
+        canEditInternos: false,
+        canEditExternos: false,
+        canViewAsGerencia: false,
+        ambitoEdicion: 'ninguno'
       };
     } else if (role === 'Analista de Costos Internos') {
       p = {
@@ -613,8 +629,10 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                     className="w-full p-2 bg-neutral-50 border border-neutral-300 rounded-lg text-xs font-bold focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="Administrador">Administrador (Total)</option>
+                    <option value="Gerencia">Gerencia (Solo Lectura · Sin SIP)</option>
                     <option value="Observador">Observador (Solo Lectura)</option>
                     <option value="Analista de Costos">Analista de Costos</option>
+                    <option value="Analista de Costos Internos">Analista de Costos Internos</option>
                     <option value="Auditor SIP">Auditor SIP</option>
                     <option value="Planificador">Planificador</option>
                     <option value="Visualizador">Visualizador (Solo Lectura)</option>
@@ -705,6 +723,19 @@ export const UsuariosView: React.FC<UsuariosViewProps> = ({
                       className="rounded text-purple-600 focus:ring-purple-500"
                     />
                     <span className="font-semibold text-purple-900">Administrar usuarios</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.permisos.canViewAsGerencia ?? false}
+                      onChange={(e) => setFormData({
+                        ...formData,
+                        permisos: { ...formData.permisos, canViewAsGerencia: e.target.checked }
+                      })}
+                      className="rounded text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span className="font-semibold text-indigo-900">Activar modo «Ver como Gerencia» (D20)</span>
                   </label>
 
                   <label className="flex items-center gap-2 cursor-pointer">

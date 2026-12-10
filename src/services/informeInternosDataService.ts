@@ -20,6 +20,7 @@ import {
   EstadoCierreMes,
   MESES_SIGMA,
   NOMBRES_CORTOS_CUENTAS,
+  acortarNombreProyecto,
   esMesSinDatosExternos,
   getEstadoCierreMes,
 } from '../context/FiltrosGlobalesContext';
@@ -324,9 +325,7 @@ function getMesInfo(mesNum: number) {
 }
 
 function nombreCortoCuenta(cuentaAux: string, nombreLargo?: string): string {
-  if (NOMBRES_CORTOS_CUENTAS[cuentaAux]) return NOMBRES_CORTOS_CUENTAS[cuentaAux];
-  if (!nombreLargo) return cuentaAux;
-  return nombreLargo.length > 30 ? `${nombreLargo.slice(0, 28)}…` : nombreLargo;
+  return acortarNombreProyecto(cuentaAux, nombreLargo);
 }
 
 function fmtVE(v: number, dec = 0): string {

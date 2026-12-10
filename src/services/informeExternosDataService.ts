@@ -22,6 +22,7 @@ import {
   FiltrosGlobalesState,
   MESES_SIGMA,
   NOMBRES_CORTOS_CUENTAS,
+  acortarNombreProyecto,
   esMesSinDatosExternos,
   getEstadoCierreMes,
 } from '../context/FiltrosGlobalesContext';
@@ -339,9 +340,7 @@ export interface InformeExternosDataModel {
 const STORAGE_KEY_COMENTARIOS = 'sigma_informes_comentarios_fallback_v1';
 
 function nombreCortoCuenta(cuentaAux: string, nombreLargo?: string): string {
-  if (NOMBRES_CORTOS_CUENTAS[cuentaAux]) return NOMBRES_CORTOS_CUENTAS[cuentaAux];
-  if (nombreLargo && nombreLargo.trim()) return nombreLargo.trim();
-  return cuentaAux;
+  return acortarNombreProyecto(cuentaAux, nombreLargo);
 }
 
 function calcVariacionPct(actual: number, anterior: number | null): number | null {
@@ -855,7 +854,7 @@ export async function buildInformeExternosData(
         proyectosVariacion.push({
           cuentaAux: p.cuentaAux,
           nombre: p.nombre,
-          nombreCorto: p.nombreCorto,
+          nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
           porMes: p.porMes,
           mesActualUsd: mAct,
           mesAnteriorUsd: mAnt,

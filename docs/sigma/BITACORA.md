@@ -408,3 +408,70 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: Informes de Gestión (PPT) → Informe Externos / Internos → 2026, Tipo "Mes", Junio → Generar y descargar.
 - Diferencias vs. línea base (sin cifras, D17): en la prueba de junio Externos cuadra con la plantilla mes a mes (ene–jun) y por categoría en junio. Quedan para confirmar: (1) la repartición de Internos entre Infraestructura y Administración y el CAPEX de mayo difieren de la plantilla por las definiciones D24; (2) Costos Indirectos ene–abr difieren entre plantilla, Master conciliado (D16) y Hoja2 del archivo de Drive.
 - Pendientes: prueba de aceptación de junio de Internos con la plantilla.
+
+## 2026-12-09 · D28 sin MOD en Internos · Jessica (con Claude)
+- Qué cambió: el Informe de Internos ya no genera la lámina de MOD de equipos móviles (constante `INCLUIR_LAMINA_MOD_FLOTA = false`, se conserva el código); la lámina de voces de Flota solo muestra el bloque de Mano de Obra y su porción en la torta si hubiera datos. La vista previa queda en 9 láminas.
+- Archivos: `src/utils/exportInformeInternosSigmaPPTX.ts`, `src/components/InformeInternosPreview.tsx`, `src/components/InformeExternosSigmaView.tsx`, `docs/sigma/DECISIONES.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: Informes de Gestión (PPT) → Informe Internos → Junio 2026 → la vista previa muestra 9 láminas y el .pptx no trae la lámina de MOD.
+- Diferencias vs. línea base: ninguna en cifras.
+- Pendientes: ninguno.
+
+
+## 2026-12-09 · Etapa 10 · Alejandra
+- Qué cambió:
+  - **Bloque 1 · Rol Gerencia (§9.3) y modo «Ver como Gerencia» (D20):**
+    - Se agregó `'Gerencia'` a `RolUsuario` y el permiso opcional `canViewAsGerencia` en `PermisosUsuario` (`src/types/usuarios.ts`), junto con los helpers `esRolGerencia()` y `puedeActivarVistaGerencia()` (habilitado para usuarios con rol `Administrador` o permiso `canViewAsGerencia`, sin reglas por nombre de persona). Sin migración ni cambios en `sigma_perfiles` (`rol` es `text` sin restricción `CHECK` y `permisos` es `jsonb`), y sin tocar `src/lib/auth.ts` (se conserva intacto el inicio de sesión con clave local de respaldo).
+    - En `Header.tsx` y `App.tsx` se incorporó el botón **«Ver como Gerencia» / «Volver a mi rol»** (persistido solo en `sessionStorage`, con aviso superior cuando está activo), sin alterar el rol de edición real del usuario.
+    - En modo Gerencia (rol real `'Gerencia'` o modo simulado): `Sidebar.tsx` oculta por completo `SIP · Uso interno` y deshabilita el acceso a `Usuarios y Permisos`; `Header.tsx` oculta `"Nueva salida"` y el acceso a perfil de usuarios; `App.tsx` redirige cualquier ruta de `SIP_TAB_IDS` hacia `resumen-timaca` y bloquea modales de escritura; `ManoObraGerencialView.tsx` oculta `"Subir Nómina Semanal (.xlsx)"`; `InformeExternosSigmaView.tsx` e `InformeInternosPreview.tsx` muestran los comentarios en solo lectura manteniendo habilitadas la vista previa y la descarga `.pptx`.
+    - En `UsuariosView.tsx` se agregó la opción de rol `Gerencia (Solo Lectura · Sin SIP)` y la casilla de permiso `Activar modo «Ver como Gerencia» (D20)`.
+  - **Bloque 2 · Lista de validación final (Preview, enero a noviembre 2026):**
+    - **Etapa 1 (Estructura, filtros y formato):** 5 bloques del menú, redirección `?tab=matriz-proyectos`, persistencia de filtros en URL, formato venezolano (D7) y `.00 Decimales`.
+    - **Etapas 1B y 2 (Materiales y Servicios + Explorador):** ene–jun cuadra contra `datos_fuente/LINEA_BASE.md` §12 (`Ajuste` aparte D13); jul–nov se validan contra el servicio central (SIP en vivo cargado vía túnel de Jessica, D23) y calibración contra junio (ya no contra D22); doble clic abre `ExploradorDetalle` con cuadre `0,00` y descarga Excel.
+    - **Etapa 2B (Importaciones y Sincronización):** estado de Drive jul–nov, regla fija (no altera ≤ jun 2026) y alertas reales.
+    - **Etapa 3 (Resumen TIMACA y Tablero Ejecutivo):** 5 KPIs, tabla lámina 2, Panel de Alertas (D6 y >100 % presupuesto), 6 KPIs de Externos, tabla dinámica `Proyecto × Categoría`, Top 80 % y navegación a Proyectos TIMACA conservando filtros.
+    - **Etapa 4 (Proyectos TIMACA y ficha):** columnas 2024 / 2025 / Ajuste 2025, acumulado histórico, `% Consumo` (>100 % en rojo) y ficha de proyecto (`TTE-C-0706`) en modo 5 Rubros con doble clic al Explorador.
+    - **Etapa 5A (Mano de Obra MOD):** 2 KPIs, doble clic semanal (`sigma_oficial_mod_hm` ene–jun; `sigma_preliminar_mod` jul–nov repartido por mes calendario D27), aviso D17 en nivel trabajador, conciliación devengado vs. pagado y verificación de que Boca Grande noviembre utiliza la nómina de octubre a propósito (personal embarcado, decisión de Jessica).
+    - **Etapa 5B (Horas Máquina):** ene–jun vs. `LINEA_BASE.md` §12; jul–nov cuadra con servicio central (D23); Briquetas/PMH/Macagua en `$ 0` sin alerta (D25); diciembre `"Pendiente de carga"`.
+    - **Etapa 5C (Costos Indirectos):** selectores en orden D4 (`Total General TIMACA` y `% Prorrateo` primero); ene–jun `Según Master` (suma 100 %); jul–nov `MOD pagada` (D18/D27, noviembre ya cargado desde `_ACTUALIZADO_NOVIEMBRE`, suma 100 %); solo diciembre `"Pendiente de carga"`.
+    - **Etapa 6 (Proyectos Internos):** Resumen CAPEX/OPEX, CAPEX (con Activos Productivos), Mantto. Flota (con MOD equipos móviles), Infraestructura y Administración aparte (D24); ene–jun cerrado y jul–nov preliminar.
+    - **Etapa 7 (Precios SIP y Correcciones):** tolerancia D5, impacto USD, exportación lista SIP, aviso D19 y bitácora.
+    - **Etapas 8 y 9 (Informes PPT Externos, Internos y Ambos):** vista previa, comentarios editables en rol normal / solo lectura en Gerencia, descarga `.pptx` editable de Junio 2026 (contra plantillas locales) y de meses preliminares (jul–nov).
+    - **Etapa 10 (Rol Gerencia):** activar «Ver como Gerencia», confirmar ocultamiento de `SIP · Uso interno`, `"Nueva salida"`, `"Subir Nómina"` y edición de comentarios, redirección desde `?tab=unificada-sip`, y regreso intacto al rol normal con «Volver a mi rol».
+  - **Bloque 3 · Documentación:** se creó `docs/sigma/MANUAL_GERENCIA.md` (manual corto de uso para la gerencia en español, sin cifras ni datos personales — D17).
+- Archivos: `src/types/usuarios.ts`, `src/components/Sidebar.tsx`, `src/components/Header.tsx`, `src/components/ManoObraGerencialView.tsx`, `src/components/InformeExternosSigmaView.tsx`, `src/components/InformeInternosPreview.tsx`, `src/components/UsuariosView.tsx`, `src/App.tsx`, `docs/sigma/MANUAL_GERENCIA.md`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: iniciar sesión en el Preview de Vercel de `etapa-10-roles-validacion` con un usuario `Administrador` (o con `canViewAsGerencia`); pulsar **Ver como Gerencia** en la barra superior y verificar que desaparece `SIP · Uso interno`, desaparece `"Nueva salida"` y `"Subir Nómina Semanal (.xlsx)"`, los comentarios de Informes PPT quedan en solo lectura (con descarga `.pptx` habilitada) y `?tab=unificada-sip` redirige a Resumen TIMACA; pulsar **Volver a mi rol** y confirmar que todas las funciones reaparecen sin cambios. Ejecutar la lista de validación de ene–nov 2026 en el Preview.
+- Diferencias vs. línea base: ninguna (no se modificó `costosCentralService.ts`, ni `src/lib/auth.ts`, ni tablas `sigma_oficial_*` / `sigma_preliminar_*`).
+- Pendientes: completar la carga del SIP en vivo (jul–nov) en curso antes de fusionar el PR de `etapa-10-roles-validacion` hacia `reestructuracion-sigma` (nunca `main`), y realizar la recorrida visual final ene–nov 2026 en el Preview.
+
+## 2026-12-09 · Etapa 10 (revisión) · Jessica (con Claude)
+- Qué cambió: PR #15 fusionado en `reestructuracion-sigma` (conflicto solo en BITACORA.md, se conservaron ambos lados). Sin correcciones de código: `tsc` sin errores nuevos y `npm run build` en verde. Rol Gerencia y "Ver como Gerencia" por rol Administrador o permiso, sin tocar auth.ts (se conserva la clave local de respaldo).
+- Archivos: docs/sigma/PLAN.md, docs/sigma/BITACORA.md.
+- Cómo probar: en el Preview, botón "Ver como Gerencia" en la barra superior; desaparece SIP · Uso interno y ?tab=unificada-sip lleva a Resumen TIMACA; "Volver a mi rol" lo restaura.
+- Diferencias vs. línea base: ninguna en cifras.
+- Pendientes: validación final en el Preview con la lista de esta etapa, cuando termine la carga del SIP en vivo jul–nov.
+
+## 2026-12-10 · Calibración SIP en vivo contra junio (D23) · Jessica (con Claude)
+- Qué cambió: se sincronizó junio 2026 del SIP en vivo (4 partes) y se comparó Materiales y Servicios Directos de Proyectos Externos contra el Master congelado de junio, cuenta por cuenta. Resultado: NO calibra. El SIP no trae las imputaciones que el Master agrega a mano (por ejemplo la importación de la Caldera TTE-C-0694 y las importaciones de Línea 2 PMH), y además asigna el mes por fecha de despacho, mientras el Master lo asigna por mes de imputación (hay cuentas con más gasto en el SIP que en el Master el mismo mes).
+- Decisión que se mantiene (D23): Materiales y Servicios de julio en adelante siguen saliendo del Tablero (D22). El SIP en vivo queda cargado como referencia en `sigma_preliminar_items` y `costos_sip_live_batches`, sin cambiar las cifras oficiales.
+- Ese mismo día se pasó `reestructuracion-sigma` a producción (PR #17 hacia `main`, aprobado por Jessica).
+- Archivos: docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: ninguna en las cifras que se muestran.
+- Pendientes: si se quiere usar el SIP para Materiales y Servicios, hace falta una regla para sumar las imputaciones manuales del Master (importaciones) y decidir si el mes va por fecha de despacho o por mes de imputación.
+
+### 2026-12-10 — D30: Agosto y septiembre con la presentación de septiembre
+- Qué se hizo: Materiales y Servicios de Externos quedan en agosto 371.926,78 / 117.970,03 y en septiembre 868.066,85 / 99.540,27, iguales a la suma de la matriz por proyecto. Servicios de Pellas 1: agosto 63.106, septiembre 69.056. Variación de octubre vs septiembre recalculada.
+- Archivos: src/data/mockCostosTimaca.ts, src/data/realProyectosMensual2026.ts, docs/sigma/DECISIONES.md.
+- Diferencias vs. línea base: agosto antes 561.462,88 / 632.926,13; septiembre antes 823.463,09 / 280.541,26.
+- Pendientes: ninguno para julio–octubre.
+
+### 2026-12-10 — D31: Noviembre con Materiales y Servicios del SIP
+- Qué se hizo: el Resumen deja de mostrar "Pendiente de carga" en Materiales y Servicios de Externos desde noviembre; toma los vales del SIP ya sincronizados. MOD, Horas Máquina e Indirectos siguen saliendo de Drive.
+- Archivos: src/services/costosCentralService.ts, docs/sigma/DECISIONES.md.
+- Diferencias vs. línea base: noviembre pasa de "Pendiente de carga" a la suma de los vales del SIP.
+- Pendientes: cargar la presentación de cierre de noviembre cuando exista.
+
+### 2026-12-10 — Informe Externos: todo dentro de la lámina
+- Qué se hizo: las tablas del PPT calculan el ancho de cada columna según su contenido (la columna de proyecto ya no mide lo mismo que una de números), bajan la letra si no caben y la tabla de despachos pasa a otra lámina desde 20 filas. Los comentarios bajan de 14 a 9 pt si no caben en su recuadro. Todos los proyectos usan nombre corto (catálogo ampliado y recorte automático para los que no están).
+- Archivos: src/utils/exportInformeExternosSigmaPPTX.ts, src/context/FiltrosGlobalesContext.tsx, src/services/informeExternosDataService.ts, src/services/informeInternosDataService.ts.
+- Diferencias vs. línea base: ninguna en cifras; solo presentación.
+- Pendientes: ninguno.
