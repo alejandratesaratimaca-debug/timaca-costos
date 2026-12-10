@@ -1742,48 +1742,86 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
     }
   }
 
-  // Ajuste de cierre oficial (D22): en julio–octubre 2026 el total oficial de Materiales y Servicios
-  // de Externos es el cierre del Tablero, que se consolidó aparte y no sale igual de sumar los vales del SIP.
-  // Se agrega una línea por mes con la diferencia, para que el detalle sume el total oficial y quede a la vista.
+  // Cierre oficial (D22): en julio–octubre 2026 Materiales y Servicios de Externos son los montos de la
+  // presentación de cierre, que salieron del análisis y de corregir imputaciones. Cada proyecto se lleva a su
+  // monto oficial con una línea de corrección dentro del mismo proyecto (los vales del SIP quedan como detalle).
   if (
     filtros.anio === 2026 &&
     (categoria === 'Materiales Directos' || categoria === 'Servicios Directos') &&
     (filtros.clasificacion === 'externos' || filtros.clasificacion === 'todas')
   ) {
+    const claveMatriz = categoria === 'Materiales Directos' ? 'Materiales Directos' : 'Servicios';
     for (const mes of mesesPrelim) {
       if (mes < 7 || mes > 10) continue;
       const sMesOrigen = resumenOrigen.serieMensual.find((x) => x.mes === mes);
       if (!sMesOrigen || sMesOrigen.sinDatos) continue;
-      const oficialMes = Number(sMesOrigen.porCategoria[categoria] || 0);
-      const detalleMes = registros
+      const info = MESES_SIGMA.find((x) => x.num === mes);
+      const fechaFin = `2026-${String(mes).padStart(2, '0')}-${String(new Date(Date.UTC(2026, mes, 0)).getUTCDate()).padStart(2, '0')}`;
+      const lineaCierre = (cuentaAux: string, monto: number, voz: string, descripcion: string) =>
+        registros.push({
+          id: `CIERRE-${mes}-${categoria}-${cuentaAux}`,
+          fecha: fechaFin,
+          mes,
+          documento: `CIERRE ${String(info?.nombre || mes).toUpperCase()}`,
+          pedido: null,
+          cuentaAux,
+          proyectoNombre: getNombreProyecto(cuentaAux),
+          categoria,
+          vozGasto: voz,
+          codigo: null,
+          descripcion,
+          unidad: null,
+          cantidad: null,
+          precioUnitarioUsd: null,
+          totalUsd: round2(monto),
+          tipoLinea: 'Normal',
+          origen: 'Presentación de cierre (D22)',
+          motivo: 'Análisis de cierre y corrección de imputaciones',
+          semana: null,
+          equipo: null,
+          tipoEquipo: null,
+        });
+
+      // Monto oficial por proyecto (matriz de la presentación) frente a lo que traen los vales
+      const detallePorProyecto = new Map<string, number>();
+      for (const r of registros) {
+        if (r.mes !== mes || r.tipoLinea === 'Ajuste') continue;
+        detallePorProyecto.set(r.cuentaAux, (detallePorProyecto.get(r.cuentaAux) || 0) + (Number(r.totalUsd) || 0));
+      }
+      const oficialPorProyecto = new Map<string, number>();
+      for (const proj of Object.values(MATRIZ_REAL_PROYECTOS_MENSUAL_2026)) {
+        if (proyectosSet && !proyectosSet.has(proj.cuentaAuxiliar)) continue;
+        const v = Number(proj.byCategoriaMes?.[mes - 1]?.[claveMatriz] || 0);
+        if (v !== 0) oficialPorProyecto.set(proj.cuentaAuxiliar, v);
+      }
+      const cuentas = new Set<string>([...oficialPorProyecto.keys(), ...detallePorProyecto.keys()]);
+      for (const cta of cuentas) {
+        if (!cta.startsWith('TTE-C-')) continue;
+        const dif = (oficialPorProyecto.get(cta) || 0) - (detallePorProyecto.get(cta) || 0);
+        if (Math.abs(dif) < 1) continue;
+        lineaCierre(
+          cta,
+          dif,
+          'Corrección de imputación (cierre)',
+          `Correcciones de imputación del análisis de cierre de ${info?.nombre || mes}: lleva el proyecto al monto de la presentación oficial`
+        );
+      }
+
+      // Si el cuadro por categoría de la presentación no suma lo mismo que su matriz por proyecto,
+      // la diferencia queda en una línea propia (no se reparte a ningún proyecto).
+      const totalDetalleMes = registros
         .filter((r) => r.mes === mes && r.tipoLinea !== 'Ajuste')
         .reduce((acc, r) => acc + (Number(r.totalUsd) || 0), 0);
-      const dif = round2(oficialMes - detalleMes);
-      if (Math.abs(dif) < 1) continue;
-      const info = MESES_SIGMA.find((x) => x.num === mes);
-      registros.push({
-        id: `AJ-CIERRE-${mes}-${categoria}`,
-        fecha: `2026-${String(mes).padStart(2, '0')}-${String(new Date(Date.UTC(2026, mes, 0)).getUTCDate()).padStart(2, '0')}`,
-        mes,
-        documento: 'CIERRE OFICIAL',
-        pedido: null,
-        cuentaAux: proyectosEfectivos.length === 1 ? proyectosEfectivos[0] : 'AJUSTE-CIERRE',
-        proyectoNombre: 'Ajuste de cierre oficial',
-        categoria,
-        vozGasto: 'Ajuste de cierre oficial',
-        codigo: null,
-        descripcion: `Diferencia entre el total oficial del cierre de ${info?.nombre || mes} y los vales del SIP (D22)`,
-        unidad: null,
-        cantidad: null,
-        precioUnitarioUsd: null,
-        totalUsd: dif,
-        tipoLinea: 'Normal',
-        origen: 'Cierre oficial (Tablero D22)',
-        motivo: 'El cierre se consolidó aparte; el detalle del SIP es referencia.',
-        semana: null,
-        equipo: null,
-        tipoEquipo: null,
-      });
+      const oficialMes = Number(sMesOrigen.porCategoria[categoria] || 0);
+      const residual = round2(oficialMes - totalDetalleMes);
+      if (!proyectosSet && Math.abs(residual) >= 1) {
+        lineaCierre(
+          'CIERRE-CATEGORIA',
+          residual,
+          'Diferencia cuadro por categoría vs. matriz por proyecto',
+          `En la presentación de ${info?.nombre || mes}, el total de ${categoria} del cuadro por categoría no coincide con la suma de su matriz por proyecto`
+        );
+      }
     }
   }
 
