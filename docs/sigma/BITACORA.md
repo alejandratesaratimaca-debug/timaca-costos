@@ -502,3 +502,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Qué se hizo: los proyectos externos con presupuesto cargado y sin costos todavía (por ejemplo el Shiploader) aparecen en Proyectos TIMACA en 0, para que el presupuesto total y el % de consumo coincidan con el informe y los cuadros de costos.
 - Archivos: src/components/MatrizProyectosCategoriasView.tsx, docs/sigma/BITACORA.md.
 - Diferencias vs. línea base: el presupuesto total de la vista sube por los proyectos con presupuesto sin costos; los acumulados no cambian.
+
+### 2026-12-10 — Informe Externos: mismo redondeo que SIGMA · Jessica (con Claude)
+- Qué se hizo: se quitó el redondeo por celda del informe; cada monto y cada total del informe se muestran igual que en SIGMA (mismo valor y mismo redondeo al dólar). Los % del informe suman 100,0 % y los totales de acumulado/presupuesto de la lámina de despachos son la suma de las filas listadas.
+- Archivos: src/services/informeExternosDataService.ts, docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: ninguna.

@@ -822,7 +822,7 @@ export async function buildInformeExternosData(
       for (const m of mesesTabla) {
         // Sin Normalizaciones: van en la línea "Ajuste (Normalizaciones)" del total (D13)
         // Redondeo al dólar por proyecto y mes: los totales y "Otros" se suman desde estos montos (cuadre exacto)
-        const v = Math.round((p.porMes[m] || 0) - (p.ajustePorMes?.[m] || 0));
+        const v = (p.porMes[m] || 0) - (p.ajustePorMes?.[m] || 0);
         porMes[m] = v;
         totalAnioUsd += v;
       }
@@ -831,8 +831,8 @@ export async function buildInformeExternosData(
         cuentaAux: p.cuentaAux,
         nombre: p.nombre,
         nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
-        total2025Usd: p2025 ? Math.round(p2025.totalMesUsd) : 0,
-        ajuste2025Usd: p2025 ? Math.round(p2025.ajusteUsd) : 0,
+        total2025Usd: p2025 ? p2025.totalMesUsd : 0,
+        ajuste2025Usd: p2025 ? p2025.ajusteUsd : 0,
         porMes,
         presupuestoUsd: pres ? pres.totalPresupuesto : null,
         totalMesUsd: valMes,
@@ -889,8 +889,8 @@ export async function buildInformeExternosData(
     const cuentasConFila = new Set(proyectosActivosMes.map((p) => p.cuentaAux));
     for (const p25 of resExt2025.porProyecto) {
       if (cuentasConFila.has(p25.cuentaAux)) continue;
-      otrosAcum.total2025Usd += Math.round(p25.totalMesUsd);
-      otrosAcum.ajuste2025Usd += Math.round(p25.ajusteUsd);
+      otrosAcum.total2025Usd += p25.totalMesUsd;
+      otrosAcum.ajuste2025Usd += p25.ajusteUsd;
     }
   }
   if (
@@ -1561,217 +1561,52 @@ export async function buildInformeExternosData(
 }
 
 /**
- * Redondeo uniforme del informe (montos en USD enteros):
- * cada monto individual se redondea igual que en SIGMA (al dólar más cercano) y cada total del informe es la suma
- * exacta de los montos que se ven en la tabla. Así ninguna fila ni columna deja de sumar.
+ * Redondeo del informe: cada monto se muestra al dólar igual que en SIGMA (mismo valor, mismo redondeo) y los
+ * totales son los mismos de SIGMA. Solo se ajustan los porcentajes para que sumen 100,0 % y, en la lámina de
+ * despachos, el total de acumulado y presupuesto es la suma de las filas que se listan.
  */
 function cuadrarRedondeoInforme(m: InformeExternosDataModel): void {
-  const r = (v: number | null | undefined) => Math.round(v || 0);
-  const meses = m.mesesTabla;
-  const sumMes = (filas: Array<{ porMes: Record<number, number> }>, mes: number) =>
-    filas.reduce((a, f) => a + (f.porMes[mes] || 0), 0);
-  const redFila = (f: { porMes: Record<number, number> }) => {
-    for (const mes of meses) f.porMes[mes] = r(f.porMes[mes]);
-    return meses.reduce((a, mes) => a + (f.porMes[mes] || 0), 0);
-  };
-
-  // Lámina 3
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  // Top 80 %: los % redondeados a 1 decimal suman 100,0 (el resto de redondeo va a "Otros")
   {
-    const l3 = m.lamina3;
-    for (const p of l3.top80Proyectos) {
-      p.totalAnioUsd = redFila(p);
-      p.total2025Usd = r(p.total2025Usd);
-      p.ajuste2025Usd = r(p.ajuste2025Usd);
-      p.totalMesUsd = p.porMes[m.mesCorte] || 0;
-      if (p.presupuestoUsd !== null) p.presupuestoUsd = r(p.presupuestoUsd);
-    }
-    for (const mes of meses) l3.ajustePorMes[mes] = r(l3.ajustePorMes[mes]);
-    l3.ajusteTotalAnioUsd = meses.reduce((a, mes) => a + (l3.ajustePorMes[mes] || 0), 0);
-    for (const sm of l3.serieMensual) sm.totalUsd = sumMes(l3.top80Proyectos, sm.mes) + (l3.ajustePorMes[sm.mes] || 0);
-    l3.totalAnioExternosUsd = l3.serieMensual.reduce((a, x) => a + x.totalUsd, 0);
-    l3.total2025ExternosUsd = l3.top80Proyectos.reduce((a, p) => a + p.total2025Usd, 0);
-    l3.ajuste2025ExternosUsd = l3.top80Proyectos.reduce((a, p) => a + p.ajuste2025Usd, 0);
-    const act = l3.serieMensual.find((x) => x.mes === m.mesCorte)?.totalUsd ?? r(l3.totalMesUsd);
-    const ant = m.mesAnterior ? l3.serieMensual.find((x) => x.mes === m.mesAnterior)?.totalUsd ?? null : null;
-    l3.totalMesUsd = act;
-    l3.totalAnteriorUsd = ant;
-    l3.variacionPct = calcVariacionPct(act, ant);
-    // % del mes: suma 100,0 exacto (el resto de redondeo va a "Otros")
-    // La fila "Proyectos Externos" de la lámina 2 es la suma de los proyectos de la lámina 3 (mismo redondeo)
-    const ext = m.lamina2.distribucionTipos.find((f) => f.id === 'externos');
-    if (ext) {
-      for (const mes of meses) ext.porMes[mes] = sumMes(l3.top80Proyectos, mes);
-      ext.totalAnioUsd = meses.reduce((a, mes) => a + (ext.porMes[mes] || 0), 0);
-      ext.total2025Usd = l3.total2025ExternosUsd;
-      ext.ajuste2025Usd = l3.ajuste2025ExternosUsd;
-      ext.totalMesActualUsd = ext.porMes[m.mesCorte] || 0;
-      ext.totalMesAnteriorUsd = m.mesAnterior ? ext.porMes[m.mesAnterior] || 0 : 0;
-    }
-    const totMesPos = l3.top80Proyectos.reduce((a, p) => a + Math.max(0, p.totalMesUsd), 0);
+    const filas = m.lamina3.top80Proyectos;
     let acum = 0;
-    for (const p of l3.top80Proyectos) {
-      p.porcentajeMes = totMesPos > 0 ? Math.round((Math.max(0, p.totalMesUsd) / totMesPos) * 1000) / 10 : 0;
+    for (const p of filas) {
+      p.porcentajeMes = r1(p.porcentajeMes);
       acum += p.porcentajeMes;
     }
-    const otros = l3.top80Proyectos.find((p) => p.esOtros) || l3.top80Proyectos[l3.top80Proyectos.length - 1];
-    if (otros && totMesPos > 0) otros.porcentajeMes = Math.round((otros.porcentajeMes + 100 - acum) * 10) / 10;
-    for (const c of l3.categoriasComparativas) {
-      c.mesActualUsd = r(c.mesActualUsd);
-      c.mesAnteriorUsd = r(c.mesAnteriorUsd);
-    }
+    const otros = filas.find((p) => p.esOtros) || filas[filas.length - 1];
+    if (otros && Math.abs(acum - 100) < 1) otros.porcentajeMes = r1(otros.porcentajeMes + 100 - acum);
   }
-
-  // Lámina 2
-  {
-    const l2 = m.lamina2;
-    for (const f of l2.distribucionTipos) {
-      f.totalAnioUsd = redFila(f);
-      f.total2025Usd = r(f.total2025Usd);
-      f.ajuste2025Usd = r(f.ajuste2025Usd);
-      f.totalMesActualUsd = f.porMes[m.mesCorte] || 0;
-      f.totalMesAnteriorUsd = m.mesAnterior ? f.porMes[m.mesAnterior] || 0 : 0;
-    }
-    for (const mes of meses) l2.ajustePorMes[mes] = r(l2.ajustePorMes[mes]);
-    l2.ajusteTotalAnioUsd = meses.reduce((a, mes) => a + (l2.ajustePorMes[mes] || 0), 0);
-    for (const sm of l2.serieMensual) sm.totalUsd = sumMes(l2.distribucionTipos, sm.mes) + (l2.ajustePorMes[sm.mes] || 0);
-    l2.totalGeneralAnioUsd = l2.serieMensual.reduce((a, x) => a + x.totalUsd, 0);
-    l2.total2025Usd = l2.distribucionTipos.reduce((a, f) => a + f.total2025Usd, 0);
-    l2.ajuste2025Usd = l2.distribucionTipos.reduce((a, f) => a + f.ajuste2025Usd, 0);
-    const act = l2.serieMensual.find((x) => x.mes === m.mesCorte)?.totalUsd ?? r(l2.totalMesUsd);
-    const ant = m.mesAnterior ? l2.serieMensual.find((x) => x.mes === m.mesAnterior)?.totalUsd ?? null : null;
-    l2.totalMesUsd = act;
-    l2.totalAnteriorUsd = ant;
-    l2.variacionPct = calcVariacionPct(act, ant);
-    const sumAct = l2.distribucionTipos.reduce((a, f) => a + f.totalMesActualUsd, 0);
-    for (const f of l2.distribucionTipos) f.pctMesActual = sumAct > 0 ? (f.totalMesActualUsd / sumAct) * 100 : 0;
-  }
-
-  // Lámina 5
+  // Despachos: totales de acumulado y presupuesto = suma de las filas listadas
   {
     const l5 = m.lamina5;
     for (const f of l5.filas) {
-      const tot = r(f.totalMesUsd + f.ajusteMesUsd);
-      f.ajusteMesUsd = r(f.ajusteMesUsd);
-      f.totalMesUsd = tot - f.ajusteMesUsd;
-      f.acumuladoDesde2024Usd = r(f.acumuladoDesde2024Usd);
-      if (f.presupuestoUsd !== null) f.presupuestoUsd = r(f.presupuestoUsd);
+      f.acumuladoDesde2024Usd = Math.round(f.acumuladoDesde2024Usd);
+      if (f.presupuestoUsd !== null) f.presupuestoUsd = Math.round(f.presupuestoUsd);
     }
-    l5.totalMesNormalUsd = l5.filas.reduce((a, f) => a + f.totalMesUsd, 0);
-    l5.totalMesAjusteUsd = l5.filas.reduce((a, f) => a + f.ajusteMesUsd, 0);
-    l5.totalMesConsolidadoUsd = l5.totalMesNormalUsd + l5.totalMesAjusteUsd;
     l5.totalAcumuladoDesde2024Usd = l5.filas.reduce((a, f) => a + f.acumuladoDesde2024Usd, 0);
     l5.totalPresupuestoUsd = l5.filas.reduce((a, f) => a + (f.presupuestoUsd || 0), 0);
   }
-
-  // Lámina 6 (Top Materiales)
+  // Top Materiales: % suman 100,0
   {
     const l6 = m.lamina6;
-    const redVoz = (v: MatrizMaterialesVoz) => {
-      let s = 0;
-      for (const k of Object.keys(v.porProyecto)) {
-        v.porProyecto[k] = r(v.porProyecto[k]);
-        s += v.porProyecto[k];
-      }
-      v.totalUsd = r(v.totalUsd);
-      v.otrosUsd = v.totalUsd - s;
-    };
-    const vistos = new Set<MatrizMaterialesVoz>();
-    for (const v of [...l6.matrizVoces, ...l6.top10VocesAcumuladas]) {
-      if (vistos.has(v)) continue;
-      vistos.add(v);
-      redVoz(v);
-    }
-    l6.otrasVocesAcumuladasUsd = r(l6.otrasVocesAcumuladasUsd);
-    l6.otrosGlobalUsd = r(l6.otrosGlobalUsd);
-    l6.totalGeneralMaterialesUsd =
-      l6.top10VocesAcumuladas.reduce((a, v) => a + v.totalUsd, 0) + l6.otrasVocesAcumuladasUsd;
     const tg = l6.totalGeneralMaterialesUsd;
     let acum = 0;
     for (const v of l6.top10VocesAcumuladas) {
-      v.porcentajeAcumulado = tg !== 0 ? Math.round((v.totalUsd / tg) * 1000) / 10 : 0;
+      v.porcentajeAcumulado = tg !== 0 ? r1((v.totalUsd / tg) * 100) : 0;
       acum += v.porcentajeAcumulado;
     }
-    (l6 as { porcentajeOtrasVoces?: number }).porcentajeOtrasVoces = Math.round((100 - acum) * 10) / 10;
+    (l6 as { porcentajeOtrasVoces?: number }).porcentajeOtrasVoces = r1(100 - acum);
   }
-
-  // Láminas de proyecto
-  for (const pd of m.proyectosDetallados) {
-    for (const c of pd.tablaCategorias) c.totalUsd = redFila(c);
-    for (const mes of meses) pd.ajustePorMes[mes] = r(pd.ajustePorMes[mes]);
-    pd.ajusteTotalUsd = meses.reduce((a, mes) => a + (pd.ajustePorMes[mes] || 0), 0);
-    for (const sm of pd.serieMensual) sm.totalUsd = sumMes(pd.tablaCategorias, sm.mes) + (pd.ajustePorMes[sm.mes] || 0);
-    pd.totalGeneralAnioUsd = pd.serieMensual.reduce((a, x) => a + x.totalUsd, 0);
-    pd.totalMesUsd = pd.serieMensual.find((x) => x.mes === m.mesCorte)?.totalUsd || 0;
-    pd.totalAnteriorUsd = m.mesAnterior ? pd.serieMensual.find((x) => x.mes === m.mesAnterior)?.totalUsd ?? null : null;
-    pd.variacionPct = calcVariacionPct(pd.totalMesUsd, pd.totalAnteriorUsd);
-    pd.acumuladoHistoricoUsd = r(pd.acumuladoHistoricoUsd);
-
-    // Servicios y Horas Máquina: cuadran con su fila de la tabla general del proyecto (ya redondeada)
-    const cuadrarDetalle = (
-      filas: Array<{ porMes: Record<number, number>; totalUsd: number }>,
-      cat: CategoriaOficial,
-      crearDif: (porMes: Record<number, number>) => { porMes: Record<number, number>; totalUsd: number },
-      esDif: (f: { porMes: Record<number, number>; totalUsd: number }) => boolean
-    ) => {
-      for (const f of filas) f.totalUsd = redFila(f);
-      const obj = pd.tablaCategorias.find((t) => t.categoria === cat);
-      const porMesDif: Record<number, number> = {};
-      let hay = false;
-      for (const mes of meses) {
-        const v = (obj?.porMes[mes] || 0) - sumMes(filas, mes);
-        porMesDif[mes] = v;
-        if (v !== 0) hay = true;
-      }
-      if (hay) {
-        const dif = filas.find(esDif);
-        if (dif) {
-          for (const mes of meses) dif.porMes[mes] = (dif.porMes[mes] || 0) + porMesDif[mes];
-          dif.totalUsd = meses.reduce((a, mes) => a + (dif.porMes[mes] || 0), 0);
-        } else {
-          const nueva = crearDif(porMesDif);
-          nueva.totalUsd = meses.reduce((a, mes) => a + (porMesDif[mes] || 0), 0);
-          filas.push(nueva);
-        }
-      }
-    };
-    cuadrarDetalle(
-      pd.serviciosDirectos.filas,
-      'Servicios Directos',
-      (porMes) => ({ vozGasto: 'Diferencia contra el total oficial del proyecto', porMes, totalUsd: 0 }),
-      (f) => (f as ServicioDirectoProyectoFila).vozGasto.startsWith('Diferencia')
-    );
-    for (const sm of pd.serviciosDirectos.serieMensual) sm.totalUsd = sumMes(pd.serviciosDirectos.filas, sm.mes);
-    pd.serviciosDirectos.totalGeneralUsd = pd.serviciosDirectos.filas.reduce((a, f) => a + f.totalUsd, 0);
-
-    cuadrarDetalle(
-      pd.horasMaquina.distribucionMensualPorTipo,
-      'Horas Máquina',
-      (porMes) => ({ tipoEquipo: 'Diferencia contra el total oficial del proyecto' as TipoEquipoHM, porMes, totalUsd: 0 }),
-      (f) => String((f as unknown as { tipoEquipo: string }).tipoEquipo).startsWith('Diferencia')
-    );
-    for (const sm of pd.horasMaquina.serieMensual) sm.totalUsd = sumMes(pd.horasMaquina.distribucionMensualPorTipo, sm.mes);
-    pd.horasMaquina.totalUsd = pd.horasMaquina.distribucionMensualPorTipo.reduce((a, f) => a + f.totalUsd, 0);
-  }
-
-  // Lámina de Indirectos
+  // Prorrateo: % suman 100,0 (el resto de redondeo va al proyecto con más prorrateo)
   {
-    const li = m.laminaIndirectos;
-    for (const f of li.rubros) f.totalUsd = redFila(f);
-    for (const sm of li.serieMensual) sm.totalUsd = sumMes(li.rubros, sm.mes);
-    for (const p of li.prorrateo) {
-      p.baseModUsd = r(p.baseModUsd);
-      p.prorrateoUsd = r(p.prorrateoUsd);
-    }
-    li.totalBaseModUsd = li.prorrateo.reduce((a, p) => a + p.baseModUsd, 0);
-    li.totalProrrateoUsd = li.prorrateo.reduce((a, p) => a + p.prorrateoUsd, 0);
+    const pr = m.laminaIndirectos.prorrateo;
     let acum = 0;
-    for (const p of li.prorrateo) {
-      p.porcentaje = li.totalProrrateoUsd !== 0 ? Math.round((p.prorrateoUsd / li.totalProrrateoUsd) * 1000) / 10 : 0;
+    for (const p of pr) {
+      p.porcentaje = r1(p.porcentaje);
       acum += p.porcentaje;
     }
-    if (li.prorrateo.length > 0) {
-      const mayor = li.prorrateo[0];
-      mayor.porcentaje = Math.round((mayor.porcentaje + 100 - acum) * 10) / 10;
-    }
+    if (pr.length > 0 && Math.abs(acum - 100) < 1) pr[0].porcentaje = r1(pr[0].porcentaje + 100 - acum);
   }
 }
