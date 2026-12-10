@@ -7,6 +7,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
 import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
+import type { DanielaSubTab } from './components/daniela/InternosDanielaSuiteView';
 import { ExploradorDetalle } from './components/ExploradorDetalle';
 import { limpiarCacheCostosCentral } from './services/costosCentralService';
 import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
@@ -42,13 +43,17 @@ import {
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
 const ImportacionesSincronizacionView = lazy(() => import('./components/ImportacionesSincronizacionView').then(m => ({ default: m.ImportacionesSincronizacionView })));
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
+const ResumenTimacaView = lazy(() => import('./components/ResumenTimacaView').then(m => ({ default: m.ResumenTimacaView })));
+const TableroEjecutivoExternosView = lazy(() => import('./components/TableroEjecutivoExternosView').then(m => ({ default: m.TableroEjecutivoExternosView })));
 const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
+const InternosHubView = lazy(() => import('./components/internos/InternosHubView').then(m => ({ default: m.InternosHubView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
 const InformeMensualView = lazy(() => import('./components/InformeMensualView').then(m => ({ default: m.InformeMensualView })));
 const CategoriaDetalleView = lazy(() => import('./components/CategoriaDetalleView').then(m => ({ default: m.CategoriaDetalleView })));
 const MatrizProyectosCategoriasView = lazy(() => import('./components/MatrizProyectosCategoriasView').then(m => ({ default: m.MatrizProyectosCategoriasView })));
+const MatrizProyectosAnteriorView = lazy(() => import('./components/MatrizProyectosAnteriorView').then(m => ({ default: m.MatrizProyectosAnteriorView })));
 const DesglosePartidaView = lazy(() => import('./components/DesglosePartidaView').then(m => ({ default: m.DesglosePartidaView })));
 const ManoObraDiariaView = lazy(() => import('./components/ManoObraDiariaView').then(m => ({ default: m.ManoObraDiariaView })));
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
@@ -360,6 +365,7 @@ function AppContent() {
 
   const [selectedProyectoParaDetalle, setSelectedProyectoParaDetalle] = useState<string>('TTE-C-0706');
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [suiteAnteriorSubTab, setSuiteAnteriorSubTab] = useState<DanielaSubTab>('resumen');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [salidaToEdit, setSalidaToEdit] = useState<SalidaCosto | null>(null);
 
@@ -651,24 +657,24 @@ function AppContent() {
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
           ) : esInternos ? (
           <>
-            {activeTab !== 'usuarios' && (
+            {activeTab !== 'usuarios' &&
+            (activeTab === 'internos-suite-anterior' ||
+              activeTab === 'internos-mod' ||
+              activeTab === 'internos-mdo-tabla' ||
+              activeTab === 'internos-ppt' ||
+              activeTab === 'informe') ? (
               <InternosDanielaSuiteView
                 activeSubTab={
-                  activeTab === 'internos-capex' ? 'capex' :
-                  activeTab === 'internos-activos' || activeTab === 'internos-flota' ? 'activos' :
-                  activeTab === 'internos-gruas' ? 'gruas' :
-                  activeTab === 'internos-infra' ? 'infra' :
-                  activeTab === 'internos-admon' ? 'admon' :
                   activeTab === 'internos-mod' ? 'horas_hombre' :
                   activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' :
                   activeTab === 'internos-ppt' || activeTab === 'informe' ? 'presentacion' :
-                  'resumen'
+                  suiteAnteriorSubTab
                 }
                 onSelectSubTab={(newSubTab) => {
+                  // La suite anterior navega dentro de sí misma: sus secciones (CAPEX, Flota, Grúas,
+                  // Infraestructura, Administración) se conservan en SIP · Uso interno (§1.1).
                   if (newSubTab === 'cuentas_auxiliares') {
                     setActiveTab('cuentas-auxiliares');
-                  } else if (newSubTab === 'resumen') {
-                    setActiveTab('internos-dashboard');
                   } else if (newSubTab === 'presentacion') {
                     setActiveTab('internos-ppt');
                   } else if (newSubTab === 'horas_hombre') {
@@ -676,13 +682,21 @@ function AppContent() {
                   } else if (newSubTab === 'mdo_tabla') {
                     setActiveTab('internos-mdo-tabla');
                   } else {
-                    setActiveTab(`internos-${newSubTab}`);
+                    setSuiteAnteriorSubTab(newSubTab);
+                    setActiveTab('internos-suite-anterior');
                   }
                 }}
                 currentUser={currentUser}
                 onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
-            )}
+            ) : activeTab !== 'usuarios' ? (
+              <InternosHubView
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                currentUser={currentUser}
+                onDrillDownToMaster={() => setActiveTab('unificada-sip')}
+              />
+            ) : null}
 
             {activeTab === 'usuarios' && (
               <UsuariosView
@@ -695,8 +709,23 @@ function AppContent() {
         ) : (
           /* ================= SECCIÓN PROYECTOS EXTERNOS (5 MÓDULOS CONSOLIDADOS) ================= */
           <>
-            {/* 1. MÓDULO TABLERO EJECUTIVO / RESUMEN TIMACA (Resumen, Meses, Semanas) */}
-            {(activeTab === 'dashboard' || activeTab === 'resumen-timaca') && (
+            {/* 0. PANTALLA PRINCIPAL: RESUMEN TIMACA (§6 + Panel de Alertas §4.8) */}
+            {activeTab === 'resumen-timaca' && (
+              <ResumenTimacaView
+                onAbrirProyectosTimaca={() => {
+                  setProyectosSubTab('matriz');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onAbrirProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+              />
+            )}
+
+            {/* 1. MÓDULO TABLERO EJECUTIVO DE PROYECTOS EXTERNOS (§7.1 + Meses, Semanas) */}
+            {activeTab === 'dashboard' && (
               <div className="space-y-4">
                 <div className="bg-white border border-slate-200/90 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -709,7 +738,7 @@ function AppContent() {
                       }`}
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
-                      <span>Resumen General</span>
+                      <span>Tablero Ejecutivo</span>
                     </button>
                     <button
                       onClick={() => setDashboardSubTab('meses')}
@@ -736,37 +765,20 @@ function AppContent() {
                   </div>
                   <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-mono pr-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Consolidado Obras 2026</span>
+                    <span>Proyectos Externos · SIGMA</span>
                   </div>
                 </div>
 
                 {dashboardSubTab === 'resumen' && (
-                  <DashboardView
-                    onGoToProyectos={() => {
-                      setProyectosSubTab('cuentas');
-                      setActiveTab('proyectos');
-                    }}
-                    onGoToSemanas={() => setDashboardSubTab('semanas')}
-                    onGoToMeses={() => setDashboardSubTab('meses')}
-                    onGoToInforme={() => {
-                      setInformeSubTab('ppt');
-                      setActiveTab('informe');
-                    }}
-                    onOpenImport={() => setIsImportOpen(true)}
-                    onGoToManoObra={() => setActiveTab('mano-obra')}
-                    onGoToCategoria={(cat) => {
-                      setSelectedCategoriaParaDetalle(cat);
-                      setProyectosSubTab('categorias');
-                      setActiveTab('proyectos');
-                    }}
-                    onOpenProyectosMatriz={() => {
+                  <TableroEjecutivoExternosView
+                    onAbrirProyectosTimaca={() => {
                       setProyectosSubTab('matriz');
-                      setActiveTab('proyectos');
+                      setActiveTab('proyectos-timaca');
                     }}
-                    onSelectProyecto={(cuentaAux) => {
+                    onAbrirProyecto={(cuentaAux) => {
                       setSelectedProyectoParaDetalle(cuentaAux);
                       setProyectosSubTab('cuentas');
-                      setActiveTab('proyectos');
+                      setActiveTab('proyectos-timaca');
                     }}
                     currentUser={currentUser}
                   />
@@ -973,6 +985,62 @@ function AppContent() {
                 proyectoCodigo={selectedPartidaDetalle?.proyectoCodigo || 'TODOS'}
                 mesNum={selectedPartidaDetalle?.mesNum}
                 onVolver={() => setActiveTab('proyectos')}
+              />
+            )}
+
+            {activeTab === 'tablero-anterior' && (
+              <DashboardView
+                onGoToProyectos={() => {
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onGoToSemanas={() => {
+                  setDashboardSubTab('semanas');
+                  setActiveTab('dashboard');
+                }}
+                onGoToMeses={() => {
+                  setDashboardSubTab('meses');
+                  setActiveTab('dashboard');
+                }}
+                onGoToInforme={() => {
+                  setInformeSubTab('ppt');
+                  setActiveTab('informe');
+                }}
+                onOpenImport={() => setIsImportOpen(true)}
+                onGoToManoObra={() => setActiveTab('mano-obra')}
+                onGoToCategoria={(cat) => {
+                  setSelectedCategoriaParaDetalle(cat);
+                  setProyectosSubTab('categorias');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onOpenProyectosMatriz={() => {
+                  setProyectosSubTab('matriz');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onSelectProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                currentUser={currentUser}
+              />
+            )}
+
+            {activeTab === 'matriz-anterior' && (
+              <MatrizProyectosAnteriorView
+                initialPeriodo="octubre"
+                initialVista="mensual"
+                onVolver={() => setActiveTab('proyectos-timaca')}
+                onSelectProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onSelectCategoria={(cat) => {
+                  setSelectedCategoriaParaDetalle(cat);
+                  setProyectosSubTab('categorias');
+                  setActiveTab('proyectos-timaca');
+                }}
               />
             )}
 
