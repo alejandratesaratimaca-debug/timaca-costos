@@ -746,8 +746,9 @@ export async function runPreliminarSync({
   offset = 0,
 } = {}) {
   const inicioMs = Date.now();
-  const MAX_REVISADOS_POR_LLAMADA = 24;
-  const PRESUPUESTO_MS = 40000;
+  const MAX_REVISADOS_POR_LLAMADA = 36;
+  const CONCURRENCIA = 6;
+  const PRESUPUESTO_MS = 25000;
   if (!getServiceKey()) {
     return {
       ok: false,
@@ -813,20 +814,15 @@ export async function runPreliminarSync({
     // Orden estable para poder avanzar por partes (offset) entre llamadas del botón
     toProcess.sort((a, b) => String(a.id).localeCompare(String(b.id)));
     const desde = Math.min(Math.max(0, Number(offset) || 0), toProcess.length);
-    const limiteProcesar = Math.max(1, Number(maxFiles) || 12);
     let revisados = 0;
 
     let processedCount = 0;
     let totalFilasCargadas = 0;
     const newAlerts = [];
 
-    // 3. Procesar lote de MOD y Horas Máquina
-    for (let i = desde; i < toProcess.length; i += 1) {
-      if (processedCount >= limiteProcesar) break;
-      if (revisados >= MAX_REVISADOS_POR_LLAMADA) break;
-      if (revisados > 0 && Date.now() - inicioMs > PRESUPUESTO_MS) break;
-      const f = toProcess[i];
-      revisados += 1;
+    // 3. Procesar lote de MOD y Horas Máquina, varios archivos a la vez (CONCURRENCIA)
+    const ventana = toProcess.slice(desde, desde + MAX_REVISADOS_POR_LLAMADA);
+    const procesarArchivo = async (f) => {
       const remoteIso = fileMetadata[f.id] ? String(fileMetadata[f.id]) : '';
       const prev = existingMap.get(f.id);
       const prevFirma = leerFirma(prev?.fecha_modificacion);
@@ -845,7 +841,7 @@ export async function runPreliminarSync({
             });
           }
           skipped.push(f);
-          continue;
+          return;
         }
 
         let rowsToInsert = [];
@@ -929,9 +925,17 @@ export async function runPreliminarSync({
             actualizado_en: new Date().toISOString(),
           }),
         });
-        await insertInChunks('sigma_preliminar_alertas', [errAlert]);
+        await insertInChunks('sigma_preliminar_alertas', [errAlert]).catch(() => {});
         newAlerts.push(errAlert);
       }
+    };
+
+    // Grupos de CONCURRENCIA archivos en paralelo; se corta por tiempo entre grupos.
+    for (let i = 0; i < ventana.length; i += CONCURRENCIA) {
+      if (i > 0 && Date.now() - inicioMs > PRESUPUESTO_MS) break;
+      const grupo = ventana.slice(i, i + CONCURRENCIA);
+      await Promise.all(grupo.map((f) => procesarArchivo(f)));
+      revisados += grupo.length;
     }
 
     const nextOffset = desde + revisados;
