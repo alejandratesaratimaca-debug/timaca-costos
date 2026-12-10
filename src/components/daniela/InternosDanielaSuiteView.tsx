@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clock, RefreshCw } from 'lucide-react';
+import { Briefcase, Building2, Clock, FolderKanban, PieChart, RefreshCw, Truck } from 'lucide-react';
 import ResumenEjecutivo, { ResumenEjecutivoData } from './ResumenEjecutivo';
 import CapexModule, { CapexModuleData } from './CapexModule';
 import ManttoActivosModule, { ManttoActivosData } from './ManttoActivosModule';
@@ -55,6 +55,21 @@ const TAB_TITLES: Record<DanielaSubTab, string> = {
   mdo_tabla: 'MDO & Horas Máquina (Al Cierre) — Tabla ECO',
   cuentas_auxiliares: 'Cuentas Auxiliares SIP — Clasificación Oficial I / X / E / O',
 };
+
+const SUITE_ANTERIOR_TABS: Array<{
+  id: Extract<DanielaSubTab, 'resumen' | 'capex' | 'activos' | 'gruas' | 'infra' | 'admon'>;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'resumen', label: 'Resumen Ejecutivo', icon: PieChart },
+  { id: 'capex', label: 'CAPEX', icon: FolderKanban },
+  { id: 'activos', label: 'Mantto. Flota (Activos)', icon: Truck },
+  { id: 'gruas', label: 'Control Grúas', icon: Truck },
+  { id: 'infra', label: 'Infraestructura', icon: Building2 },
+  { id: 'admon', label: 'Gastos Admon', icon: Briefcase },
+];
+
+const SUITE_ANTERIOR_TAB_SET = new Set<DanielaSubTab>(SUITE_ANTERIOR_TABS.map((t) => t.id));
 
 export const InternosDanielaSuiteView: React.FC<InternosDanielaSuiteViewProps> = ({
   activeSubTab,
@@ -312,6 +327,30 @@ export const InternosDanielaSuiteView: React.FC<InternosDanielaSuiteViewProps> =
           </button>
         </div>
       </div>
+
+      {SUITE_ANTERIOR_TAB_SET.has(activeSubTab) && (
+        <div className="bg-white border border-slate-200/90 rounded-xl p-2 shadow-2xs flex flex-wrap items-center gap-1.5 overflow-x-auto">
+          {SUITE_ANTERIOR_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectSubTab(tab.id)}
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  isActive
+                    ? 'bg-[#0f2952] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {toastMsg && (
         <div className="bg-blue-50 border border-blue-200 text-blue-900 rounded-xl px-4 py-2.5 text-xs font-semibold">

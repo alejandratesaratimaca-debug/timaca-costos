@@ -475,3 +475,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/utils/exportInformeExternosSigmaPPTX.ts, src/context/FiltrosGlobalesContext.tsx, src/services/informeExternosDataService.ts, src/services/informeInternosDataService.ts.
 - Diferencias vs. línea base: ninguna en cifras; solo presentación.
 - Pendientes: ninguno.
+
+### 2026-12-10 — Subpestañas en Internos (Suite anterior) · Daniela
+- Qué cambió: se agregó una barra de subpestañas en `InternosDanielaSuiteView.tsx` (solo cuando se abre `SIP · Uso interno → Internos (Suite anterior)`) para navegar directamente entre **Resumen Ejecutivo**, **CAPEX**, **Mantto. Flota (Activos)**, **Control Grúas**, **Infraestructura** y **Gastos Admon**, conservando sus conciliaciones, gráficas y acceso a reclasificación.
+- Archivos: `src/components/daniela/InternosDanielaSuiteView.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: entrar en `SIP · Uso interno → Internos (Suite anterior)` y alternar entre todas las subpestañas (especialmente `Mantto. Flota (Activos)` y `Control Grúas`); verificar que `npm run build` compila sin errores.
+- Diferencias vs. línea base: ninguna en cifras (solo habilita navegación UI a módulos ya existentes).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`.
