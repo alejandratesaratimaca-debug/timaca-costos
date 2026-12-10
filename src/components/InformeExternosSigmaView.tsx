@@ -8,7 +8,6 @@ import {
   FileCheck2,
   Info,
   Loader2,
-  Lock,
   Presentation,
   RefreshCw,
   RotateCcw,
@@ -22,7 +21,13 @@ import {
   buildInformeExternosData,
   guardarComentarioInforme,
 } from '../services/informeExternosDataService';
+import {
+  InformeInternosDataModel,
+  buildInformeInternosData,
+} from '../services/informeInternosDataService';
 import { generateInformeExternosPPTX } from '../utils/exportInformeExternosSigmaPPTX';
+import { generateInformeInternosPPTX } from '../utils/exportInformeInternosSigmaPPTX';
+import { InformeInternosPreview } from './InformeInternosPreview';
 import { formatLocaleVE, INFORMACION_NO_DISPONIBLE, PENDIENTE_DE_CARGA } from '../utils/formato';
 
 interface SlideDescriptor {
@@ -45,7 +50,13 @@ const fmtVE = (v: number | null | undefined, dec = 0): string => {
 const fmtUsd = (v: number | null | undefined, dec = 0): string =>
   v === null || v === undefined || !Number.isFinite(v) ? INFORMACION_NO_DISPONIBLE : `$ ${fmtVE(v, dec)}`;
 
-export const InformeExternosSigmaView: React.FC = () => {
+export interface InformeExternosSigmaViewProps {
+  initialTipoInforme?: 'externos' | 'internos' | 'ambos';
+}
+
+export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> = ({
+  initialTipoInforme = 'externos',
+}) => {
   const { filtros } = useFiltrosGlobales();
 
   const [anio, setAnio] = useState<number>(filtros.anio || 2026);
@@ -54,20 +65,30 @@ export const InformeExternosSigmaView: React.FC = () => {
   const [mesDesde, setMesDesde] = useState<number>(filtros.mesDesde || 1);
   const [mesHasta, setMesHasta] = useState<number>(filtros.mesHasta || 6);
   const [incluirNormalizaciones, setIncluirNormalizaciones] = useState<boolean>(true);
-  const [tipoInforme, setTipoInforme] = useState<'externos' | 'internos' | 'ambos'>('externos');
+  const [tipoInforme, setTipoInforme] = useState<'externos' | 'internos' | 'ambos'>(initialTipoInforme);
+  const [vistaPreviaTab, setVistaPreviaTab] = useState<'externos' | 'internos'>(
+    initialTipoInforme === 'internos' ? 'internos' : 'externos'
+  );
   const [proyectosDetallados, setProyectosDetallados] = useState<string[]>([]);
 
   const [model, setModel] = useState<InformeExternosDataModel | null>(null);
+  const [modelInternos, setModelInternos] = useState<InformeInternosDataModel | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const [comentarios, setComentarios] = useState<ComentarioLamimaMap>({});
+  const [comentariosInternos, setComentariosInternos] = useState<ComentarioLamimaMap>({});
   const [savingCommentKey, setSavingCommentKey] = useState<string | null>(null);
   const [commentFeedback, setCommentFeedback] = useState<string | null>(null);
 
   const [slideIdx, setSlideIdx] = useState<number>(0);
   const [exporting, setExporting] = useState<boolean>(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTipoInforme(initialTipoInforme);
+    setVistaPreviaTab(initialTipoInforme === 'internos' ? 'internos' : 'externos');
+  }, [initialTipoInforme]);
 
   // Sincronizar cuando cambian los filtros globales
   useEffect(() => {
@@ -83,23 +104,50 @@ export const InformeExternosSigmaView: React.FC = () => {
     setError(null);
     setExportStatus(null);
     try {
-      const data = await buildInformeExternosData({
-        anio,
-        tipoPeriodo,
-        mes,
-        mesDesde,
-        mesHasta,
-        incluirNormalizaciones,
-        proyectosDetallados: proysOverride ?? proyectosDetallados,
-      });
-      setModel(data);
-      if ((proysOverride ?? proyectosDetallados).length === 0 && data.proyectosDetalladosSeleccionados.length > 0) {
-        setProyectosDetallados(data.proyectosDetalladosSeleccionados);
+      const necesitaExternos = tipoInforme === 'externos' || tipoInforme === 'ambos';
+      const necesitaInternos = tipoInforme === 'internos' || tipoInforme === 'ambos';
+
+      const [dataExt, dataInt] = await Promise.all([
+        necesitaExternos
+          ? buildInformeExternosData({
+              anio,
+              tipoPeriodo,
+              mes,
+              mesDesde,
+              mesHasta,
+              incluirNormalizaciones,
+              proyectosDetallados: proysOverride ?? proyectosDetallados,
+            })
+          : Promise.resolve(null),
+        necesitaInternos
+          ? buildInformeInternosData({
+              anio,
+              tipoPeriodo,
+              mes,
+              mesDesde,
+              mesHasta,
+              incluirNormalizaciones,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (dataExt) {
+        setModel(dataExt);
+        if ((proysOverride ?? proyectosDetallados).length === 0 && dataExt.proyectosDetalladosSeleccionados.length > 0) {
+          setProyectosDetallados(dataExt.proyectosDetalladosSeleccionados);
+        }
+        setComentarios({
+          ...dataExt.comentariosDefault,
+          ...dataExt.comentariosGuardados,
+        });
       }
-      setComentarios({
-        ...data.comentariosDefault,
-        ...data.comentariosGuardados,
-      });
+      if (dataInt) {
+        setModelInternos(dataInt);
+        setComentariosInternos({
+          ...dataInt.comentariosDefault,
+          ...dataInt.comentariosGuardados,
+        });
+      }
       setSlideIdx(0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error construyendo datos del informe.');
@@ -111,7 +159,7 @@ export const InformeExternosSigmaView: React.FC = () => {
   useEffect(() => {
     void cargarInforme();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anio, tipoPeriodo, mes, mesDesde, mesHasta, incluirNormalizaciones]);
+  }, [anio, tipoPeriodo, mes, mesDesde, mesHasta, incluirNormalizaciones, tipoInforme]);
 
   const slides = useMemo<SlideDescriptor[]>(() => {
     if (!model) return [];
@@ -228,21 +276,58 @@ export const InformeExternosSigmaView: React.FC = () => {
     );
   };
 
+  const handleGuardarComentarioInternos = async (clave: string) => {
+    if (!modelInternos) return;
+    setSavingCommentKey(clave);
+    setCommentFeedback(null);
+    const res = await guardarComentarioInforme({
+      anio: modelInternos.anio,
+      mes: modelInternos.mesCorte,
+      tipoInforme: 'internos',
+      claveLamina: clave,
+      comentario: comentariosInternos[clave] ?? '',
+      esAutomatico: false,
+    });
+    setSavingCommentKey(null);
+    setCommentFeedback(
+      res.advertencia
+        ? res.advertencia
+        : `Comentario guardado para ${modelInternos.mesNombre} ${modelInternos.anio} (Internos).`
+    );
+  };
+
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleDescargarPPTX = async () => {
-    if (!model) return;
     setExporting(true);
     setExportStatus(null);
     try {
-      const result = await generateInformeExternosPPTX(model, comentarios);
-      const url = URL.createObjectURL(result.blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = result.filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      setExportStatus(`Descargado ${result.filename} (${result.totalLaminas} láminas editables).`);
+      const descargados: string[] = [];
+      if ((tipoInforme === 'externos' || tipoInforme === 'ambos') && model) {
+        const resExt = await generateInformeExternosPPTX(model, comentarios);
+        triggerDownload(resExt.blob, resExt.filename);
+        descargados.push(`${resExt.filename} (${resExt.totalLaminas} láminas)`);
+      }
+      if ((tipoInforme === 'internos' || tipoInforme === 'ambos') && modelInternos) {
+        if (descargados.length > 0) {
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        const resInt = await generateInformeInternosPPTX(modelInternos, comentariosInternos);
+        triggerDownload(resInt.blob, resInt.filename);
+        descargados.push(`${resInt.filename} (${resInt.totalLaminas} láminas)`);
+      }
+      if (descargados.length > 0) {
+        setExportStatus(`Descargado: ${descargados.join(' + ')}.`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error generando el archivo .pptx');
     } finally {
@@ -261,7 +346,12 @@ export const InformeExternosSigmaView: React.FC = () => {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Informes de Gestión (PowerPoint) · Proyectos Externos
+                Informes de Gestión (PowerPoint) ·{' '}
+                {tipoInforme === 'internos'
+                  ? 'Proyectos Internos'
+                  : tipoInforme === 'ambos'
+                  ? 'Externos + Internos'
+                  : 'Proyectos Externos'}
               </h2>
               <p className="text-xs text-slate-500">
                 Fuente única: Servicio Central de Costos, Semanas MOD y Horas Máquina · Formato 16:9 editable
@@ -296,11 +386,17 @@ export const InformeExternosSigmaView: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleDescargarPPTX()}
-            disabled={loading || exporting || !model || model.requiereSesionSupabase}
+            disabled={
+              loading ||
+              exporting ||
+              (tipoInforme === 'externos' && (!model || model.requiereSesionSupabase)) ||
+              (tipoInforme === 'internos' && (!modelInternos || modelInternos.requiereSesionSupabase)) ||
+              (tipoInforme === 'ambos' && (!model || !modelInternos || model.requiereSesionSupabase || modelInternos.requiereSesionSupabase))
+            }
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#002060] text-white text-xs font-semibold hover:bg-[#001744] cursor-pointer disabled:opacity-50 shadow-xs"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            Generar y descargar .pptx
+            {tipoInforme === 'ambos' ? 'Descargar ambos .pptx' : 'Generar y descargar .pptx'}
           </button>
         </div>
       </div>
@@ -409,21 +505,26 @@ export const InformeExternosSigmaView: React.FC = () => {
                 />
                 Proyectos Externos
               </label>
-              <label
-                className="flex items-center gap-2 text-xs text-slate-400 cursor-not-allowed"
-                title="Disponible en la Etapa 9"
-              >
-                <input type="radio" name="tipoInforme" disabled checked={false} onChange={() => {}} />
-                <Lock className="w-3 h-3" />
-                <span>Proyectos Internos (Disponible en la Etapa 9)</span>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="radio"
+                  name="tipoInforme"
+                  checked={tipoInforme === 'internos'}
+                  onChange={() => {
+                    setTipoInforme('internos');
+                    setVistaPreviaTab('internos');
+                  }}
+                />
+                <span>Proyectos Internos (10 láminas)</span>
               </label>
-              <label
-                className="flex items-center gap-2 text-xs text-slate-400 cursor-not-allowed"
-                title="Disponible en la Etapa 9"
-              >
-                <input type="radio" name="tipoInforme" disabled checked={false} onChange={() => {}} />
-                <Lock className="w-3 h-3" />
-                <span>Ambos (Disponible en la Etapa 9)</span>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="radio"
+                  name="tipoInforme"
+                  checked={tipoInforme === 'ambos'}
+                  onChange={() => setTipoInforme('ambos')}
+                />
+                <span>Ambos (Externos + Internos)</span>
               </label>
             </div>
           </div>
@@ -448,7 +549,7 @@ export const InformeExternosSigmaView: React.FC = () => {
           )}
         </div>
 
-        {model && model.proyectosActivosDisponibles.length > 0 && (
+        {tipoInforme !== 'internos' && model && model.proyectosActivosDisponibles.length > 0 && (
           <div className="pt-3 border-t border-slate-100 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700">
@@ -544,8 +645,53 @@ export const InformeExternosSigmaView: React.FC = () => {
         </div>
       )}
 
-      {/* Validación §10.7 + Vista Previa lámina por lámina */}
-      {!loading && model && (
+      {/* Selector de vista previa en modo "Ambos" */}
+      {!loading && tipoInforme === 'ambos' && (
+        <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl p-1.5 w-fit">
+          <button
+            type="button"
+            onClick={() => setVistaPreviaTab('externos')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+              vistaPreviaTab === 'externos'
+                ? 'bg-[#002060] text-white'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Vista previa: Proyectos Externos
+          </button>
+          <button
+            type="button"
+            onClick={() => setVistaPreviaTab('internos')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+              vistaPreviaTab === 'internos'
+                ? 'bg-[#002060] text-white'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Vista previa: Proyectos Internos (10 láminas)
+          </button>
+        </div>
+      )}
+
+      {/* Vista Previa Internos */}
+      {!loading &&
+        (tipoInforme === 'internos' || (tipoInforme === 'ambos' && vistaPreviaTab === 'internos')) &&
+        modelInternos && (
+          <InformeInternosPreview
+            model={modelInternos}
+            comentarios={comentariosInternos}
+            onChangeComentario={(k, v) =>
+              setComentariosInternos((prev) => ({ ...prev, [k]: v }))
+            }
+            onGuardarComentario={handleGuardarComentarioInternos}
+            savingCommentKey={savingCommentKey}
+          />
+        )}
+
+      {/* Validación §10.7 + Vista Previa lámina por lámina (Externos) */}
+      {!loading &&
+        (tipoInforme === 'externos' || (tipoInforme === 'ambos' && vistaPreviaTab === 'externos')) &&
+        model && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Columna izquierda: Navegador de láminas + Validaciones §10.7 */}
           <div className="lg:col-span-4 space-y-4">

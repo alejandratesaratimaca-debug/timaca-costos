@@ -75,6 +75,7 @@ const SIP_TAB_IDS = new Set([
   'horas-maquina-anterior',
   'mano-obra-interna',
   'informe-anterior',
+  'internos-ppt',
   'costos-indirectos-anterior',
 ]);
 
@@ -250,14 +251,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onClick: () => handleNav('informe', 'costos', 'externos'),
     },
     {
-      id: 'internos-ppt',
+      id: 'informe-internos',
       label: 'Informe Internos (PPT)',
       icon: Presentation,
-      isActive:
-        moduloActivo === 'costos' &&
-        esInternos &&
-        (activeTab === 'internos-ppt' || activeTab === 'informe'),
-      onClick: () => handleNav('internos-ppt', 'costos', 'internos'),
+      isActive: moduloActivo === 'costos' && activeTab === 'informe-internos',
+      onClick: () => handleNav('informe-internos', 'costos', 'internos'),
     },
   ];
 
@@ -398,6 +396,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Layers,
       isActive: moduloActivo === 'costos' && activeTab === 'costos-indirectos-anterior',
       onClick: () => handleNav('costos-indirectos-anterior', 'costos', 'externos'),
+    },
+    {
+      id: 'internos-ppt',
+      label: 'Informe Internos anterior (PPT)',
+      icon: Presentation,
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-ppt',
+      onClick: () => handleNav('internos-ppt', 'costos', 'internos'),
     },
   ];
 
@@ -642,7 +647,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   .filter(
                     (it) =>
                       (it.id === 'informe' && puedeVerExternos) ||
-                      (it.id === 'internos-ppt' && puedeVerInternos)
+                      (it.id === 'informe-internos' && puedeVerInternos)
                   )
                   .map(renderItem)}
               </div>

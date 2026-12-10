@@ -662,7 +662,9 @@ function AppContent() {
             <CatalogoPreciosAnteriorView currentUser={currentUser} onVolver={() => setActiveTab('catalogo-precios')} />
           ) : esInternos ? (
           <>
-            {activeTab !== 'usuarios' &&
+            {activeTab === 'informe-internos' ? (
+              <InformeExternosSigmaView initialTipoInforme="internos" />
+            ) : activeTab !== 'usuarios' &&
             (activeTab === 'internos-suite-anterior' ||
               activeTab === 'internos-mod' ||
               activeTab === 'internos-mdo-tabla' ||
