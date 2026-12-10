@@ -218,6 +218,8 @@ function parseModStrict(wb, file, currentMaxYear) {
     const idxSemana = headers.findIndex((h) => h.includes('semana'));
     const idxFechaPago = headers.findIndex((h) => h.includes('fecha de pago') || h.includes('fecha pago'));
     const idxDesde = headers.findIndex((h) => h.includes('desde') || h === 'fecha');
+    // Sin columna de fecha de pago, la semana se asigna por "Fecha Hasta" (cierre de la semana), igual que el Master.
+    const idxHasta = headers.findIndex((h) => h.includes('hasta'));
     const idxCedula = headers.findIndex((h) => h.includes('cedula') || h.includes('cédula'));
     const idxNombre = headers.findIndex((h) => h.includes('apellidos') || h.includes('trabajador') || h.includes('nombre'));
     const idxCuenta = headers.findIndex((h) => h.includes('cuenta') || h.includes('auxiliar'));
@@ -231,7 +233,9 @@ function parseModStrict(wb, file, currentMaxYear) {
       const totUsd = idxTotal !== -1 ? toNum(r[idxTotal]) : 0;
       if (!nom || totUsd <= 0) return;
 
-      const rawDate = idxFechaPago !== -1 && r[idxFechaPago] !== '' ? r[idxFechaPago] : (idxDesde !== -1 ? r[idxDesde] : '');
+      const rawDate = idxFechaPago !== -1 && r[idxFechaPago] !== ''
+        ? r[idxFechaPago]
+        : (idxHasta !== -1 && r[idxHasta] !== '' ? r[idxHasta] : (idxDesde !== -1 ? r[idxDesde] : ''));
       const parsedDate = parseExcelDate(rawDate);
       const dateCheck = validateStrictDate(parsedDate, currentMaxYear);
       if (!dateCheck.ok) {
