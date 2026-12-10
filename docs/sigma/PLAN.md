@@ -17,7 +17,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 | 5B | Horas Máquina | 2 | | Pendiente | | |
 | 5C | Costos Indirectos | 5A | | Pendiente | | |
 | 6 | Proyectos Internos | 2 | Daniela | Cerrada | reestructuracion-sigma | src/components/internos/*, src/services/internosModFlotaService.ts, src/App.tsx (solo bloque Proyectos Internos y acceso en SIP · Uso interno a la suite anterior), src/components/Sidebar.tsx (solo acceso en SIP · Uso interno), docs/sigma/DECISIONES.md, docs/sigma/PLAN.md, docs/sigma/BITACORA.md |
-| 7 | SIP · Uso interno: Precios SIP y Correcciones | 2 | Jessica | En revisión | etapa-7-precios-sip-correcciones | supabase/migrations/20261209_sigma_precios_sip_bitacora.sql · src/services/preciosSipService.ts · src/components/CatalogoPreciosView.tsx · src/components/MasterUnificadoSipView.tsx · docs/sigma/PLAN.md · docs/sigma/BITACORA.md |
+| 7 | SIP · Uso interno: Precios SIP y Correcciones | 2 | Jessica | Cerrada | reestructuracion-sigma | supabase/migrations/20261209_sigma_precios_sip_bitacora.sql · src/services/preciosSipService.ts · src/components/CatalogoPreciosView.tsx · src/components/MasterUnificadoSipView.tsx · docs/sigma/PLAN.md · docs/sigma/BITACORA.md |
 | 8 | Informe PPT Proyectos Externos | 3, 4, 5A, 5B, 5C | | Pendiente | | |
 | 9 | Informe PPT Proyectos Internos y generación conjunta | 6, 8 | | Pendiente | | |
 | 10 | Roles, validación final y documentación | todas | | Pendiente | | |
