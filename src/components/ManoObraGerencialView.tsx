@@ -32,6 +32,7 @@ import {
   formatPorcentajeVE,
   formatUSDVE,
 } from '../utils/formato';
+import { ValidadorNominaModal } from './ValidadorNominaModal';
 
 interface ManoObraGerencialViewProps {
   onVolver?: () => void;
@@ -295,15 +296,13 @@ export const ManoObraGerencialView: React.FC<ManoObraGerencialViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {renderValidadorModal && (
-            <button
-              onClick={() => setValidadorOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              Subir Nómina Semanal (.xlsx)
-            </button>
-          )}
+          <button
+            onClick={() => setValidadorOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Subir Nómina Semanal (.xlsx)
+          </button>
         </div>
       </div>
 
@@ -655,7 +654,10 @@ export const ManoObraGerencialView: React.FC<ManoObraGerencialViewProps> = ({
       )}
 
       {/* Modal validador de nómina semanal (.xlsx) */}
-      {renderValidadorModal && renderValidadorModal(validadorOpen, () => setValidadorOpen(false))}
+      <ValidadorNominaModal
+        isOpen={validadorOpen}
+        onClose={() => setValidadorOpen(false)}
+      />
     </div>
   );
 };
