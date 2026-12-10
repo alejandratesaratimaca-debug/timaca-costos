@@ -1060,6 +1060,19 @@ function AppContent() {
               />
             )}
 
+            {activeTab === 'costos-indirectos-anterior' && (
+              <CategoriaDetalleView
+                initialCategoria="Costos Indirectos"
+                soloVistaLegacyIndirectos
+                onVolver={() => setActiveTab('costos-indirectos')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
+                }}
+              />
+            )}
+
             {activeTab === 'usuarios' && (
               <UsuariosView
                 currentUser={currentUser}
