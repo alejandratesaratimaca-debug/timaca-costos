@@ -1,7 +1,11 @@
 import React from 'react';
 import { Layers, CheckCircle2, ChevronRight } from 'lucide-react';
 import { MacroCategoryBreakdown, getMacroCategoryBadge } from './proyectosTypes';
-import { safeFormatUSD } from '../../utils/numericHelpers';
+import {
+  PENDIENTE_DE_CARGA,
+  formatPorcentajeVE,
+  formatUSDVE,
+} from '../../utils/formato';
 
 interface ProyectosCategoriasBreakdownProps {
   categorias: MacroCategoryBreakdown[];
@@ -10,6 +14,8 @@ interface ProyectosCategoriasBreakdownProps {
   totalProyecto: number;
   totalLineas: number;
   proyectoCorto?: string;
+  sinDatos?: boolean;
+  onDoubleClickCategoria?: (categoria: string, total: number) => void;
 }
 
 export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdownProps> = ({
@@ -18,7 +24,8 @@ export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdown
   onSelectCategory,
   totalProyecto,
   totalLineas,
-  proyectoCorto
+  sinDatos = false,
+  onDoubleClickCategoria,
 }) => {
   return (
     <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs space-y-4">
@@ -32,7 +39,7 @@ export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdown
               Distribución por Rubro Contable (5 Categorías)
             </h3>
             <p className="text-[11px] text-slate-500">
-              Haz clic en cualquier categoría para filtrar la auditoría línea por línea
+              Clic para filtrar · Doble clic para abrir en el Explorador de Detalle
             </p>
           </div>
         </div>
@@ -52,6 +59,9 @@ export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdown
         {/* "Todas las Categorías" Master Option */}
         <div
           onClick={() => onSelectCategory('todas')}
+          onDoubleClick={() =>
+            !sinDatos && onDoubleClickCategoria?.('todas', totalProyecto)
+          }
           className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-3 ${
             selectedCategoryFilter === 'todas'
               ? 'border-blue-600 bg-blue-50/70 shadow-xs ring-1 ring-blue-500/30'
@@ -61,21 +71,21 @@ export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdown
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-slate-900 shrink-0" />
             <div className="min-w-0">
-              <span className="font-bold text-xs text-slate-900 block truncate">
+              <span className="font-bold text-xs text-slate-900 block">
                 Total Consolidado del Proyecto
               </span>
               <span className="text-[10px] text-slate-500 font-mono">
-                {totalLineas} movimientos auditados
+                {totalLineas > 0 ? `${totalLineas} movimientos` : '5 rubros oficiales'}
               </span>
             </div>
           </div>
 
           <div className="text-right shrink-0">
             <span className="font-mono text-xs font-black text-slate-900 block tabular-nums">
-              {safeFormatUSD(totalProyecto, false)}
+              {sinDatos ? PENDIENTE_DE_CARGA : formatUSDVE(totalProyecto, false)}
             </span>
             <span className="text-[10px] font-bold text-slate-500">
-              100%
+              {sinDatos ? '—' : formatPorcentajeVE(100, 0)}
             </span>
           </div>
         </div>
@@ -89,6 +99,9 @@ export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdown
             <div
               key={cat.categoria}
               onClick={() => onSelectCategory(cat.categoria)}
+              onDoubleClick={() =>
+                !sinDatos && onDoubleClickCategoria?.(cat.categoria, cat.total)
+              }
               className={`p-3 rounded-xl border cursor-pointer transition-all space-y-2 ${
                 isSelected
                   ? `border-blue-600 bg-blue-50/60 shadow-xs ring-1 ring-blue-500/30 ${badge.accentBorder}`
@@ -100,22 +113,24 @@ export const ProyectosCategoriasBreakdown: React.FC<ProyectosCategoriasBreakdown
                   <span className={`w-2.5 h-2.5 rounded-full ${badge.dot} shrink-0`} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-xs text-slate-900 truncate">
-                        {cat.categoria}
+                      <span className="font-bold text-xs text-slate-900">
+                        {badge.label}
                       </span>
-                      <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-full border ${badge.bg} ${badge.text} ${badge.border} hidden sm:inline-block`}>
-                        {cat.count} mov.
-                      </span>
+                      {cat.count > 0 && (
+                        <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-full border ${badge.bg} ${badge.text} ${badge.border} hidden sm:inline-block`}>
+                          {cat.count} mov.
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
                   <span className="font-mono text-xs font-black text-slate-900 block tabular-nums">
-                    {safeFormatUSD(cat.total, false)}
+                    {sinDatos ? PENDIENTE_DE_CARGA : formatUSDVE(cat.total, false)}
                   </span>
                   <span className="text-[10px] font-bold text-slate-500">
-                    {cat.porcentaje}%
+                    {sinDatos ? '—' : formatPorcentajeVE(cat.porcentaje, 1)}
                   </span>
                 </div>
               </div>

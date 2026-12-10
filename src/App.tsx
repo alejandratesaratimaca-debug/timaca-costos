@@ -47,6 +47,7 @@ const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ def
 const InformeMensualView = lazy(() => import('./components/InformeMensualView').then(m => ({ default: m.InformeMensualView })));
 const CategoriaDetalleView = lazy(() => import('./components/CategoriaDetalleView').then(m => ({ default: m.CategoriaDetalleView })));
 const MatrizProyectosCategoriasView = lazy(() => import('./components/MatrizProyectosCategoriasView').then(m => ({ default: m.MatrizProyectosCategoriasView })));
+const MatrizProyectosAnteriorView = lazy(() => import('./components/MatrizProyectosAnteriorView').then(m => ({ default: m.MatrizProyectosAnteriorView })));
 const DesglosePartidaView = lazy(() => import('./components/DesglosePartidaView').then(m => ({ default: m.DesglosePartidaView })));
 const ManoObraDiariaView = lazy(() => import('./components/ManoObraDiariaView').then(m => ({ default: m.ManoObraDiariaView })));
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
@@ -971,6 +972,24 @@ function AppContent() {
                 proyectoCodigo={selectedPartidaDetalle?.proyectoCodigo || 'TODOS'}
                 mesNum={selectedPartidaDetalle?.mesNum}
                 onVolver={() => setActiveTab('proyectos')}
+              />
+            )}
+
+            {activeTab === 'matriz-anterior' && (
+              <MatrizProyectosAnteriorView
+                initialPeriodo="octubre"
+                initialVista="mensual"
+                onVolver={() => setActiveTab('proyectos-timaca')}
+                onSelectProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onSelectCategoria={(cat) => {
+                  setSelectedCategoriaParaDetalle(cat);
+                  setProyectosSubTab('categorias');
+                  setActiveTab('proyectos-timaca');
+                }}
               />
             )}
 

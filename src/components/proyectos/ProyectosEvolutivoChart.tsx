@@ -1,7 +1,11 @@
 import React from 'react';
 import { BarChart3, TrendingUp, CalendarDays, Award } from 'lucide-react';
 import { EvolutivoSummary } from './proyectosTypes';
-import { safeFormatUSD } from '../../utils/numericHelpers';
+import {
+  PENDIENTE_DE_CARGA,
+  formatUSDCompactoVE,
+  formatUSDVE,
+} from '../../utils/formato';
 
 interface ProyectosEvolutivoChartProps {
   evolutivoData: EvolutivoSummary | null;
@@ -9,6 +13,9 @@ interface ProyectosEvolutivoChartProps {
   setSelectedMesNum: (mes: number) => void;
   activeCuentaCodigo: string;
   activeCuentaNombre: string;
+  anio?: number;
+  mesesSinDatos?: number[];
+  onDoubleClickMes?: (mesNum: number, mesLabel: string, total: number) => void;
 }
 
 export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = ({
@@ -16,7 +23,9 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
   selectedMesNum,
   setSelectedMesNum,
   activeCuentaCodigo,
-  activeCuentaNombre
+  anio = 2026,
+  mesesSinDatos = [],
+  onDoubleClickMes,
 }) => {
   if (!evolutivoData) {
     return (
@@ -39,17 +48,17 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
           </div>
           <div>
             <h3 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight">
-              Evolutivo Mensual 2026: {activeCuentaCodigo}
+              Evolutivo Mensual {anio}: {activeCuentaCodigo}
             </h3>
             <p className="text-[11px] text-slate-500">
-              Curva real de desembolsos mes a mes desde el SIP (Enero a Octubre)
+              Curva mensual de costos ({meses.length} meses) · Doble clic en una barra para abrir el Explorador
             </p>
           </div>
         </div>
 
         <div className="text-right">
           <span className="font-mono text-xs font-bold text-slate-900 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 inline-block tabular-nums">
-            Total Anual: {safeFormatUSD(totalAnual, false)}
+            Total {anio}: {formatUSDVE(totalAnual, false)}
           </span>
         </div>
       </div>
@@ -61,9 +70,9 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
             Acumulado Anual
           </span>
           <span className="font-mono font-bold text-slate-900 text-xs sm:text-sm tabular-nums block mt-0.5">
-            {safeFormatUSD(totalAnual, false)}
+            {formatUSDVE(totalAnual, false)}
           </span>
-          <span className="text-[10px] text-slate-400">10 meses 2026</span>
+          <span className="text-[10px] text-slate-400">{meses.length} meses {anio}</span>
         </div>
 
         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
@@ -71,7 +80,7 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
             Mes de Mayor Gasto
           </span>
           <span className="font-mono font-bold text-blue-700 text-xs sm:text-sm tabular-nums block mt-0.5">
-            {safeFormatUSD(mesPico?.total || 0, false)}
+            {formatUSDVE(mesPico?.total || 0, false)}
           </span>
           <span className="text-[10px] text-blue-600 font-medium">
             {mesPico?.mesLabel || '-'}
@@ -83,7 +92,7 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
             Promedio Mensual
           </span>
           <span className="font-mono font-bold text-slate-900 text-xs sm:text-sm tabular-nums block mt-0.5">
-            {safeFormatUSD(promedioMensual || 0, false)}
+            {formatUSDVE(promedioMensual || 0, false)}
           </span>
           <span className="text-[10px] text-slate-400">Media activa</span>
         </div>
@@ -92,11 +101,11 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
           <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
             Rubro Preponderante
           </span>
-          <span className="font-bold text-emerald-700 text-xs sm:text-sm truncate block mt-0.5">
-            {mayorCategoria?.categoria || 'Materiales'}
+          <span className="font-bold text-emerald-700 text-xs sm:text-sm block mt-0.5">
+            {mayorCategoria?.categoria || 'Materiales Directos'}
           </span>
           <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-            {safeFormatUSD(mayorCategoria?.total || 0, false)}
+            {formatUSDVE(mayorCategoria?.total || 0, false)}
           </span>
         </div>
       </div>
@@ -110,14 +119,16 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
           <div className="absolute inset-x-0 top-1/2 border-b border-dashed border-slate-100 pointer-events-none" />
 
           {meses.map((m) => {
-            const pctHeight = Math.max(6, Math.round(((m.total || 0) / maxTotal) * 100));
+            const esSinDatos = mesesSinDatos.includes(m.mesNum);
+            const pctHeight = esSinDatos
+              ? 6
+              : Math.max(6, Math.round(((m.total || 0) / maxTotal) * 100));
             const isSelected = m.mesNum === selectedMesNum;
             const isAnual = selectedMesNum === 0;
 
             const formatBarLabel = (val: number) => {
-              if (val >= 1000000) return `$${(val / 1000000).toFixed(2)}M`;
-              if (val >= 1000) return `$${Math.round(val / 1000)}k`;
-              if (val > 0) return `$${Math.round(val)}`;
+              if (esSinDatos) return 'Pend.';
+              if (val > 0 || val < 0) return formatUSDCompactoVE(val, 1);
               return '$0';
             };
 
@@ -125,8 +136,16 @@ export const ProyectosEvolutivoChart: React.FC<ProyectosEvolutivoChartProps> = (
               <div
                 key={m.mesNum}
                 onClick={() => setSelectedMesNum(m.mesNum)}
+                onDoubleClick={() =>
+                  !esSinDatos &&
+                  onDoubleClickMes?.(m.mesNum, m.mesLabel, m.total || 0)
+                }
                 className="flex-1 flex flex-col items-center h-full justify-end group cursor-pointer transition-all z-10"
-                title={`${m.mesLabel}: ${safeFormatUSD(m.total, false)} (${m.movimientosCount} movimientos)`}
+                title={
+                  esSinDatos
+                    ? `${m.mesLabel}: ${PENDIENTE_DE_CARGA}`
+                    : `${m.mesLabel}: ${formatUSDVE(m.total, false)}`
+                }
               >
                 {/* Amount Label on top */}
                 <span

@@ -29,6 +29,7 @@ export function getMacroCategoryBadge(categoria: string) {
         label: 'Materiales Directos'
       };
     case 'Servicios':
+    case 'Servicios Directos':
       return {
         bg: 'bg-emerald-50',
         text: 'text-emerald-700',
@@ -36,7 +37,7 @@ export function getMacroCategoryBadge(categoria: string) {
         dot: 'bg-emerald-500',
         accentBorder: 'border-l-emerald-500',
         barColor: 'bg-emerald-600',
-        label: 'Servicios'
+        label: 'Servicios Directos'
       };
     case 'Mano de Obra Directa':
     case 'Mano de Obra Directa ECO':
@@ -51,6 +52,7 @@ export function getMacroCategoryBadge(categoria: string) {
         label: 'Mano de Obra Directa'
       };
     case 'Horas Maquina':
+    case 'Horas Máquina':
       return {
         bg: 'bg-purple-50',
         text: 'text-purple-700',
