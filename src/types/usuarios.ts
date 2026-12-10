@@ -6,6 +6,7 @@ export type RolUsuario =
   | 'Planificador' 
   | 'Visualizador'
   | 'Observador'
+  | 'Gerencia'
   | 'Coordinador HSE & Seguridad'
   | 'Gerente de Proyecto';
 
@@ -25,7 +26,17 @@ export interface PermisosUsuario {
   canEditSIPPmh?: boolean;
   canEditSeguridad?: boolean;
   canEditCertificados?: boolean;
+  canViewAsGerencia?: boolean;
   ambitoEdicion?: 'todo' | 'internos' | 'externos' | 'ninguno';
+}
+
+export function esRolGerencia(user?: UsuarioSistema | null): boolean {
+  return user?.rol === 'Gerencia';
+}
+
+export function puedeActivarVistaGerencia(user?: UsuarioSistema | null): boolean {
+  if (!user || esRolGerencia(user)) return false;
+  return user.rol === 'Administrador' || Boolean(user.permisos?.canViewAsGerencia);
 }
 
 export interface UsuarioSistema {
@@ -71,6 +82,7 @@ export const USUARIOS_INICIALES_TIMACA: UsuarioSistema[] = [
       canEditSIPPmh: true,
       canEditSeguridad: true,
       canEditCertificados: true,
+      canViewAsGerencia: true,
       ambitoEdicion: 'todo'
     },
     ultimoAcceso: '2026-10-06 13:10',
@@ -101,6 +113,7 @@ export const USUARIOS_INICIALES_TIMACA: UsuarioSistema[] = [
       canEditSIPPmh: true,
       canEditSeguridad: true,
       canEditCertificados: true,
+      canViewAsGerencia: true,
       ambitoEdicion: 'todo'
     },
     ultimoAcceso: '2026-10-06 17:40',
@@ -131,6 +144,7 @@ export const USUARIOS_INICIALES_TIMACA: UsuarioSistema[] = [
       canEditSIPPmh: true,
       canEditSeguridad: true,
       canEditCertificados: true,
+      canViewAsGerencia: true,
       ambitoEdicion: 'todo'
     },
     ultimoAcceso: '2026-10-06 17:40',

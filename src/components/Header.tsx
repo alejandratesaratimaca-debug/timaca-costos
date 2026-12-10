@@ -1,6 +1,6 @@
 import React from 'react';
 import { UsuarioSistema } from '../types/usuarios';
-import { Plus, Menu, LogOut } from 'lucide-react';
+import { Plus, Menu, LogOut, Eye, EyeOff } from 'lucide-react';
 import { SuiteModulo } from '../types/suite';
 
 interface HeaderProps {
@@ -15,6 +15,10 @@ interface HeaderProps {
   moduloActivo?: SuiteModulo;
   onCambiarModulo?: (modulo: SuiteModulo) => void;
   onToggleMobileSidebar?: () => void;
+  modoGerencia?: boolean;
+  puedeVerComoGerencia?: boolean;
+  vistaComoGerencia?: boolean;
+  onToggleVistaGerencia?: () => void;
 }
 
 const TITULOS_SECCION: Record<string, { seccion: string; titulo: string }> = {
@@ -61,6 +65,10 @@ export const Header: React.FC<HeaderProps> = ({
   entornoActivo = 'externos',
   moduloActivo = 'costos',
   onToggleMobileSidebar,
+  modoGerencia = false,
+  puedeVerComoGerencia = false,
+  vistaComoGerencia = false,
+  onToggleVistaGerencia,
 }) => {
   const esInternos = entornoActivo === 'internos';
   const info = TITULOS_SECCION[activeTab] || {
@@ -101,7 +109,37 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Derecha: Acciones sobrias (§4.7 — barra SIP movida a SIP · Uso interno) */}
           <div className="flex items-center gap-2 shrink-0">
-            {currentUser.permisos.canCreateSalidas &&
+            {puedeVerComoGerencia && onToggleVistaGerencia && (
+              <button
+                type="button"
+                onClick={onToggleVistaGerencia}
+                title={
+                  vistaComoGerencia
+                    ? 'Volver a tu rol normal con herramientas de edición y SIP'
+                    : 'Previsualizar SIGMA exactamente como lo ve el rol Gerencia (solo lectura, sin SIP)'
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                  vistaComoGerencia
+                    ? 'bg-indigo-50 text-indigo-800 border-indigo-300 hover:bg-indigo-100'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                }`}
+              >
+                {vistaComoGerencia ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">Volver a mi rol</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">Ver como Gerencia</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {!modoGerencia &&
+              currentUser.permisos.canCreateSalidas &&
               !esInternos &&
               moduloActivo === 'costos' &&
               !activeTab.startsWith('unificada') && (
@@ -115,21 +153,40 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('usuarios')}
-              title="Ver perfil y permisos"
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs cursor-pointer transition-colors"
-            >
+            {modoGerencia ? (
               <div
-                className={`w-6 h-6 rounded-full ${
-                  currentUser.avatarColor || 'bg-[#020C54]'
-                } text-white flex items-center justify-center font-bold text-[11px]`}
+                title={`${currentUser.nombre} · Vista Gerencia (solo lectura)`}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/60 text-slate-800 text-xs"
               >
-                {currentUser.nombre.slice(0, 1)}
+                <div
+                  className={`w-6 h-6 rounded-full ${
+                    currentUser.avatarColor || 'bg-[#020C54]'
+                  } text-white flex items-center justify-center font-bold text-[11px]`}
+                >
+                  {currentUser.nombre.slice(0, 1)}
+                </div>
+                <span className="font-semibold hidden sm:inline">{currentUser.nombre}</span>
+                <span className="hidden lg:inline px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                  Gerencia
+                </span>
               </div>
-              <span className="font-semibold hidden sm:inline">{currentUser.nombre}</span>
-            </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab('usuarios')}
+                title="Ver perfil y permisos"
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs cursor-pointer transition-colors"
+              >
+                <div
+                  className={`w-6 h-6 rounded-full ${
+                    currentUser.avatarColor || 'bg-[#020C54]'
+                  } text-white flex items-center justify-center font-bold text-[11px]`}
+                >
+                  {currentUser.nombre.slice(0, 1)}
+                </div>
+                <span className="font-semibold hidden sm:inline">{currentUser.nombre}</span>
+              </button>
+            )}
 
             {onLogout && (
               <button
