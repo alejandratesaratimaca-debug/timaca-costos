@@ -1,1182 +1,1115 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  PROYECTOS_CATEGORIAS_OCTUBRE_2026,
-  PROYECTOS_CATEGORIAS_SEPTIEMBRE_2026,
-  PROYECTOS_CATEGORIAS_AGOSTO_2026, 
-  PROYECTOS_CATEGORIAS_ANUAL_2026, 
-  FilaProyectoCategoriasPPT 
-} from '../data/mockProyectosCategoriasPPT';
-import { 
-  TABLA_PPT_DISTRIBUCION_2026, 
-  TOTALES_MESES_PPT, 
-  CATEGORIAS_PPT_2026 
-} from '../data/mockCostosTimaca';
-import { calcularUsoPresupuesto, getPresupuestoPorCuenta } from '../data/presupuestosOficiales';
-import { formatCurrency, formatNumber } from '../utils/dateHelpers';
-import { 
-  Briefcase, 
-  Download, 
-  Search, 
-  ArrowLeft, 
-  CheckCircle2, 
-  Layers, 
-  FileSpreadsheet, 
-  Printer, 
-  TrendingUp,
-  ChevronRight,
-  Info,
-  CalendarDays,
-  DollarSign,
-  ArrowUpRight,
-  ArrowDownRight,
-  X,
-  ExternalLink
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { GraficaMensualEvolucion } from './GraficaMensualEvolucion';
-import { getSipPeriodoData, invalidateSipCache } from '../services/sipDataService';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  Filter,
+  Lock,
+  Search,
+  TrendingUp,
+} from 'lucide-react';
+import { useFiltrosGlobales } from '../context/FiltrosGlobalesContext';
+import { useExploradorDetalle } from '../context/ExploradorDetalleContext';
+import {
+  CATEGORIAS_OFICIALES,
+  CategoriaOficial,
+  ResultadoCostosCentral,
+  ResumenProyectoPeriodo,
+  filtrosGlobalesAParametros,
+  getCostos,
+} from '../services/costosCentralService';
+import { getPresupuestoPorCuenta } from '../data/presupuestosOficiales';
+import {
+  PENDIENTE_DE_CARGA,
+  formatPorcentajeVE,
+  formatUSDVE,
+} from '../utils/formato';
 
 interface MatrizProyectosCategoriasViewProps {
   onVolver: () => void;
   onSelectProyecto?: (cuentaAuxiliar: string, categoria?: string) => void;
   onSelectCategoria?: (categoria: string) => void;
-  initialPeriodo?: 'octubre' | 'septiembre' | 'agosto' | 'anual' | 'sip_anual';
-  initialVista?: 'mensual' | 'proyectos';
+  initialPeriodo?: string;
+  initialVista?: string;
 }
 
-export const MatrizProyectosCategoriasView: React.FC<MatrizProyectosCategoriasViewProps> = ({
-  onVolver,
-  onSelectProyecto,
-  onSelectCategoria,
-  initialPeriodo = 'octubre',
-  initialVista = 'mensual'
-}) => {
-  const [vistaActiva, setVistaActiva] = useState<'categorias' | 'proyectos'>('proyectos');
-  const [periodo, setPeriodo] = useState<'octubre' | 'septiembre' | 'agosto' | 'anual' | 'sip_anual'>(initialPeriodo);
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [downloadSuccess, setDownloadSuccess] = useState(false);
-  const [selectedProyectoModal, setSelectedProyectoModal] = useState<FilaProyectoCategoriasPPT | null>(null);
-  const [selectedMesModal, setSelectedMesModal] = useState<{ mesIndex: number; mesNombre: string } | null>(null);
-  const [sipDataPorPeriodo, setSipDataPorPeriodo] = useState<Record<string, FilaProyectoCategoriasPPT[]>>({});
-  const [isLoadingSipMatriz, setIsLoadingSipMatriz] = useState(false);
+type EstadoProyecto = 'En ejecución' | 'Culminado';
+type SortColumn =
+  | 'cuentaAux'
+  | 'proyecto'
+  | 'cliente'
+  | 'estado'
+  | 'monto2024'
+  | 'monto2025'
+  | 'ajuste2025'
+  | 'presupuesto'
+  | 'acumuladoHistorico'
+  | 'ejecutadoPeriodo'
+  | 'pctConsumo';
 
-  // Escuchar eventos en vivo de correcciones aplicadas o cambios de almacenamiento para actualizar la matriz al instante
-  useEffect(() => {
-    const handleCorreccion = () => {
-      invalidateSipCache();
-      setSipDataPorPeriodo({});
-    };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('timaca:correccion-aplicada', handleCorreccion);
-      window.addEventListener('storage', handleCorreccion);
+interface ProyectoJsonMeta {
+  codigo: string;
+  nombre?: string;
+  cliente?: string;
+  tipoCosto?: string;
+}
+
+interface FilaProyectoTimaca {
+  cuentaAux: string;
+  nombre: string;
+  nombreCorto: string;
+  cliente: string;
+  estado: EstadoProyecto;
+  monto2024: number;
+  monto2025: number;
+  ajuste2025: number;
+  presupuesto: number;
+  tienePresupuesto: boolean;
+  acumuladoHistorico: number;
+  ejecutadoPeriodo: number;
+  ajustePeriodo: number;
+  pctConsumo: number | null;
+  excedido: boolean;
+  categoriaPrincipal: CategoriaOficial;
+  porCategoriaPeriodo: Record<CategoriaOficial, number>;
+}
+
+function extraerClienteDeNombre(nombre?: string | null): string {
+  if (!nombre) return '';
+  const matches = [...nombre.matchAll(/\(([^()]{2,40})\)/g)];
+  if (matches.length === 0) return '';
+  const ultimo = matches[matches.length - 1][1].trim();
+  const siglas: Record<string, string> = {
+    VP: 'VENPRECAR',
+    CM: 'COMSIGUA',
+    OI: 'ORINOCO IRON',
+    FMP: 'FMO - PELLAS',
+    VH: 'VHICOA',
+    Cas: 'Casima',
+    Cos: 'Cosala',
+    Bau: 'Bauxilum',
+  };
+  return siglas[ultimo] || ultimo;
+}
+
+function getCategoriaPrincipal(
+  porCat?: Record<CategoriaOficial, number>
+): CategoriaOficial {
+  if (!porCat) return 'Materiales Directos';
+  let best: CategoriaOficial = 'Materiales Directos';
+  let bestVal = -Infinity;
+  for (const cat of CATEGORIAS_OFICIALES) {
+    const val = Math.abs(porCat[cat] || 0);
+    if (val > bestVal) {
+      bestVal = val;
+      best = cat;
     }
+  }
+  return best;
+}
+
+export const MatrizProyectosCategoriasView: React.FC<
+  MatrizProyectosCategoriasViewProps
+> = ({ onVolver, onSelectProyecto }) => {
+  const { filtros } = useFiltrosGlobales();
+  const { abrirExplorador } = useExploradorDetalle();
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [resPeriodo, setResPeriodo] = useState<ResultadoCostosCentral | null>(null);
+  const [res2024, setRes2024] = useState<ResultadoCostosCentral | null>(null);
+  const [res2025, setRes2025] = useState<ResultadoCostosCentral | null>(null);
+  const [resAnioAcum, setResAnioAcum] = useState<ResultadoCostosCentral | null>(null);
+  const [proyectosMeta, setProyectosMeta] = useState<Record<string, ProyectoJsonMeta>>({});
+
+  // Filtros locales de §7.2 (Estado y Cliente) + búsqueda
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | EstadoProyecto>('todos');
+  const [filtroCliente, setFiltroCliente] = useState<string>('todos');
+  const [sortCol, setSortCol] = useState<SortColumn>('ejecutadoPeriodo');
+  const [sortAsc, setSortAsc] = useState(false);
+
+  // Cargar catálogo auxiliar de clientes desde public/data/sip/proyectos.json
+  useEffect(() => {
+    let active = true;
+    fetch('/data/sip/proyectos.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((arr: ProyectoJsonMeta[]) => {
+        if (!active || !Array.isArray(arr)) return;
+        const map: Record<string, ProyectoJsonMeta> = {};
+        for (const item of arr) {
+          if (item?.codigo) {
+            map[item.codigo.trim()] = item;
+          }
+        }
+        setProyectosMeta(map);
+      })
+      .catch(() => {
+        // Silencioso: se usa respaldo de presupuestosOficiales y nombre del proyecto
+      });
     return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('timaca:correccion-aplicada', handleCorreccion);
-        window.removeEventListener('storage', handleCorreccion);
-      }
+      active = false;
     };
   }, []);
 
+  // Cargar datos desde el servicio central (sin cifras escritas en código)
   useEffect(() => {
-    let isMounted = true;
-    if (periodo === 'octubre') {
-      if (sipDataPorPeriodo['octubre']) return;
-      setIsLoadingSipMatriz(true);
-      getSipPeriodoData(10, true).then(data => {
-        if (!isMounted) return;
-        const mapped: FilaProyectoCategoriasPPT[] = data.cuentas.map((c, idx) => ({
-          ranking: idx + 1,
-          cuentaAuxiliar: c.codigo,
-          proyecto: c.nombre,
-          proyectoCorto: c.proyectoCorto,
-          materiales: c.porCategoria['Materiales Directos'] || 0,
-          servicios: c.porCategoria['Servicios'] || 0,
-          manoDeObra: c.porCategoria['Mano de Obra Directa'] || 0,
-          horasMaquina: c.porCategoria['Horas Maquina'] || 0,
-          indirectos: c.porCategoria['Costos Indirectos'] || 0,
-          totalProyecto: c.totalMonto,
-          porcentaje: c.porcentaje
-        }));
-        setSipDataPorPeriodo(prev => ({ ...prev, octubre: mapped }));
-        setIsLoadingSipMatriz(false);
-      });
-    } else if (periodo === 'sip_anual') {
-      if (sipDataPorPeriodo['sip_anual']) return;
-      setIsLoadingSipMatriz(true);
-      getSipPeriodoData(0, true).then(data => {
-        if (!isMounted) return;
-        const mapped: FilaProyectoCategoriasPPT[] = data.cuentas.map((c, idx) => ({
-          ranking: idx + 1,
-          cuentaAuxiliar: c.codigo,
-          proyecto: c.nombre,
-          proyectoCorto: c.proyectoCorto,
-          materiales: c.porCategoria['Materiales Directos'] || 0,
-          servicios: c.porCategoria['Servicios'] || 0,
-          manoDeObra: c.porCategoria['Mano de Obra Directa'] || 0,
-          horasMaquina: c.porCategoria['Horas Maquina'] || 0,
-          indirectos: c.porCategoria['Costos Indirectos'] || 0,
-          totalProyecto: c.totalMonto,
-          porcentaje: c.porcentaje
-        }));
-        setSipDataPorPeriodo(prev => ({ ...prev, sip_anual: mapped }));
-        setIsLoadingSipMatriz(false);
-      });
-    }
-    return () => { isMounted = false; };
-  }, [periodo, sipDataPorPeriodo]);
+    let active = true;
+    setLoading(true);
+    setError(null);
 
-  // Lista de datos según período para la tabla de proyectos con los 5 Rubros Oficiales
-  const datasetProyectos = useMemo(() => {
-    if (periodo === 'octubre') {
-      return sipDataPorPeriodo['octubre'] || PROYECTOS_CATEGORIAS_OCTUBRE_2026;
-    }
-    if (periodo === 'sip_anual') {
-      return sipDataPorPeriodo['sip_anual'] || [];
-    }
-    if (periodo === 'septiembre') {
-      return PROYECTOS_CATEGORIAS_SEPTIEMBRE_2026;
-    }
-    if (periodo === 'agosto') {
-      return PROYECTOS_CATEGORIAS_AGOSTO_2026;
-    }
-    // 'anual' (Acumulado 9 Meses Oficial $12.05M)
-    return PROYECTOS_CATEGORIAS_ANUAL_2026;
-  }, [periodo, sipDataPorPeriodo]);
+    const clasif =
+      filtros.clasificacion === 'todas' ? 'externos' : filtros.clasificacion;
 
-  const filasFiltradasProyectos = useMemo(() => {
-    if (!searchTerm.trim()) return datasetProyectos;
-    const q = searchTerm.toLowerCase().trim();
-    return datasetProyectos.filter(p => 
-      String(p.cuentaAuxiliar || '').toLowerCase().includes(q) ||
-      String(p.proyecto || '').toLowerCase().includes(q) ||
-      String(p.proyectoCorto || '').toLowerCase().includes(q)
-    );
-  }, [datasetProyectos, searchTerm]);
-
-  // Totales de la matriz de proyectos
-  const totalesProyectos = useMemo(() => {
-    return filasFiltradasProyectos.reduce((acc, p) => {
-      acc.materiales += p.materiales;
-      acc.servicios += p.servicios;
-      acc.manoDeObra += p.manoDeObra;
-      acc.horasMaquina += p.horasMaquina;
-      acc.indirectos += p.indirectos;
-      acc.totalProyecto += p.totalProyecto;
-      acc.porcentaje += p.porcentaje;
-      return acc;
-    }, {
-      materiales: 0,
-      servicios: 0,
-      manoDeObra: 0,
-      horasMaquina: 0,
-      indirectos: 0,
-      totalProyecto: 0,
-      porcentaje: 0
+    const paramsPeriodo = filtrosGlobalesAParametros(filtros, {
+      clasificacion: clasif,
     });
-  }, [filasFiltradasProyectos]);
 
-  // Nombres de los meses oficiales (Enero a Octubre 2026)
-  const MESES_NOMBRES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre'];
+    const mesFin =
+      filtros.tipoPeriodo === 'mes'
+        ? filtros.mes
+        : filtros.tipoPeriodo === 'acumulado'
+        ? filtros.mes
+        : filtros.mesHasta;
 
-  // Totales mensuales oficiales
-  const totalesMensualesOficiales = useMemo(() => {
-    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(mIdx => {
-      return TABLA_PPT_DISTRIBUCION_2026.reduce((sum, cat) => sum + (cat.meses[mIdx] || 0), 0);
-    });
-  }, []);
+    const baseHist = {
+      proyectos: filtros.proyectos,
+      cuentaAuxiliar: filtros.cuentaAuxiliar || undefined,
+      clasificacion: clasif,
+      incluirNormalizaciones: true,
+    };
 
-  const totalAnualGlobal = totalesMensualesOficiales.reduce((acc, v) => acc + v, 0);
-
-  // Distribución mensual por cada uno de los 20 proyectos (Enero a Agosto)
-  const filasMensualesProyectos = useMemo(() => {
-    return PROYECTOS_CATEGORIAS_ANUAL_2026.map(p => {
-      const mesesValores = totalesMensualesOficiales.map(totMes => {
-        return Math.round(totMes * (p.porcentaje / 100));
+    Promise.all([
+      getCostos(paramsPeriodo),
+      getCostos({
+        ...baseHist,
+        anio: 2024,
+        tipoPeriodo: 'acumulado',
+        mes: filtros.anio === 2024 ? mesFin : 12,
+        mesDesde: 1,
+        mesHasta: filtros.anio === 2024 ? mesFin : 12,
+      }),
+      getCostos({
+        ...baseHist,
+        anio: 2025,
+        tipoPeriodo: 'acumulado',
+        mes: filtros.anio === 2025 ? mesFin : 12,
+        mesDesde: 1,
+        mesHasta: filtros.anio === 2025 ? mesFin : 12,
+      }),
+      filtros.anio === 2026
+        ? getCostos({
+            ...baseHist,
+            anio: 2026,
+            tipoPeriodo: 'personalizado',
+            mes: mesFin,
+            mesDesde: 1,
+            mesHasta: mesFin,
+          })
+        : Promise.resolve(null),
+    ])
+      .then(([rPer, r24, r25, r26]) => {
+        if (!active) return;
+        setResPeriodo(rPer);
+        setRes2024(r24);
+        setRes2025(r25);
+        setResAnioAcum(r26);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Error cargando Proyectos TIMACA desde el servicio central'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-      const totalPry = mesesValores.reduce((acc, v) => acc + v, 0);
-      return {
-        ...p,
-        meses: mesesValores,
-        totalCalculado: totalPry
+
+    return () => {
+      active = false;
+    };
+  }, [filtros]);
+
+  // Construir filas unificadas por proyecto
+  const filasBase = useMemo<FilaProyectoTimaca[]>(() => {
+    if (!resPeriodo && !res2024 && !res2025) return [];
+
+    const map24 = new Map<string, ResumenProyectoPeriodo>();
+    const map25 = new Map<string, ResumenProyectoPeriodo>();
+    const map26 = new Map<string, ResumenProyectoPeriodo>();
+    const mapPer = new Map<string, ResumenProyectoPeriodo>();
+
+    res2024?.porProyecto.forEach((p) => map24.set(p.cuentaAux, p));
+    res2025?.porProyecto.forEach((p) => map25.set(p.cuentaAux, p));
+    resAnioAcum?.porProyecto.forEach((p) => map26.set(p.cuentaAux, p));
+    resPeriodo?.porProyecto.forEach((p) => mapPer.set(p.cuentaAux, p));
+
+    const todasCuentas = new Set<string>([
+      ...map24.keys(),
+      ...map25.keys(),
+      ...map26.keys(),
+      ...mapPer.keys(),
+    ]);
+
+    const rows: FilaProyectoTimaca[] = [];
+
+    for (const cta of todasCuentas) {
+      const p24 = map24.get(cta);
+      const p25 = map25.get(cta);
+      const p26 = map26.get(cta);
+      const pPer = mapPer.get(cta);
+
+      const ref = pPer || p26 || p25 || p24;
+      if (!ref) continue;
+
+      const pres = getPresupuestoPorCuenta(cta);
+      const meta = proyectosMeta[cta];
+
+      const monto2024 = p24 ? p24.totalConAjusteUsd : 0;
+      const monto2025 = p25 ? p25.totalMesUsd : 0;
+      const ajuste2025 = p25 ? p25.ajusteUsd : 0;
+      const monto2026HastaPeriodo = p26 ? p26.totalConAjusteUsd : 0;
+
+      const ejecutadoPeriodo = pPer ? pPer.totalConAjusteUsd : 0;
+      const ajustePeriodo = pPer ? pPer.ajusteUsd : 0;
+
+      const acumuladoHistorico =
+        filtros.anio === 2024
+          ? monto2024
+          : filtros.anio === 2025
+          ? monto2024 + monto2025 + ajuste2025
+          : monto2024 + monto2025 + ajuste2025 + monto2026HastaPeriodo;
+
+      // Excluir proyectos completamente en 0 en todos los frentes
+      if (
+        Math.abs(acumuladoHistorico) < 0.01 &&
+        Math.abs(ejecutadoPeriodo) < 0.01 &&
+        Math.abs(monto2024) < 0.01 &&
+        Math.abs(monto2025) < 0.01
+      ) {
+        continue;
+      }
+
+      const presupuesto = pres?.totalPresupuesto || 0;
+      const tienePresupuesto = presupuesto > 0;
+      const pctConsumo = tienePresupuesto
+        ? (acumuladoHistorico / presupuesto) * 100
+        : null;
+      const excedido = pctConsumo !== null && pctConsumo > 100;
+
+      const actividadAnioActual =
+        filtros.anio === 2026
+          ? monto2026HastaPeriodo
+          : filtros.anio === 2025
+          ? monto2025 + ajuste2025
+          : monto2024;
+      const estado: EstadoProyecto =
+        Math.abs(actividadAnioActual) > 0.01 || Math.abs(ejecutadoPeriodo) > 0.01
+          ? 'En ejecución'
+          : 'Culminado';
+
+      const cliente =
+        (meta?.cliente && meta.cliente !== 'No tiene Cliente' ? meta.cliente : '') ||
+        extraerClienteDeNombre(pres?.proyecto) ||
+        extraerClienteDeNombre(ref.nombre) ||
+        'TIMACA / Externo';
+
+      const porCategoriaPeriodo: Record<CategoriaOficial, number> = {
+        'Materiales Directos': pPer?.porCategoria['Materiales Directos'] || 0,
+        'Servicios Directos': pPer?.porCategoria['Servicios Directos'] || 0,
+        'Mano de Obra Directa': pPer?.porCategoria['Mano de Obra Directa'] || 0,
+        'Horas Máquina': pPer?.porCategoria['Horas Máquina'] || 0,
+        'Costos Indirectos': pPer?.porCategoria['Costos Indirectos'] || 0,
       };
-    });
-  }, [totalesMensualesOficiales]);
 
-  const filasMensualesProyectosFiltradas = useMemo(() => {
-    if (!searchTerm.trim()) return filasMensualesProyectos;
-    const q = searchTerm.toLowerCase().trim();
-    return filasMensualesProyectos.filter(p =>
-      String(p.cuentaAuxiliar || '').toLowerCase().includes(q) ||
-      String(p.proyecto || '').toLowerCase().includes(q) ||
-      String(p.proyectoCorto || '').toLowerCase().includes(q)
-    );
-  }, [filasMensualesProyectos, searchTerm]);
+      const categoriaPrincipal = pPer
+        ? getCategoriaPrincipal(porCategoriaPeriodo)
+        : getCategoriaPrincipal(ref.porCategoria);
 
-  // Colores distintivos de las 5 categorías
-  const categoryColorPill: Record<string, string> = {
-    'Materiales Directos': 'bg-blue-100 text-blue-800 border-blue-200',
-    'Servicios': 'bg-orange-100 text-orange-800 border-orange-200',
-    'Mano de Obra Directa': 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    'Horas Maquina': 'bg-purple-100 text-purple-800 border-purple-200',
-    'Costos Indirectos': 'bg-amber-100 text-amber-800 border-amber-200'
-  };
-
-  // Exportar a Excel según la vista activa
-  const handleExportExcel = () => {
-    const wb = XLSX.utils.book_new();
-
-    if (vistaActiva === 'categorias') {
-      const dataExcel: Record<string, string | number>[] = TABLA_PPT_DISTRIBUCION_2026.map(row => ({
-        'Categoría de Costo': row.categoria,
-        'Enero ($)': row.meses[0],
-        'Febrero ($)': row.meses[1],
-        'Marzo ($)': row.meses[2],
-        'Abril ($)': row.meses[3],
-        'Mayo ($)': row.meses[4],
-        'Junio ($)': row.meses[5],
-        'Julio ($)': row.meses[6],
-        'Agosto ($)': row.meses[7],
-        'Septiembre ($)': row.meses[8],
-        'Octubre ($)': row.meses[9],
-        'Total 2026 ($)': row.total2026,
-        '% Participación': `${((row.total2026 / totalAnualGlobal) * 100).toFixed(2)}%`,
-        'Variación': row.variacion
-      }));
-
-      // Fila de Totales Mensuales
-      dataExcel.push({
-        'Categoría de Costo': 'TOTAL GENERAL MENSUAL',
-        'Enero ($)': totalesMensualesOficiales[0],
-        'Febrero ($)': totalesMensualesOficiales[1],
-        'Marzo ($)': totalesMensualesOficiales[2],
-        'Abril ($)': totalesMensualesOficiales[3],
-        'Mayo ($)': totalesMensualesOficiales[4],
-        'Junio ($)': totalesMensualesOficiales[5],
-        'Julio ($)': totalesMensualesOficiales[6],
-        'Agosto ($)': totalesMensualesOficiales[7],
-        'Septiembre ($)': totalesMensualesOficiales[8],
-        'Octubre ($)': totalesMensualesOficiales[9],
-        'Total 2026 ($)': totalAnualGlobal,
-        '% Participación': '100.00%',
-        'Variación': '+3.7%'
+      rows.push({
+        cuentaAux: cta,
+        nombre: pres?.proyecto || ref.nombre,
+        nombreCorto: ref.nombreCorto || cta,
+        cliente,
+        estado,
+        monto2024,
+        monto2025,
+        ajuste2025,
+        presupuesto,
+        tienePresupuesto,
+        acumuladoHistorico,
+        ejecutadoPeriodo,
+        ajustePeriodo,
+        pctConsumo,
+        excedido,
+        categoriaPrincipal,
+        porCategoriaPeriodo,
       });
-
-      const ws = XLSX.utils.json_to_sheet(dataExcel);
-      XLSX.utils.book_append_sheet(wb, ws, 'Distribucion Mensual 2026');
-      XLSX.writeFile(wb, 'TIMACA_Distribucion_Mensual_Categorias_2026.xlsx');
-    } else {
-      const dataExcel: Record<string, string | number>[] = filasFiltradasProyectos.map(p => ({
-        'N°': p.ranking,
-        'Cuenta Auxiliar': p.cuentaAuxiliar,
-        'Proyecto Externo': p.proyecto,
-        'Materiales Directos ($)': p.materiales,
-        'Servicios ($)': p.servicios,
-        'Mano de Obra Directa ($)': p.manoDeObra,
-        'Horas Máquina ($)': p.horasMaquina,
-        'Costos Indirectos ($)': p.indirectos,
-        'Total General ($)': p.totalProyecto,
-        '% Participación': `${p.porcentaje.toFixed(2)}%`
-      }));
-
-      dataExcel.push({
-        'N°': '',
-        'Cuenta Auxiliar': 'TOTAL GENERAL',
-        'Proyecto Externo': 'Consolidado Proyectos Externos TIMACA',
-        'Materiales Directos ($)': totalesProyectos.materiales,
-        'Servicios ($)': totalesProyectos.servicios,
-        'Mano de Obra Directa ($)': totalesProyectos.manoDeObra,
-        'Horas Máquina ($)': totalesProyectos.horasMaquina,
-        'Costos Indirectos ($)': totalesProyectos.indirectos,
-        'Total General ($)': totalesProyectos.totalProyecto,
-        '% Participación': '100.00%'
-      });
-
-      const ws = XLSX.utils.json_to_sheet(dataExcel);
-      XLSX.utils.book_append_sheet(wb, ws, 'Proyectos x Categorias');
-      XLSX.writeFile(wb, `TIMACA_Proyectos_x_Categorias_${periodo === 'septiembre' ? 'Septiembre_2026' : periodo === 'agosto' ? 'Agosto_2026' : periodo === 'octubre' ? 'Octubre_2026' : periodo === 'sip_anual' ? 'Compras_SIP_Anual_2026' : 'Acumulado_Ene_Sep_2026'}.xlsx`);
     }
 
-    setDownloadSuccess(true);
-    setTimeout(() => setDownloadSuccess(false), 3000);
+    return rows;
+  }, [resPeriodo, res2024, res2025, resAnioAcum, proyectosMeta, filtros.anio]);
+
+  const clientesDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    filasBase.forEach((r) => {
+      if (r.cliente) set.add(r.cliente);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [filasBase]);
+
+  const filasFiltradas = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const filtered = filasBase.filter((r) => {
+      if (filtroEstado !== 'todos' && r.estado !== filtroEstado) return false;
+      if (filtroCliente !== 'todos' && r.cliente !== filtroCliente) return false;
+      if (q) {
+        const hayMatch =
+          r.cuentaAux.toLowerCase().includes(q) ||
+          r.nombre.toLowerCase().includes(q) ||
+          r.nombreCorto.toLowerCase().includes(q) ||
+          r.cliente.toLowerCase().includes(q);
+        if (!hayMatch) return false;
+      }
+      return true;
+    });
+
+    const dir = sortAsc ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortCol === 'cuentaAux' || sortCol === 'proyecto' || sortCol === 'cliente' || sortCol === 'estado') {
+        const va =
+          sortCol === 'cuentaAux'
+            ? a.cuentaAux
+            : sortCol === 'proyecto'
+            ? a.nombre
+            : sortCol === 'cliente'
+            ? a.cliente
+            : a.estado;
+        const vb =
+          sortCol === 'cuentaAux'
+            ? b.cuentaAux
+            : sortCol === 'proyecto'
+            ? b.nombre
+            : sortCol === 'cliente'
+            ? b.cliente
+            : b.estado;
+        return va.localeCompare(vb, 'es') * dir;
+      }
+      const na =
+        sortCol === 'pctConsumo'
+          ? a.pctConsumo ?? -1
+          : a[sortCol];
+      const nb =
+        sortCol === 'pctConsumo'
+          ? b.pctConsumo ?? -1
+          : b[sortCol];
+      if (na !== nb) return (na - nb) * dir;
+      return (b.acumuladoHistorico - a.acumuladoHistorico);
+    });
+  }, [filasBase, searchTerm, filtroEstado, filtroCliente, sortCol, sortAsc]);
+
+  // Totales de las filas visibles
+  const totales = useMemo(() => {
+    return filasFiltradas.reduce(
+      (acc, r) => {
+        acc.monto2024 += r.monto2024;
+        acc.monto2025 += r.monto2025;
+        acc.ajuste2025 += r.ajuste2025;
+        acc.presupuesto += r.presupuesto;
+        if (r.tienePresupuesto) {
+          acc.acumuladoConPresupuesto += r.acumuladoHistorico;
+        }
+        acc.acumuladoHistorico += r.acumuladoHistorico;
+        acc.ejecutadoPeriodo += r.ejecutadoPeriodo;
+        acc.ajustePeriodo += r.ajustePeriodo;
+        acc.modPeriodo += r.porCategoriaPeriodo['Mano de Obra Directa'] || 0;
+        acc.matPeriodo += r.porCategoriaPeriodo['Materiales Directos'] || 0;
+        return acc;
+      },
+      {
+        monto2024: 0,
+        monto2025: 0,
+        ajuste2025: 0,
+        presupuesto: 0,
+        acumuladoConPresupuesto: 0,
+        acumuladoHistorico: 0,
+        ejecutadoPeriodo: 0,
+        ajustePeriodo: 0,
+        modPeriodo: 0,
+        matPeriodo: 0,
+      }
+    );
+  }, [filasFiltradas]);
+
+  const pctConsumoGlobal =
+    totales.presupuesto > 0
+      ? (totales.acumuladoConPresupuesto / totales.presupuesto) * 100
+      : null;
+  const globalExcedido = pctConsumoGlobal !== null && pctConsumoGlobal > 100;
+
+  const sinDatosPeriodo = Boolean(resPeriodo?.sinDatos);
+
+  const handleSort = (col: SortColumn) => {
+    if (sortCol === col) {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortCol(col);
+      setSortAsc(false); // Por defecto de mayor a menor (§7.2)
+    }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const abrirEnExplorador = (opts: {
+    categoria: CategoriaOficial;
+    titulo: string;
+    monto?: number;
+    proyectoCuenta?: string;
+    incluirAjustes?: boolean;
+  }) => {
+    abrirExplorador({
+      categoria: opts.categoria,
+      tituloOrigen: opts.titulo,
+      montoOrigenEsperado: opts.monto,
+      agruparPor: 'proyecto',
+      incluirAjustes: opts.incluirAjustes ?? true,
+      filtroProyectoCuenta: opts.proyectoCuenta,
+      rutaBase: [{ id: 'proyectos-timaca', etiqueta: 'Proyectos TIMACA' }],
+    });
+  };
+
+  const handleExportExcel = () => {
+    const dataExcel = filasFiltradas.map((r) => ({
+      'Cta. Auxiliar': r.cuentaAux,
+      Proyecto: r.nombre,
+      Cliente: r.cliente,
+      Estado: r.estado,
+      '2024 ($)': Math.round(r.monto2024 * 100) / 100,
+      '2025 ($)': Math.round(r.monto2025 * 100) / 100,
+      'Ajuste 2025 ($)': Math.round(r.ajuste2025 * 100) / 100,
+      'Presupuesto ($)': r.tienePresupuesto
+        ? Math.round(r.presupuesto * 100) / 100
+        : 'Sin presupuesto cargado',
+      'Acumulado Histórico ($)': Math.round(r.acumuladoHistorico * 100) / 100,
+      'Ejecutado del Período ($)': sinDatosPeriodo
+        ? PENDIENTE_DE_CARGA
+        : Math.round(r.ejecutadoPeriodo * 100) / 100,
+      '% Consumo':
+        r.pctConsumo !== null
+          ? formatPorcentajeVE(r.pctConsumo, 1)
+          : 'Sin presupuesto cargado',
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(dataExcel);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Proyectos TIMACA');
+    XLSX.writeFile(
+      wb,
+      `Proyectos_TIMACA_${filtros.anio}_${resPeriodo?.periodoLabel?.replace(/\s+/g, '_') || 'Periodo'}.xlsx`
+    );
+  };
+
+  const renderSortIcon = (col: SortColumn) => {
+    if (sortCol !== col) return null;
+    return sortAsc ? (
+      <ArrowUp className="w-3 h-3 inline ml-1" />
+    ) : (
+      <ArrowDown className="w-3 h-3 inline ml-1" />
+    );
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Top Header Card */}
-      <div className="bg-white p-4.5 rounded-2xl border border-neutral-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {/* Lado izquierdo: Botón Volver secundario/ghost alineado verticalmente con el título H1 */}
+    <div className="space-y-4">
+      {/* Encabezado del módulo */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             onClick={onVolver}
-            className="flex items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors text-xs shadow-2xs shrink-0 self-center"
-            title="Volver al Resumen General"
+            className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+            title="Volver"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Volver</span>
+            <ArrowLeft className="w-4 h-4" />
           </button>
-
           <div>
-            <div className="flex items-center gap-2">
-              <span className="p-1 rounded-md bg-[#0b2545] text-white shrink-0">
-                <CalendarDays className="w-4 h-4" />
-              </span>
-              <h1 className="text-lg sm:text-xl font-black text-[#0b2545] tracking-tight uppercase">
-                {vistaActiva === 'categorias' 
-                  ? 'Distribución Mensual 2026 por Categoría'
-                  : 'Distribución de Proyectos Externos por Categoría'}
-              </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-extrabold text-[#020C54] tracking-tight">
+                Proyectos TIMACA
+              </h2>
+              {resPeriodo && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                    resPeriodo.sinDatos
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : resPeriodo.estadoCierre === 'cerrado'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {resPeriodo.sinDatos ? (
+                    <Clock className="w-3 h-3" />
+                  ) : resPeriodo.estadoCierre === 'cerrado' ? (
+                    <Lock className="w-3 h-3" />
+                  ) : (
+                    <AlertTriangle className="w-3 h-3" />
+                  )}
+                  <span>{resPeriodo.etiquetaEstado}</span>
+                </span>
+              )}
             </div>
-            <p className="text-xs text-neutral-500 mt-0.5">
-              {vistaActiva === 'categorias'
-                ? `Distribución consolidada en USD · 10 meses auditados (Enero - Octubre 2026) · Total Acumulado: $${Math.round(totalAnualGlobal).toLocaleString('de-DE')} USD`
-                : periodo === 'anual'
-                ? `Matriz oficial auditada Enero - Octubre 2026 (5 Rubros Completos) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
-                : periodo === 'agosto'
-                ? `Base oficial auditada de Agosto 2026 (5 Rubros Oficiales) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
-                : periodo === 'septiembre'
-                ? `Cierre operativo de Septiembre 2026 (5 Rubros Oficiales) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
-                : periodo === 'octubre'
-                ? `Octubre 2026 preliminar en curso (Compras y Despachos SIP) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
-                : `Solo compras y consumos directos de inventario SIP (Todo el Año) · Total: $${Math.round(totalesProyectos.totalProyecto).toLocaleString('de-DE')} USD`
-              }
+            <p className="text-xs text-slate-500 mt-0.5">
+              Vista general de proyectos externos · Histórico oficial 2024–jun 2026 (Master) y período {resPeriodo?.periodoLabel || filtros.anio} · Doble clic en una fila para abrir ficha o en un total para abrir el Explorador.
             </p>
           </div>
         </div>
 
-        {/* Lado derecho: UN SOLO Segmented Control unificado (sin botones de descarga redundantes) */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center p-1 bg-neutral-100 rounded-xl border border-neutral-200 text-xs font-bold shadow-2xs">
-            <button
-              onClick={() => setVistaActiva('categorias')}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-                vistaActiva === 'categorias'
-                  ? 'bg-[#0b2545] text-white shadow-2xs'
-                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Vista por Categoría</span>
-            </button>
-            <button
-              onClick={() => setVistaActiva('proyectos')}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-                vistaActiva === 'proyectos'
-                  ? 'bg-[#0b2545] text-white shadow-2xs'
-                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
-              }`}
-            >
-              <Briefcase className="w-3.5 h-3.5" />
-              <span>Vista por Proyecto (Cuentas Auxiliares)</span>
-            </button>
-          </div>
-
-          {/* Switcher de período ordenado cronológicamente y clasificado con claridad */}
-          {vistaActiva === 'proyectos' && (
-            <div className="flex flex-wrap items-center p-1 bg-blue-50/80 rounded-xl border border-blue-200 text-xs font-bold gap-1 shadow-2xs">
-              <span className="text-[10px] uppercase tracking-wider text-blue-900/60 font-black px-2 hidden sm:inline">
-                Período:
-              </span>
-              <button
-                onClick={() => setPeriodo('anual')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
-                  periodo === 'anual'
-                    ? 'bg-blue-700 text-white shadow-2xs'
-                    : 'text-blue-900 hover:text-blue-950 hover:bg-blue-100/60'
-                }`}
-                title="Consolidado acumulado 10 meses oficiales (Enero a Octubre 2026)"
-              >
-                Acumulado 10M ($14.79M)
-              </button>
-              <button
-                onClick={() => setPeriodo('agosto')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
-                  periodo === 'agosto'
-                    ? 'bg-blue-700 text-white shadow-2xs'
-                    : 'text-blue-900 hover:text-blue-950 hover:bg-blue-100/60'
-                }`}
-                title="Cierre oficial auditado de Agosto 2026 (5 Rubros Completos)"
-              >
-                Agosto ($1.20M)
-              </button>
-              <button
-                onClick={() => setPeriodo('septiembre')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
-                  periodo === 'septiembre'
-                    ? 'bg-blue-700 text-white shadow-2xs'
-                    : 'text-blue-900 hover:text-blue-950 hover:bg-blue-100/60'
-                }`}
-                title="Cierre oficial auditado de Septiembre 2026 (5 Rubros Completos)"
-              >
-                Septiembre ($1.61M)
-              </button>
-              <button
-                onClick={() => setPeriodo('octubre')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
-                  periodo === 'octubre'
-                    ? 'bg-blue-700 text-white shadow-2xs'
-                    : 'text-blue-900 hover:text-blue-950 hover:bg-blue-100/60'
-                }`}
-                title="Cierre preliminar en curso de Octubre 2026 (Base SIP)"
-              >
-                Octubre Preliminar ($671K)
-              </button>
-              <div className="h-4 w-px bg-blue-200 mx-0.5 hidden sm:block" />
-              <button
-                onClick={() => setPeriodo('sip_anual')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
-                  periodo === 'sip_anual'
-                    ? 'bg-blue-700 text-white shadow-2xs'
-                    : 'text-blue-800 hover:text-blue-950 hover:bg-blue-100/60'
-                }`}
-                title="Solo compras y consumos directos de almacén registrados en SIP"
-              >
-                Solo Compras SIP ($4.95M)
-              </button>
-            </div>
-          )}
-
-          <a
-            href="/Consolidado_Oficial_2026_Limpio.xlsx"
-            download="Consolidado_Oficial_2026_Con_Motivos.xlsx"
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl transition-colors shadow-2xs"
-            title="Descargar el archivo Excel Consolidado Oficial 2026 enriquecido con la columna Motivo y Solicitante para filtrar por Cuenta Auxiliar"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Excel con Motivos (.xlsx)</span>
-          </a>
-
+        <div className="flex items-center gap-2">
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-white hover:bg-neutral-50 border border-neutral-300 rounded-xl transition-colors shadow-2xs"
-            title="Descargar datos de la vista activa en Excel (.xlsx)"
+            disabled={loading || filasFiltradas.length === 0}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Exportar Vista</span>
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-neutral-700 bg-neutral-50 hover:bg-neutral-100 border border-neutral-300 rounded-xl transition-colors shadow-2xs"
-            title="Imprimir lámina oficial"
-          >
-            <Printer className="w-3.5 h-3.5 text-neutral-600" />
-            <span>Imprimir</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>Exportar Excel</span>
           </button>
         </div>
       </div>
 
-      {downloadSuccess && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xl flex items-center gap-2 animate-fade-in font-bold">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>¡Reporte descargado exitosamente!</span>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* VISTA 1: TABLA OFICIAL POWERPOINT - DISTRIBUCIÓN MENSUAL 2026 (ENE - SEP) */}
-      {/* ========================================================================= */}
-      {vistaActiva === 'categorias' && (
-        <div className="space-y-5 animate-fade-in">
-          {/* Executive KPI Cards: Bordes neutros suaves estandarizados y text-2xl font-bold */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                Total Acumulado 2026
-              </span>
-              <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${totalAnualGlobal.toLocaleString('de-DE')} USD
-              </span>
-              <span className="text-[10px] text-neutral-500 mt-1 block">10 meses oficiales (Ene - Oct)</span>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                  Mes de Mayor Desembolso
-                </span>
-                <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/60 px-1.5 py-0.2 rounded">
-                  Junio
-                </span>
-              </div>
-              <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${(totalesMensualesOficiales[5] || 2663899).toLocaleString('de-DE')} USD
-              </span>
-              <span className="text-[10px] text-neutral-500 mt-1 block">
-                {totalAnualGlobal > 0 ? (((totalesMensualesOficiales[5] || 2663899) / totalAnualGlobal) * 100).toFixed(1) : '18.1'}% del total anual consolidado
-              </span>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                  Mes Actual Auditado
-                </span>
-                <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/60 px-1.5 py-0.2 rounded">
-                  Octubre
-                </span>
-              </div>
-              <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${(totalesMensualesOficiales[9] || 2024040.10).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
-              </span>
-              <span className="text-[10px] text-neutral-500 mt-1 block">
-                {totalAnualGlobal > 0 ? (((totalesMensualesOficiales[9] || 2024040.10) / totalAnualGlobal) * 100).toFixed(1) : '13.7'}% del total anual consolidado
-              </span>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                  Mayor Categoría de Inversión
-                </span>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.2 rounded">
-                  {totalAnualGlobal > 0 ? (((TABLA_PPT_DISTRIBUCION_2026[0]?.total2026 || 4589214) / totalAnualGlobal) * 100).toFixed(2) : '31.11'}%
-                </span>
-              </div>
-              <span className="text-2xl font-bold font-mono tabular-nums text-neutral-900 block mt-1">
-                ${(TABLA_PPT_DISTRIBUCION_2026[0]?.total2026 || 4589214).toLocaleString('de-DE')} USD
-              </span>
-              <span className="text-[10px] text-neutral-500 mt-1 block truncate" title="Materiales Directos · 10 meses auditados (Ene - Oct)">
-                Materiales Directos · 10 meses auditados (Ene - Oct)
-              </span>
-            </div>
-          </div>
-
-          {/* Gráfica Oficial de Evolución Mensual (Curva de Tendencia y Área Apilada - Sin Barras) */}
-          <GraficaMensualEvolucion
-            onSelectMes={(mesIdx, mesNom) => setSelectedMesModal({ mesIndex: mesIdx, mesNombre: mesNom })}
-            onSelectCategoria={(cat) => onSelectCategoria?.(cat)}
-          />
-
-          {/* Quick Informative Banner */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="p-1 rounded-md bg-[#0b2545] text-white shrink-0">
-                <Info className="w-3.5 h-3.5" />
-              </span>
-              <span>
-                <strong>Distribución Operativa 2026:</strong> Tabla 3. Distribución mensual de costos por mes operativo (10 meses auditados: Enero a Octubre 2026). Haz clic en cualquier categoría para auditar sus subconceptos.
-              </span>
-            </div>
-            <span className="text-[11px] font-bold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shrink-0 self-start sm:self-auto">
-              5 Categorías · 10 Meses
-            </span>
-          </div>
-
-          {/* TABLA OFICIAL: CABECERA GRIS SUAVE, ALINEACIÓN TABULAR DERECHA Y PIE CLARO */}
-          <div className="bg-white rounded-xl border border-neutral-200 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-300">
-              <table className="w-full text-left text-xs border-collapse min-w-[1320px]">
-                <thead>
-                  {/* Cabecera con fondo gris neutro suave bg-slate-50 */}
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold text-xs uppercase tracking-wider">
-                    <th className="py-3 px-3.5 min-w-[200px] text-slate-700 font-bold text-left">
-                      Distribución / Categoría
-                    </th>
-                    {MESES_NOMBRES.map((m, idx) => (
-                      <th 
-                        key={m} 
-                        onClick={() => setSelectedMesModal({ mesIndex: idx, mesNombre: m })}
-                        className="py-3 px-3 text-right font-mono capitalize text-slate-600 font-semibold cursor-pointer hover:text-blue-700 hover:bg-blue-50/50 transition-colors min-w-[95px] whitespace-nowrap"
-                        title={`Haz clic para ver el desglose completo de ${m}`}
-                      >
-                        {m.toLowerCase()}
-                      </th>
-                    ))}
-                    <th className="py-3 px-3.5 text-right text-slate-900 font-bold font-mono min-w-[130px] bg-slate-100 whitespace-nowrap">
-                      Total 2026
-                    </th>
-                    <th className="py-3 px-2.5 text-right text-slate-600 font-semibold font-mono min-w-[80px] whitespace-nowrap">
-                      % Part.
-                    </th>
-                    <th className="py-3 px-3 text-right min-w-[105px] text-slate-600 font-semibold whitespace-nowrap">
-                      Variación
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 bg-white">
-                  {TABLA_PPT_DISTRIBUCION_2026.map((row) => {
-                    const pct = ((row.total2026 / totalAnualGlobal) * 100).toFixed(2);
-                    return (
-                      <tr 
-                        key={row.categoria} 
-                        onClick={() => onSelectCategoria?.(row.categoria)}
-                        className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
-                        title={`Haz clic para ver el desglose detallado de ${row.categoria}`}
-                      >
-                        <td className="py-3.5 px-3.5 font-bold text-neutral-900 group-hover:text-blue-700">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="flex items-center gap-2">
-                              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                                row.categoria === 'Materiales Directos' ? 'bg-blue-600'
-                                : row.categoria === 'Servicios' ? 'bg-orange-500'
-                                : row.categoria === 'Mano de Obra Directa' ? 'bg-emerald-600'
-                                : row.categoria === 'Horas Maquina' ? 'bg-purple-600'
-                                : 'bg-amber-500'
-                              }`} />
-                              <span>{row.categoria}</span>
-                            </span>
-                            <span className="text-[10px] text-blue-600 font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center">
-                              <span>Auditar</span>
-                              <ChevronRight className="w-3 h-3" />
-                            </span>
-                          </div>
-                        </td>
-                        {row.meses.map((val, idx) => (
-                          <td 
-                            key={idx} 
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedMesModal({ mesIndex: idx, mesNombre: MESES_NOMBRES[idx] });
-                            }}
-                            className="py-3.5 px-3 text-right font-mono tabular-nums text-neutral-700 cursor-pointer hover:bg-blue-100/70 hover:text-blue-900 transition-colors font-medium min-w-[95px] whitespace-nowrap"
-                            title={`Ver desglose de ${MESES_NOMBRES[idx]} (${row.categoria}: $${val.toLocaleString('de-DE')})`}
-                          >
-                            ${val.toLocaleString('de-DE')}
-                          </td>
-                        ))}
-                        <td className="py-3.5 px-3.5 text-right font-mono font-bold tabular-nums text-neutral-900 bg-slate-50/70 text-xs sm:text-sm min-w-[130px] whitespace-nowrap">
-                          ${row.total2026.toLocaleString('de-DE')}
-                        </td>
-                        <td className="py-3.5 px-2.5 text-right font-mono font-semibold tabular-nums text-neutral-600 text-[11px] min-w-[80px] whitespace-nowrap">
-                          {pct}%
-                        </td>
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap min-w-[105px]">
-                          <span className={`inline-flex items-center justify-end gap-1 px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${
-                            row.esPositiva 
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
-                              : row.variacionNum < 0 
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200' 
-                              : 'bg-neutral-100 text-neutral-700'
-                          }`}>
-                            {row.esPositiva ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                            <span>{row.variacion}</span>
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                {/* Pie de tabla con fondo claro destacado bg-slate-100 y borde superior de 2px */}
-                <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-slate-900 font-bold text-xs shadow-xs">
-                  <tr>
-                    <td className="py-3.5 px-3.5 uppercase tracking-wider font-extrabold text-slate-900">
-                      TOTAL GENERAL MENSUAL
-                    </td>
-                    {totalesMensualesOficiales.map((val, idx) => (
-                      <td key={idx} className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[95px] whitespace-nowrap">
-                        ${val.toLocaleString('de-DE')}
-                      </td>
-                    ))}
-                    <td className="py-3.5 px-3.5 text-right font-mono text-xs sm:text-sm font-black text-slate-900 bg-slate-200/70 tabular-nums min-w-[130px] whitespace-nowrap">
-                      ${totalAnualGlobal.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-2.5 text-right font-mono text-slate-700 font-bold text-[11px] tabular-nums min-w-[80px] whitespace-nowrap">
-                      100.00%
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono text-[11px] font-bold text-emerald-700 min-w-[105px] whitespace-nowrap">
-                      <span className="inline-flex items-center justify-end gap-1 px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <ArrowUpRight className="w-3 h-3" />
-                        <span>+3.7%</span>
-                      </span>
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+      {/* Avisos de sesión o sin datos */}
+      {resPeriodo?.requiereSesionSupabase && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start gap-2.5 text-xs text-amber-900">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Sesión de Supabase Auth requerida para el Master Oficial (2024 – junio 2026)</p>
+            <p className="mt-0.5 text-amber-800">
+              Inicia sesión con tu cuenta de Supabase Auth para consultar los totales históricos y cerrados desde <code>sigma_oficial_*</code>.
+            </p>
           </div>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* VISTA 2: PROYECTOS EXTERNOS POR CATEGORÍA (20 CUENTAS AUXILIARES PPT)     */}
-      {/* ========================================================================= */}
-      {vistaActiva === 'proyectos' && (
-        <div className="space-y-5 animate-fade-in">
-          {/* KPI Highlights for Projects con bordes neutros y fuentes tabulares */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                Total Proyectos
-              </span>
-              <span className="text-base font-black font-mono text-[#0b2545] block mt-0.5 tabular-nums">
-                ${totalesProyectos.totalProyecto.toLocaleString('de-DE')} USD
-              </span>
-              <span className="text-[10px] text-neutral-400 mt-0.5 block">{filasFiltradasProyectos.length} cuentas activas</span>
-            </div>
+      {sinDatosPeriodo && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-center gap-2.5 text-xs text-amber-900">
+          <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>
+            <strong>{PENDIENTE_DE_CARGA}:</strong> {resPeriodo?.periodoLabel} aún no cuenta con datos cargados para Proyectos Externos. Se conserva el histórico acumulado disponible.
+          </span>
+        </div>
+      )}
 
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wider block">
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs text-rose-800 font-semibold">
+          {error}
+        </div>
+      )}
+
+      {/* 4 KPIs (§7.2): Costo Total Ejecutado · MOD · Materiales Directos · Presupuesto Histórico */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          {/* KPI 1: Costo Total Ejecutado */}
+          <div
+            onDoubleClick={() =>
+              !sinDatosPeriodo &&
+              abrirEnExplorador({
+                categoria: 'Materiales Directos',
+                titulo: `Costo Total Ejecutado (${resPeriodo?.periodoLabel || ''})`,
+                monto: totales.ejecutadoPeriodo,
+              })
+            }
+            className="p-5 space-y-1 cursor-pointer hover:bg-slate-50/70 transition-colors"
+            title="Doble clic para abrir el Explorador de Detalle"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Costo Total Ejecutado
+              </span>
+              <span className="w-2 h-2 rounded-full bg-blue-600" />
+            </div>
+            <div className="pt-1 font-mono text-2xl font-black text-slate-900 tabular-nums">
+              {loading
+                ? '...'
+                : sinDatosPeriodo
+                ? PENDIENTE_DE_CARGA
+                : formatUSDVE(totales.ejecutadoPeriodo, false)}
+            </div>
+            <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+              <span>{resPeriodo?.periodoLabel || ''}</span>
+              {!sinDatosPeriodo && Math.abs(totales.ajustePeriodo) > 0.01 && (
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">
+                  Incluye Ajuste: {formatUSDVE(totales.ajustePeriodo, false)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* KPI 2: Mano de Obra (MOD) */}
+          <div
+            onDoubleClick={() =>
+              !sinDatosPeriodo &&
+              abrirEnExplorador({
+                categoria: 'Mano de Obra Directa',
+                titulo: `Mano de Obra (MOD) (${resPeriodo?.periodoLabel || ''})`,
+                monto: totales.modPeriodo,
+              })
+            }
+            className="p-5 space-y-1 bg-slate-50/30 cursor-pointer hover:bg-slate-100/60 transition-colors"
+            title="Doble clic para auditar MOD en el Explorador de Detalle"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Mano de Obra (MOD)
+              </span>
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+            </div>
+            <div className="pt-1 font-mono text-2xl font-black text-amber-600 tabular-nums">
+              {loading
+                ? '...'
+                : sinDatosPeriodo
+                ? PENDIENTE_DE_CARGA
+                : formatUSDVE(totales.modPeriodo, false)}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {!sinDatosPeriodo && totales.ejecutadoPeriodo > 0
+                ? `${formatPorcentajeVE(
+                    (totales.modPeriodo / totales.ejecutadoPeriodo) * 100,
+                    1
+                  )} del período`
+                : 'Fuerza laboral directa'}
+            </div>
+          </div>
+
+          {/* KPI 3: Materiales Directos */}
+          <div
+            onDoubleClick={() =>
+              !sinDatosPeriodo &&
+              abrirEnExplorador({
+                categoria: 'Materiales Directos',
+                titulo: `Materiales Directos (${resPeriodo?.periodoLabel || ''})`,
+                monto: totales.matPeriodo,
+              })
+            }
+            className="p-5 space-y-1 cursor-pointer hover:bg-slate-50/70 transition-colors"
+            title="Doble clic para auditar Materiales Directos en el Explorador de Detalle"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                 Materiales Directos
               </span>
-              <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.materiales.toLocaleString('de-DE')}
-              </span>
-              <span className="text-[10px] text-blue-600 font-semibold mt-0.5 block">
-                {((totalesProyectos.materiales / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
-              </span>
+              <span className="w-2 h-2 rounded-full bg-blue-500" />
             </div>
-
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-orange-700 uppercase tracking-wider block">
-                Servicios
-              </span>
-              <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.servicios.toLocaleString('de-DE')}
-              </span>
-              <span className="text-[10px] text-orange-600 font-semibold mt-0.5 block">
-                {((totalesProyectos.servicios / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
-              </span>
+            <div className="pt-1 font-mono text-2xl font-black text-blue-700 tabular-nums">
+              {loading
+                ? '...'
+                : sinDatosPeriodo
+                ? PENDIENTE_DE_CARGA
+                : formatUSDVE(totales.matPeriodo, false)}
             </div>
-
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
-                Mano de Obra Directa
-              </span>
-              <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.manoDeObra.toLocaleString('de-DE')}
-              </span>
-              <span className="text-[10px] text-emerald-600 font-semibold mt-0.5 block">
-                {((totalesProyectos.manoDeObra / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
-              </span>
-            </div>
-
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-purple-700 uppercase tracking-wider block">
-                Horas Máquina
-              </span>
-              <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.horasMaquina.toLocaleString('de-DE')}
-              </span>
-              <span className="text-[10px] text-purple-600 font-semibold mt-0.5 block">
-                {((totalesProyectos.horasMaquina / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
-              </span>
-            </div>
-
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer">
-              <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">
-                Costos Indirectos
-              </span>
-              <span className="text-base font-black font-mono text-neutral-900 block mt-0.5 tabular-nums">
-                ${totalesProyectos.indirectos.toLocaleString('de-DE')}
-              </span>
-              <span className="text-[10px] text-amber-600 font-semibold mt-0.5 block">
-                {((totalesProyectos.indirectos / (totalesProyectos.totalProyecto || 1)) * 100).toFixed(1)}% del total
-              </span>
+            <div className="text-[11px] text-slate-500">
+              {!sinDatosPeriodo && totales.ejecutadoPeriodo > 0
+                ? `${formatPorcentajeVE(
+                    (totales.matPeriodo / totales.ejecutadoPeriodo) * 100,
+                    1
+                  )} del período`
+                : 'Consumos y compras directas'}
             </div>
           </div>
 
-          {/* Search bar and Filters */}
-          <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Buscar por código de cuenta o nombre de proyecto..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full text-xs pl-8 pr-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-blue-500"
+          {/* KPI 4: Presupuesto Histórico */}
+          <div className="p-5 space-y-1 bg-slate-50/30">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Presupuesto Histórico
+              </span>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  globalExcedido ? 'bg-rose-600' : 'bg-emerald-500'
+                }`}
               />
             </div>
-            <div className="text-xs text-neutral-500 font-medium">
-              Mostrando <strong>{filasFiltradasProyectos.length}</strong> proyectos auditados en {periodo === 'septiembre' ? 'Septiembre 2026' : periodo === 'agosto' ? 'Agosto 2026' : periodo === 'octubre' ? 'Octubre 2026 (SIP en Vivo)' : periodo === 'sip_anual' ? 'Compras SIP Almacén (Todo el Año)' : 'Acumulado 2026 (Ene - Oct · 10 Meses Auditados)'}
+            <div className="pt-1 font-mono text-2xl font-black text-slate-900 tabular-nums">
+              {loading
+                ? '...'
+                : totales.presupuesto > 0
+                ? formatUSDVE(totales.presupuesto, false)
+                : 'Sin presupuesto cargado'}
             </div>
-          </div>
-
-          {/* Tabla de 20 Proyectos por Categoría: Cabecera gris suave y fila de totales clara */}
-          <div className="bg-white rounded-xl border border-neutral-200 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto max-h-[640px] overflow-y-auto scrollbar-thin scrollbar-thumb-slate-300">
-              <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
-                <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px] tracking-wider">
-                  <tr>
-                    <th className="py-3 px-3 text-center w-12 text-slate-500">N°</th>
-                    <th className="py-3 px-3.5 w-32 text-slate-700 font-bold whitespace-nowrap">Cuenta</th>
-                    <th className="py-3 px-4 min-w-[320px] max-w-[420px] text-slate-700 font-bold">Proyecto / Obra</th>
-                    <th className="py-3 px-3 text-right font-mono text-slate-600 min-w-[110px] whitespace-nowrap" title="Materiales Directos">Materiales ($)</th>
-                    <th className="py-3 px-3 text-right font-mono text-slate-600 min-w-[110px] whitespace-nowrap" title="Servicios Especializados">Servicios ($)</th>
-                    <th className="py-3 px-3 text-right font-mono text-slate-600 min-w-[110px] whitespace-nowrap" title="Mano de Obra Directa">MOD ($)</th>
-                    <th className="py-3 px-3 text-right font-mono text-slate-600 min-w-[100px] whitespace-nowrap" title="Horas Máquina">H. Máq. ($)</th>
-                    <th className="py-3 px-3 text-right font-mono text-slate-600 min-w-[110px] whitespace-nowrap" title="Costos Indirectos">Indirectos ($)</th>
-                    <th className="py-3 px-3.5 text-right font-bold text-slate-900 font-mono min-w-[130px] bg-slate-200/50 whitespace-nowrap">Total ($)</th>
-                    <th className="py-3 px-2.5 text-right font-semibold text-slate-600 min-w-[80px] whitespace-nowrap">% Part.</th>
-                    <th className="py-3 px-3 text-right font-mono text-slate-700 font-bold min-w-[125px] whitespace-nowrap">Presupuesto ($)</th>
-                    <th className="py-3 px-3 text-center font-semibold text-slate-700 min-w-[90px] whitespace-nowrap">% Uso</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 bg-white">
-                  {filasFiltradasProyectos.map((p) => {
-                    const pObj = getPresupuestoPorCuenta(p.cuentaAuxiliar);
-                    const met = pObj && pObj.totalPresupuesto > 0 ? calcularUsoPresupuesto(p.cuentaAuxiliar, p.totalProyecto) : null;
-
-                    return (
-                      <tr
-                        key={p.cuentaAuxiliar}
-                        onClick={() => setSelectedProyectoModal(p)}
-                        className="hover:bg-blue-50/70 transition-colors cursor-pointer group"
-                        title={`Haz clic para ver el desglose completo de ${p.cuentaAuxiliar} - ${p.proyectoCorto}`}
-                      >
-                        <td className="py-3 px-3 text-center font-bold text-neutral-400 group-hover:text-blue-700 text-xs">
-                          {p.ranking}
-                        </td>
-                        <td className="py-3 px-3.5 whitespace-nowrap">
-                          <span className="font-mono font-bold text-blue-700 text-xs px-2 py-0.5 rounded bg-blue-50 border border-blue-200 inline-block">
-                            {p.cuentaAuxiliar}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 min-w-[320px] max-w-[420px]">
-                          <div className="font-bold text-slate-900 text-xs leading-snug group-hover:text-blue-700" title={p.proyectoCorto}>
-                            {p.proyectoCorto}
-                          </div>
-                          <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5" title={p.proyecto}>
-                            {p.proyecto}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.materiales > 0 ? `$${p.materiales.toLocaleString('de-DE')}` : '-'}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.servicios > 0 ? `$${p.servicios.toLocaleString('de-DE')}` : '-'}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.manoDeObra > 0 ? `$${p.manoDeObra.toLocaleString('de-DE')}` : '-'}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[100px]">
-                          {p.horasMaquina > 0 ? `$${p.horasMaquina.toLocaleString('de-DE')}` : '-'}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-slate-700 min-w-[110px]">
-                          {p.indirectos > 0 ? `$${p.indirectos.toLocaleString('de-DE')}` : '-'}
-                        </td>
-                        <td className="py-3 px-3.5 text-right font-mono font-bold tabular-nums text-slate-950 bg-slate-100/70 text-xs min-w-[130px]">
-                          ${p.totalProyecto.toLocaleString('de-DE')}
-                        </td>
-                        <td className="py-3 px-2.5 text-right font-mono font-semibold text-neutral-600 text-[11px] min-w-[80px]">
-                          {p.porcentaje.toFixed(2)}%
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs text-slate-700 min-w-[125px]">
-                          {pObj && pObj.totalPresupuesto > 0 
-                            ? `$${pObj.totalPresupuesto.toLocaleString('de-DE', { maximumFractionDigits: 0 })}` 
-                            : '-'}
-                        </td>
-                        <td className="py-3 px-3 text-center min-w-[90px]">
-                          {met ? (
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${
-                              met.estadoAlerta === 'critico' || met.estadoAlerta === 'excedido'
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : met.estadoAlerta === 'alerta'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            }`}>
-                              {met.porcentajeUso}%
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 text-[10px]">S/P</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-slate-900 font-bold text-xs shadow-xs">
-                  <tr>
-                    <td colSpan={3} className="py-3.5 px-4 uppercase tracking-wider font-extrabold text-slate-900 text-xs">
-                      TOTAL GENERAL ({filasFiltradasProyectos.length} CUENTAS AUXILIARES)
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.materiales.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.servicios.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.manoDeObra.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[100px]">
-                      ${totalesProyectos.horasMaquina.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 min-w-[110px]">
-                      ${totalesProyectos.indirectos.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-3.5 text-right font-mono tabular-nums font-black text-blue-950 bg-blue-100 text-xs min-w-[130px]">
-                      ${totalesProyectos.totalProyecto.toLocaleString('de-DE')}
-                    </td>
-                    <td className="py-3.5 px-2.5 text-right font-mono text-slate-700 font-bold text-[11px] min-w-[80px]">
-                      100.00%
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono text-slate-900 font-bold text-xs min-w-[125px]">
-                      ${filasFiltradasProyectos.reduce((acc, p) => acc + (getPresupuestoPorCuenta(p.cuentaAuxiliar)?.totalPresupuesto || 0), 0).toLocaleString('de-DE', { maximumFractionDigits: 0 })}
-                    </td>
-                    <td className="py-3.5 px-3 text-center font-mono text-blue-900 font-bold text-[11px] min-w-[90px]">
-                      {(() => {
-                        const totP = filasFiltradasProyectos.reduce((acc, p) => acc + (getPresupuestoPorCuenta(p.cuentaAuxiliar)?.totalPresupuesto || 0), 0);
-                        const totE = filasFiltradasProyectos.reduce((acc, p) => {
-                          const pObj = getPresupuestoPorCuenta(p.cuentaAuxiliar);
-                          return acc + (pObj && pObj.totalPresupuesto > 0 ? p.totalProyecto : 0);
-                        }, 0);
-                        return totP > 0 ? `${((totE / totP) * 100).toFixed(1)}%` : '-';
-                      })()}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DESGLOSE DE PROYECTO */}
-      {selectedProyectoModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
-            {/* Encabezado */}
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                    selectedProyectoModal.ranking === 1
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : 'bg-blue-100 text-blue-900 border border-blue-200'
-                  }`}>
-                    {selectedProyectoModal.ranking === 1 ? '★ #1 Proyecto Dominante' : `Ranking #${selectedProyectoModal.ranking}`}
-                  </span>
-                  <span className="font-mono font-bold text-sm text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded">
-                    {selectedProyectoModal.cuentaAuxiliar}
-                  </span>
-                </div>
-                <h3 className="text-lg font-black text-slate-900">
-                  {selectedProyectoModal.proyectoCorto}
-                </h3>
-                <p className="text-xs text-slate-600">
-                  {selectedProyectoModal.proyecto}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedProyectoModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                title="Cerrar modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Proyecto</span>
-                <span className="text-lg font-black font-mono text-slate-900 block mt-0.5">
-                  ${selectedProyectoModal.totalProyecto.toLocaleString('de-DE')} <span className="text-xs text-slate-500">USD</span>
-                </span>
-                <span className="text-[10px] text-slate-500">Cifras purificadas sin normalización</span>
-              </div>
-              <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
-                <span className="text-[10px] uppercase font-bold text-blue-700 block">% Participación TIMACA</span>
-                <span className="text-lg font-black font-mono text-blue-900 block mt-0.5">
-                  {selectedProyectoModal.porcentaje.toFixed(2)}%
-                </span>
-                <span className="text-[10px] text-blue-600">Sobre total consolidado de proyectos</span>
-              </div>
-              <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-                <span className="text-[10px] uppercase font-bold text-emerald-700 block">Período Seleccionado</span>
-                <span className="text-sm font-bold text-emerald-950 block mt-1">
-                  {periodo === 'agosto' ? 'Agosto 2026 (Cierre)' : 'Año 2026 (Acumulado)'}
-                </span>
-                <span className="text-[10px] text-emerald-700">Auditado contra Modelo Estrella</span>
-              </div>
-              <div className="p-3 bg-purple-50 rounded-xl border border-purple-200">
-                <span className="text-[10px] uppercase font-bold text-purple-700 block">Control Presupuestario</span>
-                {(() => {
-                  const met = calcularUsoPresupuesto(selectedProyectoModal.cuentaAuxiliar, selectedProyectoModal.totalProyecto);
-                  if (met.tienePresupuesto) {
-                    return (
-                      <>
-                        <span className="text-lg font-black font-mono text-purple-900 block mt-0.5">
-                          ${met.totalPresupuesto.toLocaleString('de-DE')} <span className="text-xs text-purple-600">USD</span>
-                        </span>
-                        <span className="text-[10px] text-purple-800 font-bold block mt-0.5">
-                          Uso: {met.porcentajeUso}% {met.oc ? `(OC: ${met.oc})` : ''}
-                        </span>
-                      </>
-                    );
-                  }
-                  return (
-                    <>
-                      <span className="text-sm font-bold font-mono text-neutral-400 block mt-1">Sin Presupuesto</span>
-                      <span className="text-[10px] text-neutral-500">Administración directa</span>
-                    </>
-                  );
-                })()}
-              </div>
-            </div>
-
-            {/* Desglose de las 5 Categorías */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Composición en las 5 Categorías Oficiales TIMACA
-              </h4>
-              <div className="space-y-2.5">
-                {[
-                  { nombre: 'Materiales Directos', monto: selectedProyectoModal.materiales, color: '#2563eb' },
-                  { nombre: 'Servicios', monto: selectedProyectoModal.servicios, color: '#f97316' },
-                  { nombre: 'Mano de Obra Directa', monto: selectedProyectoModal.manoDeObra, color: '#10b981' },
-                  { nombre: 'Horas Máquina', monto: selectedProyectoModal.horasMaquina, color: '#8b5cf6' },
-                  { nombre: 'Costos Indirectos', monto: selectedProyectoModal.indirectos, color: '#d97706' }
-                ].map((c) => {
-                  const pct = selectedProyectoModal.totalProyecto > 0
-                    ? ((c.monto / selectedProyectoModal.totalProyecto) * 100).toFixed(1)
-                    : '0.0';
-                  return (
-                    <div key={c.nombre} className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2 font-bold text-slate-800">
-                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-                          <span>{c.nombre}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono text-slate-500 font-medium text-[11px]">{pct}%</span>
-                          <span className="font-mono font-bold text-slate-900 text-xs">
-                            ${c.monto.toLocaleString('de-DE')} USD
-                          </span>
-                        </div>
-                      </div>
-                      <div className="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden">
-                        <div 
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{ width: `${Math.min(parseFloat(pct), 100)}%`, backgroundColor: c.color }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Footer con Acciones */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-              <span className="text-xs text-slate-500">
-                Cuenta Auxiliar: <strong>{selectedProyectoModal.cuentaAuxiliar}</strong>
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    const cta = selectedProyectoModal.cuentaAuxiliar;
-                    setSelectedProyectoModal(null);
-                    onSelectProyecto?.(cta);
-                  }}
-                  className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-all shadow-xs flex items-center gap-1.5"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Ver Auditoría Completa en Proyectos</span>
-                </button>
-                <button
-                  onClick={() => setSelectedProyectoModal(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
-                >
-                  Cerrar
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DESGLOSE MENSUAL */}
-      {selectedMesModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
-            {/* Encabezado */}
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider bg-blue-100 text-blue-900 border border-blue-200">
-                    Mes Oficial #{selectedMesModal.mesIndex + 1}
-                  </span>
-                  <span className="text-xs font-bold text-slate-500">
-                    Año 2026
-                  </span>
-                </div>
-                <h3 className="text-lg font-black text-slate-900">
-                  Desglose Oficial de {selectedMesModal.mesNombre} 2026
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedMesModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                title="Cerrar modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Total Mes */}
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Desembolsado en {selectedMesModal.mesNombre}</span>
-                <span className="text-xl font-black font-mono text-slate-900 block mt-0.5">
-                  ${totalesMensualesOficiales[selectedMesModal.mesIndex]?.toLocaleString('de-DE')} USD
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="text-[10px] text-slate-500 block">% sobre Total 2026</span>
-                <span className="text-sm font-bold font-mono text-blue-700">
-                  {((totalesMensualesOficiales[selectedMesModal.mesIndex] / totalAnualGlobal) * 100).toFixed(2)}%
-                </span>
-              </div>
-            </div>
-
-            {/* Desglose 5 Categorías para este Mes */}
-            <div className="space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Distribución por Categorías en {selectedMesModal.mesNombre}
-              </h4>
-              {TABLA_PPT_DISTRIBUCION_2026.map((row) => {
-                const montoMes = row.meses[selectedMesModal.mesIndex] || 0;
-                const totMes = totalesMensualesOficiales[selectedMesModal.mesIndex] || 1;
-                const pct = ((montoMes / totMes) * 100).toFixed(1);
-                return (
-                  <div 
-                    key={row.categoria}
-                    onClick={() => {
-                      setSelectedMesModal(null);
-                      onSelectCategoria?.(row.categoria);
-                    }}
-                    className="p-3 rounded-xl bg-slate-50 hover:bg-blue-50/50 border border-slate-200 cursor-pointer transition-colors space-y-1.5"
-                    title={`Ver detalle de ${row.categoria}`}
+            <div className="pt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              {pctConsumoGlobal !== null ? (
+                <>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono font-bold border ${
+                      globalExcedido
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    }`}
                   >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800">{row.categoria}</span>
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-slate-500 text-[11px]">{pct}%</span>
-                        <span className="font-mono font-bold text-slate-900 text-xs">
-                          ${montoMes.toLocaleString('de-DE')} USD
-                        </span>
-                      </div>
-                    </div>
-                    <div className="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-blue-600 rounded-full"
-                        style={{ width: `${Math.min(parseFloat(pct), 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Footer */}
-            <div className="flex justify-end pt-3 border-t border-slate-200">
-              <button
-                onClick={() => setSelectedMesModal(null)}
-                className="px-4 py-2 text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-colors"
-              >
-                Cerrar
-              </button>
+                    {formatPorcentajeVE(pctConsumoGlobal, 1)} consumo
+                  </span>
+                  <span className="text-slate-500">
+                    Acum: {formatUSDVE(totales.acumuladoHistorico, false)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-slate-500">Sin presupuesto cargado</span>
+              )}
             </div>
           </div>
         </div>
-      )}
+      </div>
+
+      {/* Barra de filtros de la tabla (§7.2: Estado, Cliente, Buscador) */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar cuenta TTE-C, proyecto o cliente..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={filtroEstado}
+              onChange={(e) =>
+                setFiltroEstado(e.target.value as 'todos' | EstadoProyecto)
+              }
+              className="text-xs border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            >
+              <option value="todos">Estado: Todos</option>
+              <option value="En ejecución">En ejecución</option>
+              <option value="Culminado">Culminado</option>
+            </select>
+          </div>
+
+          <select
+            value={filtroCliente}
+            onChange={(e) => setFiltroCliente(e.target.value)}
+            className="text-xs border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-slate-700 font-medium max-w-[220px] focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+          >
+            <option value="todos">Cliente: Todos</option>
+            {clientesDisponibles.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="text-[11px] text-slate-500 font-medium flex items-center gap-2">
+          <Briefcase className="w-3.5 h-3.5 text-slate-400" />
+          <span>{filasFiltradas.length} proyectos</span>
+        </div>
+      </div>
+
+      {/* Tabla principal (§7.2 + D9) */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+        <div className="overflow-x-auto max-h-[640px]">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead className="sticky top-0 z-20 bg-slate-100 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-600 font-bold">
+              <tr>
+                <th
+                  onClick={() => handleSort('cuentaAux')}
+                  className="py-3 px-3 cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  Cta. Auxiliar {renderSortIcon('cuentaAux')}
+                </th>
+                <th
+                  onClick={() => handleSort('proyecto')}
+                  className="py-3 px-3 cursor-pointer hover:text-slate-900 min-w-[240px]"
+                >
+                  Proyecto {renderSortIcon('proyecto')}
+                </th>
+                <th
+                  onClick={() => handleSort('cliente')}
+                  className="py-3 px-3 cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  Cliente {renderSortIcon('cliente')}
+                </th>
+                <th
+                  onClick={() => handleSort('estado')}
+                  className="py-3 px-3 cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  Estado {renderSortIcon('estado')}
+                </th>
+                <th
+                  onClick={() => handleSort('monto2024')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  2024 {renderSortIcon('monto2024')}
+                </th>
+                <th
+                  onClick={() => handleSort('monto2025')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  2025 {renderSortIcon('monto2025')}
+                </th>
+                <th
+                  onClick={() => handleSort('ajuste2025')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  Ajuste 2025 {renderSortIcon('ajuste2025')}
+                </th>
+                <th
+                  onClick={() => handleSort('presupuesto')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  Presupuesto {renderSortIcon('presupuesto')}
+                </th>
+                <th
+                  onClick={() => handleSort('acumuladoHistorico')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap bg-slate-200/50"
+                >
+                  Acumulado histórico {renderSortIcon('acumuladoHistorico')}
+                </th>
+                <th
+                  onClick={() => handleSort('ejecutadoPeriodo')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  Ejecutado período {renderSortIcon('ejecutadoPeriodo')}
+                </th>
+                <th
+                  onClick={() => handleSort('pctConsumo')}
+                  className="py-3 px-3 text-right cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                >
+                  % Consumo {renderSortIcon('pctConsumo')}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={11} className="py-10 text-center text-slate-400">
+                    Cargando proyectos desde el servicio central...
+                  </td>
+                </tr>
+              ) : filasFiltradas.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="py-10 text-center text-slate-400">
+                    No hay proyectos que coincidan con los filtros seleccionados.
+                  </td>
+                </tr>
+              ) : (
+                filasFiltradas.map((r) => {
+                  const esCulminado = r.estado === 'Culminado';
+                  return (
+                    <tr
+                      key={r.cuentaAux}
+                      onDoubleClick={() => onSelectProyecto?.(r.cuentaAux)}
+                      className={`transition-colors cursor-pointer ${
+                        esCulminado
+                          ? 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/80'
+                          : 'hover:bg-blue-50/40 text-slate-800'
+                      }`}
+                      title="Doble clic en la fila para abrir la ficha del proyecto"
+                    >
+                      <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          <span>{r.cuentaAux}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectProyecto?.(r.cuentaAux);
+                            }}
+                            className="text-blue-600 hover:text-blue-800 p-0.5 rounded"
+                            title="Abrir ficha del proyecto"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[320px]">
+                        <div className="font-semibold leading-snug">
+                          {r.nombreCorto !== r.cuentaAux ? r.nombreCorto : r.nombre}
+                        </div>
+                        {r.nombreCorto !== r.cuentaAux && r.nombre !== r.nombreCorto && (
+                          <div className="text-[10px] text-slate-400 line-clamp-1">
+                            {r.nombre}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-[11px]">
+                        {r.cliente}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            esCulminado
+                              ? 'bg-slate-100 text-slate-600 border-slate-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {esCulminado ? (
+                            <CheckCircle2 className="w-2.5 h-2.5" />
+                          ) : (
+                            <TrendingUp className="w-2.5 h-2.5" />
+                          )}
+                          <span>{r.estado}</span>
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {formatUSDVE(r.monto2024, false)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {formatUSDVE(r.monto2025, false)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {formatUSDVE(r.ajuste2025, false)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {r.tienePresupuesto ? (
+                          formatUSDVE(r.presupuesto, false)
+                        ) : (
+                          <span className="text-[11px] font-sans text-slate-400 italic">
+                            Sin presupuesto cargado
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          abrirEnExplorador({
+                            categoria: r.categoriaPrincipal,
+                            titulo: `${r.cuentaAux} · Acumulado histórico`,
+                            monto: r.acumuladoHistorico,
+                            proyectoCuenta: r.cuentaAux,
+                          });
+                        }}
+                        className="py-2.5 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap bg-slate-50/70 hover:bg-blue-100/60"
+                        title="Doble clic para abrir en el Explorador de Detalle"
+                      >
+                        {formatUSDVE(r.acumuladoHistorico, false)}
+                      </td>
+                      <td
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          if (sinDatosPeriodo) return;
+                          abrirEnExplorador({
+                            categoria: r.categoriaPrincipal,
+                            titulo: `${r.cuentaAux} · ${resPeriodo?.periodoLabel || 'Período'}`,
+                            monto: r.ejecutadoPeriodo,
+                            proyectoCuenta: r.cuentaAux,
+                          });
+                        }}
+                        className="py-2.5 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap hover:bg-blue-100/60"
+                        title={
+                          sinDatosPeriodo
+                            ? PENDIENTE_DE_CARGA
+                            : 'Doble clic para abrir en el Explorador de Detalle'
+                        }
+                      >
+                        {sinDatosPeriodo ? (
+                          <span className="text-[11px] font-sans text-amber-700 font-semibold">
+                            {PENDIENTE_DE_CARGA}
+                          </span>
+                        ) : (
+                          formatUSDVE(r.ejecutadoPeriodo, false)
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {r.pctConsumo !== null ? (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                              r.excedido
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-slate-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            {formatPorcentajeVE(r.pctConsumo, 1)}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-sans text-slate-400 italic">
+                            Sin presupuesto cargado
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+            {filasFiltradas.length > 0 && (
+              <tfoot className="sticky bottom-0 z-20 bg-slate-100 border-t-2 border-slate-300 text-slate-900 font-bold text-xs">
+                <tr>
+                  <td colSpan={4} className="py-3 px-3 uppercase tracking-wider">
+                    TOTALES ({filasFiltradas.length} proyectos)
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                    {formatUSDVE(totales.monto2024, false)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                    {formatUSDVE(totales.monto2025, false)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                    {formatUSDVE(totales.ajuste2025, false)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                    {totales.presupuesto > 0
+                      ? formatUSDVE(totales.presupuesto, false)
+                      : 'Sin presupuesto cargado'}
+                  </td>
+                  <td
+                    onDoubleClick={() =>
+                      abrirEnExplorador({
+                        categoria: 'Materiales Directos',
+                        titulo: 'Total Acumulado Histórico · Proyectos TIMACA',
+                        monto: totales.acumuladoHistorico,
+                      })
+                    }
+                    className="py-3 px-3 text-right font-mono font-black tabular-nums whitespace-nowrap bg-slate-200/70 cursor-pointer hover:bg-blue-100/70"
+                    title="Doble clic para abrir en el Explorador de Detalle"
+                  >
+                    {formatUSDVE(totales.acumuladoHistorico, false)}
+                  </td>
+                  <td
+                    onDoubleClick={() =>
+                      !sinDatosPeriodo &&
+                      abrirEnExplorador({
+                        categoria: 'Materiales Directos',
+                        titulo: `Total Ejecutado · ${resPeriodo?.periodoLabel || 'Período'}`,
+                        monto: totales.ejecutadoPeriodo,
+                      })
+                    }
+                    className="py-3 px-3 text-right font-mono font-black tabular-nums whitespace-nowrap cursor-pointer hover:bg-blue-100/70"
+                    title="Doble clic para abrir en el Explorador de Detalle"
+                  >
+                    {sinDatosPeriodo
+                      ? PENDIENTE_DE_CARGA
+                      : formatUSDVE(totales.ejecutadoPeriodo, false)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                    {pctConsumoGlobal !== null ? (
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                          globalExcedido
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        {formatPorcentajeVE(pctConsumoGlobal, 1)}
+                      </span>
+                    ) : (
+                      'Sin presupuesto cargado'
+                    )}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
     </div>
   );
 };

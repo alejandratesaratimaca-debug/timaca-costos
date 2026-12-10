@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useState, useMemo } from 'react';
 import { Search, Filter, X, ChevronRight, FileSpreadsheet, Eye, ArrowUpDown } from 'lucide-react';
 import { SipItem, getMacroCategoriaSip } from '../../services/sipDataService';
@@ -272,7 +273,7 @@ export const ProyectosDataTable: React.FC<ProyectosDataTableProps> = ({
       {filteredItems.length > 300 && (
         <div className="p-3 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
           <span>
-            Mostrando los primeros 300 movimientos de un total de {filteredItems.length.toLocaleString('de-DE')}.
+            Mostrando los primeros 300 movimientos de un total de {formatLocaleVE(filteredItems.length)}.
           </span>
           <button
             onClick={onExportExcel}

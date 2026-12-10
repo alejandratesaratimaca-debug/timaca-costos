@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useState } from 'react';
 import { Layers, ChevronDown, ChevronRight, ExternalLink, Info } from 'lucide-react';
 
@@ -74,18 +75,18 @@ interface TopVocesParetoTableProps {
 const fmtCell = (val: number | undefined | null) => {
   const n = Number(val || 0);
   if (Math.abs(n) < 0.5) return '';
-  return Math.round(n).toLocaleString('en-US');
+  return formatLocaleVE(Math.round(n));
 };
 
 const fmtTotalCell = (val: number | undefined | null) => {
   const n = Number(val || 0);
   if (Math.abs(n) < 0.005) return '-';
-  return `$${Math.round(n).toLocaleString('en-US')}`;
+  return `$${formatLocaleVE(Math.round(n))}`;
 };
 
 const fmtExactUsd = (val: number | undefined | null) => {
   const n = Number(val || 0);
-  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `$${formatLocaleVE(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 export function applyParetoCutoff(
@@ -229,7 +230,7 @@ export function buildParetoExcelSheetRows(
     const secCutoff = sec.key === 'servicios' ? cutoffs.servicios : cutoffs.materiales;
     const list = applyParetoCutoff(sec, pareto.columns, secCutoff);
     for (const r of list) {
-      const vozLabel = r.hh && r.hh > 0 ? `${r.voz} (${r.hh.toLocaleString('en-US')} HH)` : r.voz;
+      const vozLabel = r.hh && r.hh > 0 ? `${r.voz} (${formatLocaleVE(r.hh)} HH)` : r.voz;
       rows.push(mapValues(vozLabel, r.values, r.totalUsd, `${r.sharePct}%`));
     }
     if (sec.subtotalLabel) {
@@ -396,7 +397,7 @@ export default function TopVocesParetoTable({
             </span>
             {data.totalHh > 0 && (
               <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#0f2952] border border-blue-200 tabular-nums">
-                HH completas: {data.totalHh.toLocaleString('en-US', { maximumFractionDigits: 1 })} hrs
+                HH completas: {formatLocaleVE(data.totalHh, { maximumFractionDigits: 1 })} hrs
               </span>
             )}
           </div>
@@ -532,7 +533,7 @@ export default function TopVocesParetoTable({
                               <span className="flex items-center gap-1.5 shrink-0">
                                 {isMdoSingle && row.hh && row.hh > 0 ? (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9px] font-bold tabular-nums">
-                                    {row.hh.toLocaleString('en-US', { maximumFractionDigits: 1 })} HH
+                                    {formatLocaleVE(row.hh, { maximumFractionDigits: 1 })} HH
                                   </span>
                                 ) : null}
                                 {hasTail && row.tailCount ? (

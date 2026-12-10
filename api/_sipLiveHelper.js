@@ -303,10 +303,12 @@ export async function syncLiveFromSip({
   mesKey,
   ano = 2026,
   proyectosMeta = [],
-  requestedBy = 'Vercel En Vivo'
+  requestedBy = 'Vercel En Vivo',
+  append = false,
+  parte = null
 }) {
-  const sipUser = process.env.SIP_USER || '';
-  const sipPass = process.env.SIP_PASS || '';
+  const sipUser = String(process.env.SIP_USER || '').trim();
+  const sipPass = String(process.env.SIP_PASS || '').replace(/^[\s\u00a0]+|[\s\u00a0]+$/g, '');
   if (!sipUser || !sipPass) {
     return {
       success: false,
@@ -328,7 +330,13 @@ export async function syncLiveFromSip({
   }
 
   const nowParsed = parseSipDate('', true);
-  const targetMes = (mesKey || nowParsed.mes || 'diciembre').toLowerCase();
+  // Si no llega el nombre del mes (el botón de la Sábana solo envía las fechas), se toma del
+  // mes de la fecha "inicio". Antes se asumía el mes actual y todo se guardaba como diciembre.
+  const inicioParsed = inicio ? parseSipDate(String(inicio), false) : null;
+  const mesDesdeInicio = inicioParsed && inicioParsed.iso ? inicioParsed.mes : '';
+  const anoDesdeInicio = inicioParsed && inicioParsed.iso ? inicioParsed.ano : null;
+  if (!mesKey && anoDesdeInicio) ano = anoDesdeInicio;
+  const targetMes = (mesKey || mesDesdeInicio || nowParsed.mes || 'diciembre').toLowerCase();
   const targetNum = MONTH_NAME_TO_NUM[targetMes] || (nowParsed.ano === Number(ano) ? 12 : 12);
   const defaultDesde = `${ano}-${String(targetNum).padStart(2, '0')}-01`;
   const lastDayOfMonth = new Date(Date.UTC(Number(ano), targetNum, 0)).getUTCDate();
@@ -382,7 +390,7 @@ export async function syncLiveFromSip({
     return {
       success: false,
       tunnelOffline: loginResp.status === 502 || loginResp.status === 530,
-      error: `Error autenticando en SIP vía túnel (HTTP ${loginResp.status}): ${loginText.slice(0, 120)}`
+      error: `Error autenticando en SIP vía túnel (HTTP ${loginResp.status}) con el usuario "${sipUser}": ${loginText.slice(0, 120)}`
     };
   }
 
@@ -407,8 +415,10 @@ export async function syncLiveFromSip({
   const cuentasUrl = `${activeCandidate.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
 
   const [salRes, compRes, ctaRes] = await Promise.all([
-    fetchWithRetry(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
-    fetchWithRetry(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
+    // Meses grandes por túnel tardan más de 25 s. La señal de corte es una sola para todos los intentos,
+    // así que un reintento no sirve: un solo intento con 45 s (la función tiene 60 s en Vercel).
+    fetchWithRetry(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(45000) }, 1),
+    fetchWithRetry(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(45000) }, 1),
     fetchWithRetry(cuentasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(15000) }, 1).catch(() => null)
   ]);
 
@@ -732,13 +742,67 @@ export async function syncLiveFromSip({
   comprasList.length = 0;
 
   const syncedAt = new Date().toISOString();
-  const batchKey = `${ano}-${targetMes}`;
+  // parte = 2, 3…: el mes se guarda en lotes separados (2026-septiembre-p2) porque un solo registro
+  // muy grande supera el tiempo máximo de Supabase. Los lectores suman todos los lotes del mes.
+  const parteNum = Number(parte) > 1 ? Math.floor(Number(parte)) : null;
+  const batchKey = parteNum ? `${ano}-${targetMes}-p${parteNum}` : `${ano}-${targetMes}`;
+  if (!parteNum && !append) {
+    // Sincronización completa del mes: se borran las partes extra que hubiera de antes para no duplicar.
+    try {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=like.${encodeURIComponent(`${ano}-${targetMes}-p`)}*`,
+        { method: 'DELETE', headers: supabaseHeaders({ Prefer: 'return=minimal' }), signal: AbortSignal.timeout(10000) }
+      );
+    } catch {}
+  }
+
+  // Meses grandes se piden por partes (append = true): se suman al lote del mes ya guardado,
+  // sin duplicar registros, para que siga habiendo un solo lote por mes.
+  let desdeLote = desdeIso;
+  let hastaLote = hastaIso;
+  if (append) {
+    try {
+      const prevResp = await fetch(
+        `${SUPABASE_URL}/rest/v1/costos_sip_live_batches?batch_key=eq.${encodeURIComponent(batchKey)}&select=desde,hasta,master_items,consumos_items,compras_items&limit=1`,
+        { headers: supabaseHeaders(), signal: AbortSignal.timeout(25000) }
+      );
+      const prevRows = prevResp.ok ? await prevResp.json() : [];
+      const prev = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
+      if (prev) {
+        const unir = (anteriores, nuevos) => {
+          const vistos = new Set();
+          const out = [];
+          for (const it of [...(Array.isArray(anteriores) ? anteriores : []), ...nuevos]) {
+            const k = JSON.stringify(it);
+            if (vistos.has(k)) continue;
+            vistos.add(k);
+            out.push(it);
+          }
+          return out;
+        };
+        const m = unir(prev.master_items, masterItems);
+        const c = unir(prev.consumos_items, consumosItems);
+        const co = unir(prev.compras_items, comprasItems);
+        masterItems.length = 0; masterItems.push(...m);
+        consumosItems.length = 0; consumosItems.push(...c);
+        comprasItems.length = 0; comprasItems.push(...co);
+        if (prev.desde && String(prev.desde) < desdeLote) desdeLote = String(prev.desde).slice(0, 10);
+        if (prev.hasta && String(prev.hasta) > hastaLote) hastaLote = String(prev.hasta).slice(0, 10);
+        statsObj.consumos = consumosItems.length;
+        statsObj.compras = comprasItems.length;
+        statsObj.total_master = masterItems.length;
+      }
+    } catch (e) {
+      return { success: false, error: `No se pudo leer el lote previo del mes para sumar la parte: ${e.message}` };
+    }
+  }
+
   const batchPayload = {
     batch_key: batchKey,
     ano: Number(ano),
     mes: targetMes,
-    desde: desdeIso,
-    hasta: hastaIso,
+    desde: desdeLote,
+    hasta: hastaLote,
     synced_at: syncedAt,
     synced_by: requestedBy,
     via_operator: activeCandidate.operatorName,
@@ -753,7 +817,7 @@ export async function syncLiveFromSip({
     method: 'POST',
     headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
     body: JSON.stringify(batchPayload),
-    signal: AbortSignal.timeout(15000)
+    signal: AbortSignal.timeout(append ? 28000 : 15000)
   });
 
   if (normalizedCuentasSip.length > 0) {

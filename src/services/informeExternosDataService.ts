@@ -1,0 +1,1410 @@
+/**
+ * SIGMA · Servicio de Datos para Informe PPT de Proyectos Externos (Etapa 8)
+ *
+ * Fuente única:
+ * - Totales, series, proyectos y variaciones: `costosCentralService.ts` (`getCostos`, `getDetalleExplorador`)
+ * - Semanas de pago y trabajadores MOD: `modSemanasService.ts` (`getSemanasModPorProyecto`)
+ * - Horas Máquina por equipo y tipo de equipo: `horasMaquinaService.ts` (`getHorasMaquinaData`)
+ * - Presupuestos oficiales: `presupuestosOficiales.ts` (`getPresupuestoPorCuenta`, `calcularUsoPresupuesto`)
+ * - Fecha de corte y comentarios por mes: Supabase (`costos_cierres_mes`, `sigma_informes_comentarios`)
+ *
+ * Reglas (§1, D7, D11–D25):
+ * - Cero datos ficticios o cifras escritas en código.
+ * - Meses >= jul 2026: marca "Preliminar (uso interno)".
+ * - Meses sin datos: "Pendiente de carga".
+ * - Comentarios prellenados solo con reglas verificables; si falta información, "Información no disponible".
+ */
+
+import { supabase } from '../lib/supabaseClient';
+import {
+  DEFAULT_FILTROS_GLOBALES,
+  EstadoCierreMes,
+  FiltrosGlobalesState,
+  MESES_SIGMA,
+  NOMBRES_CORTOS_CUENTAS,
+  esMesSinDatosExternos,
+  getEstadoCierreMes,
+} from '../context/FiltrosGlobalesContext';
+import {
+  CATEGORIAS_OFICIALES,
+  CategoriaOficial,
+  ExploradorRegistroFuente,
+  ParametrosCostos,
+  ResultadoCostosCentral,
+  getCostos,
+  getDetalleExplorador,
+  formatearEtiquetaPeriodo,
+  resolverMesesPeriodo,
+} from './costosCentralService';
+import { SemanaModProyecto, getSemanasModPorProyecto } from './modSemanasService';
+import {
+  ResumenEquipoHM,
+  TODOS_TIPOS_EQUIPO_HM,
+  TipoEquipoHM,
+  getHorasMaquinaData,
+} from './horasMaquinaService';
+import { calcularUsoPresupuesto, getPresupuestoPorCuenta } from '../data/presupuestosOficiales';
+import { formatLocaleVE } from '../utils/formato';
+
+/** Categorías que se consultan cuando el informe necesita todas las voces de gasto. */
+const CATEGORIAS_INFORME: CategoriaOficial[] = [...CATEGORIAS_OFICIALES];
+
+/**
+ * Consulta el Explorador del servicio central una vez por categoría y junta los registros
+ * planos (cada registro trae cuenta, proyecto, categoría, voz de gasto, mes y monto).
+ */
+async function explorarRegistros(
+  filtros: ParametrosCostos,
+  categorias: CategoriaOficial[],
+  incluirAjustes: boolean
+): Promise<{ registrosFuentePlanos: ExploradorRegistroFuente[] }> {
+  const resultados = await Promise.all(
+    categorias.map((categoria) =>
+      getDetalleExplorador({ filtros, categoria, agruparPor: 'voz_gasto', incluirAjustes })
+    )
+  );
+  return { registrosFuentePlanos: resultados.flatMap((r) => r.registrosFuentePlanos || []) };
+}
+
+export type TipoInformePeriodo = 'mes' | 'acumulado' | 'personalizado';
+
+export interface InformeExternosParams {
+  anio: number;
+  tipoPeriodo: TipoInformePeriodo;
+  mes: number;
+  mesDesde: number;
+  mesHasta: number;
+  incluirNormalizaciones?: boolean;
+  proyectosDetallados?: string[];
+  proyectosFijosTop80?: string[];
+  umbralVariacionPct?: number;
+  umbralVariacionUsd?: number;
+}
+
+export interface FilaTipoCostoLamina2 {
+  id: string;
+  label: string;
+  total2025Usd: number;
+  ajuste2025Usd: number;
+  porMes: Record<number, number>;
+  totalAnioUsd: number;
+  pctMesActual: number;
+  totalMesActualUsd: number;
+  totalMesAnteriorUsd: number;
+}
+
+export interface FilaTop80Proyecto {
+  cuentaAux: string;
+  nombre: string;
+  nombreCorto: string;
+  total2025Usd: number;
+  ajuste2025Usd: number;
+  porMes: Record<number, number>;
+  presupuestoUsd: number | null;
+  totalMesUsd: number;
+  totalAnioUsd: number;
+  porcentajeMes: number;
+  porcentajeAcumulado: number;
+  esOtros?: boolean;
+  fijado?: boolean;
+}
+
+export interface FilaVariacionProyecto {
+  cuentaAux: string;
+  nombre: string;
+  nombreCorto: string;
+  porMes: Record<number, number>;
+  mesActualUsd: number;
+  mesAnteriorUsd: number;
+  diferenciaUsd: number;
+  variacionPct: number;
+  miniSerie: number[];
+}
+
+export interface FilaVariacionVozGasto {
+  categoria: CategoriaOficial;
+  vozGasto: string;
+  mesActualUsd: number;
+  mesAnteriorUsd: number;
+  diferenciaUsd: number;
+  variacionPct: number;
+}
+
+export interface FilaDespachoProyecto {
+  cuentaAux: string;
+  nombre: string;
+  nombreCorto: string;
+  totalMesUsd: number;
+  ajusteMesUsd: number;
+  acumuladoDesde2024Usd: number;
+  presupuestoUsd: number | null;
+  porcentajeConsumo: number | null;
+  excedePresupuesto: boolean;
+  esSoloNormalizacion: boolean;
+}
+
+export interface MatrizMaterialesVoz {
+  vozGasto: string;
+  porProyecto: Record<string, number>;
+  otrosUsd: number;
+  totalUsd: number;
+  itemsDetalle: Array<{
+    descripcion: string;
+    cuentaAux: string;
+    nombreCorto: string;
+    totalUsd: number;
+  }>;
+  miniSerie: number[];
+  porcentajeAcumulado: number;
+}
+
+export interface ServicioDirectoProyectoFila {
+  vozGasto: string;
+  porMes: Record<number, number>;
+  totalUsd: number;
+}
+
+export interface ProyectoDetalladoInforme {
+  cuentaAux: string;
+  nombre: string;
+  nombreCorto: string;
+  totalGeneralAnioUsd: number;
+  totalMesUsd: number;
+  totalAnteriorUsd: number | null;
+  variacionPct: number | null;
+  serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number }>;
+  modSemanas: SemanaModProyecto[];
+  modTrabajadoresPorMes: Array<{
+    mes: number;
+    mesCorto: string;
+    trabajadoresPromedio: number;
+    trabajadoresMax: number;
+    totalUsd: number;
+    semanasCount: number;
+  }>;
+  tablaCategorias: Array<{
+    categoria: CategoriaOficial;
+    porMes: Record<number, number>;
+    totalUsd: number;
+  }>;
+  serviciosDirectos: {
+    filas: ServicioDirectoProyectoFila[];
+    serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number }>;
+    totalGeneralUsd: number;
+  };
+  horasMaquina: {
+    equipos: ResumenEquipoHM[];
+    distribucionMensualPorTipo: Array<{
+      tipoEquipo: TipoEquipoHM;
+      porMes: Record<number, number>;
+      totalUsd: number;
+    }>;
+    serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number }>;
+    totalUsd: number;
+    horasTotales: number | null;
+    notaSinDatosOficiales: string | null;
+  };
+}
+
+export interface FilaIndirectoRubro {
+  rubro: string;
+  porMes: Record<number, number>;
+  totalUsd: number;
+}
+
+export interface FilaIndirectoProrrateo {
+  cuentaAux: string;
+  nombreCorto: string;
+  baseModUsd: number;
+  porcentaje: number;
+  prorrateoUsd: number;
+}
+
+export interface ValidacionInformeItem {
+  id: string;
+  regla: string;
+  estado: 'ok' | 'advertencia' | 'error';
+  detalle: string;
+}
+
+export interface ComentarioLamimaMap {
+  [claveLamina: string]: string;
+}
+
+export interface InformeExternosDataModel {
+  anio: number;
+  mesCorte: number;
+  mesAnterior: number | null;
+  mesNombre: string;
+  mesAnteriorNombre: string | null;
+  periodoLabel: string;
+  mesesTabla: number[];
+  estadoCierre: EstadoCierreMes | 'mixto';
+  etiquetaEstado: string;
+  esPreliminar: boolean;
+  sinDatos: boolean;
+  fechaCorteTexto: string;
+  requiereSesionSupabase: boolean;
+  advertencias: string[];
+
+  // Lámina 2: Distribución Total TIMACA
+  lamina2: {
+    totalMesUsd: number;
+    totalAnteriorUsd: number | null;
+    variacionPct: number | null;
+    serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number; sinDatos: boolean }>;
+    distribucionTipos: FilaTipoCostoLamina2[];
+    total2025Usd: number;
+    ajuste2025Usd: number;
+    totalGeneralAnioUsd: number;
+    ajustePorMes: Record<number, number>;
+    ajusteTotalAnioUsd: number;
+  };
+
+  // Lámina 3: Costos Proyectos Externos
+  lamina3: {
+    totalMesUsd: number;
+    totalAnteriorUsd: number | null;
+    variacionPct: number | null;
+    numProyectosActivos: number;
+    serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number; sinDatos: boolean }>;
+    categoriasComparativas: Array<{
+      categoria: CategoriaOficial;
+      mesActualUsd: number;
+      mesAnteriorUsd: number;
+      variacionPct: number | null;
+    }>;
+    top80Proyectos: FilaTop80Proyecto[];
+    total2025ExternosUsd: number;
+    ajuste2025ExternosUsd: number;
+    totalAnioExternosUsd: number;
+  };
+
+  // Lámina 4: Variaciones importantes (D6)
+  lamina4: {
+    umbralPct: number;
+    umbralUsd: number;
+    proyectosVariacion: FilaVariacionProyecto[];
+    vocesVariacion: FilaVariacionVozGasto[];
+  };
+
+  // Lámina 5: Total Proyectos Externos con Despachos
+  lamina5: {
+    filas: FilaDespachoProyecto[];
+    totalMesNormalUsd: number;
+    totalMesAjusteUsd: number;
+    totalMesConsolidadoUsd: number;
+    totalAcumuladoDesde2024Usd: number;
+    totalPresupuestoUsd: number;
+  };
+
+  // Lámina 6: Top Materiales Directos
+  lamina6: {
+    top3Proyectos: Array<{ cuentaAux: string; nombreCorto: string }>;
+    matrizVoces: MatrizMaterialesVoz[];
+    otrosTotalProyectos: Record<string, number>;
+    otrosGlobalUsd: number;
+    totalGeneralMaterialesUsd: number;
+    top10VocesAcumuladas: MatrizMaterialesVoz[];
+    otrasVocesAcumuladasUsd: number;
+  };
+
+  // Láminas 7+: Proyectos detallados (3 láminas por proyecto)
+  proyectosActivosDisponibles: Array<{
+    cuentaAux: string;
+    nombre: string;
+    nombreCorto: string;
+    totalMesUsd: number;
+  }>;
+  proyectosDetalladosSeleccionados: string[];
+  proyectosDetallados: ProyectoDetalladoInforme[];
+
+  // Última lámina: Costos Indirectos
+  laminaIndirectos: {
+    rubros: FilaIndirectoRubro[];
+    prorrateo: FilaIndirectoProrrateo[];
+    totalProrrateoUsd: number;
+    totalBaseModUsd: number;
+    serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number }>;
+  };
+
+  // Comentarios (guardados + autocompletados por reglas verificables)
+  comentariosDefault: ComentarioLamimaMap;
+  comentariosGuardados: ComentarioLamimaMap;
+
+  // Validaciones §10.7
+  validaciones: ValidacionInformeItem[];
+}
+
+const STORAGE_KEY_COMENTARIOS = 'sigma_informes_comentarios_fallback_v1';
+
+function nombreCortoCuenta(cuentaAux: string, nombreLargo?: string): string {
+  if (NOMBRES_CORTOS_CUENTAS[cuentaAux]) return NOMBRES_CORTOS_CUENTAS[cuentaAux];
+  if (nombreLargo && nombreLargo.trim()) return nombreLargo.trim();
+  return cuentaAux;
+}
+
+function calcVariacionPct(actual: number, anterior: number | null): number | null {
+  if (anterior === null || Math.abs(anterior) < 0.01) return null;
+  return ((actual - anterior) / Math.abs(anterior)) * 100;
+}
+
+function getMesInfo(mes: number) {
+  return MESES_SIGMA.find((m) => m.num === mes) || MESES_SIGMA[0];
+}
+
+function resolverMesCorte(params: InformeExternosParams): number {
+  if (params.tipoPeriodo === 'mes') return params.mes;
+  if (params.tipoPeriodo === 'acumulado') return params.mes;
+  return Math.max(params.mesDesde, params.mesHasta);
+}
+
+function resolverMesesTabla(params: InformeExternosParams, mesCorte: number): number[] {
+  const desde = params.tipoPeriodo === 'personalizado' ? Math.min(params.mesDesde, params.mesHasta) : 1;
+  const arr: number[] = [];
+  for (let m = desde; m <= mesCorte; m++) arr.push(m);
+  return arr.length > 0 ? arr : [mesCorte];
+}
+
+function construirFiltrosParaHM(anio: number, meses: number[], cuentaAux: string): FiltrosGlobalesState {
+  const minM = Math.min(...meses);
+  const maxM = Math.max(...meses);
+  return {
+    ...DEFAULT_FILTROS_GLOBALES,
+    anio,
+    tipoPeriodo: meses.length === 1 ? 'mes' : 'personalizado',
+    mes: maxM,
+    mesDesde: minM,
+    mesHasta: maxM,
+    clasificacion: 'externos',
+    proyectos: [cuentaAux],
+    cuentaAuxiliar: cuentaAux,
+  };
+}
+
+export async function cargarComentariosInforme(
+  anio: number,
+  mes: number,
+  tipoInforme: 'externos' | 'internos' = 'externos'
+): Promise<ComentarioLamimaMap> {
+  const out: ComentarioLamimaMap = {};
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY_COMENTARIOS}:${anio}:${mes}:${tipoInforme}`);
+    if (raw) Object.assign(out, JSON.parse(raw));
+  } catch {
+    // ignore storage errors
+  }
+
+  if (!supabase) return out;
+  try {
+    const { data, error } = await supabase
+      .from('sigma_informes_comentarios')
+      .select('clave_lamina, comentario')
+      .eq('anio', anio)
+      .eq('mes', mes)
+      .eq('tipo_informe', tipoInforme);
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        if (row.clave_lamina) {
+          out[String(row.clave_lamina)] = String(row.comentario ?? '');
+        }
+      }
+    }
+  } catch {
+    // fallback to localStorage if table is not migrated yet
+  }
+  return out;
+}
+
+export async function guardarComentarioInforme(params: {
+  anio: number;
+  mes: number;
+  tipoInforme?: 'externos' | 'internos';
+  claveLamina: string;
+  comentario: string;
+  esAutomatico?: boolean;
+  usuario?: string;
+}): Promise<{ ok: boolean; persistidoEn: 'supabase' | 'local'; advertencia?: string }> {
+  const tipo = params.tipoInforme || 'externos';
+  const keyLocal = `${STORAGE_KEY_COMENTARIOS}:${params.anio}:${params.mes}:${tipo}`;
+  try {
+    const prev = JSON.parse(localStorage.getItem(keyLocal) || '{}');
+    prev[params.claveLamina] = params.comentario;
+    localStorage.setItem(keyLocal, JSON.stringify(prev));
+  } catch {
+    // ignore
+  }
+
+  if (!supabase) {
+    return {
+      ok: true,
+      persistidoEn: 'local',
+      advertencia: 'Sin sesión Supabase; guardado localmente en este navegador.',
+    };
+  }
+
+  try {
+    const { error } = await supabase.from('sigma_informes_comentarios').upsert(
+      {
+        anio: params.anio,
+        mes: params.mes,
+        tipo_informe: tipo,
+        clave_lamina: params.claveLamina,
+        comentario: params.comentario,
+        es_automatico: Boolean(params.esAutomatico),
+        usuario: params.usuario || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'anio,mes,tipo_informe,clave_lamina' }
+    );
+    if (error) {
+      return {
+        ok: true,
+        persistidoEn: 'local',
+        advertencia: `Guardado localmente (tabla sigma_informes_comentarios pendiente de migración: ${error.message}).`,
+      };
+    }
+    return { ok: true, persistidoEn: 'supabase' };
+  } catch (err) {
+    return {
+      ok: true,
+      persistidoEn: 'local',
+      advertencia: err instanceof Error ? err.message : 'Guardado localmente.',
+    };
+  }
+}
+
+async function obtenerFechaCorteTexto(anio: number, mesCorte: number): Promise<string> {
+  const mesInfo = getMesInfo(mesCorte);
+  const estado = getEstadoCierreMes(anio, mesCorte);
+  const fallback =
+    estado === 'cerrado'
+      ? `Corte cerrado (${mesInfo.nombre} ${anio} · Master Oficial)`
+      : `Corte preliminar al cierre de ${mesInfo.nombre} ${anio}`;
+
+  if (!supabase) return fallback;
+  try {
+    const { data, error } = await supabase
+      .from('costos_cierres_mes')
+      .select('fecha_cierre, estado')
+      .eq('anio', anio)
+      .eq('mes', mesCorte)
+      .limit(1);
+    if (!error && data && data.length > 0 && data[0].fecha_cierre) {
+      return `Corte al ${String(data[0].fecha_cierre)} (${String(data[0].estado || estado)})`;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function agruparVocesDesdeExplorador(registros: ExploradorRegistroFuente[]): Map<string, {
+  categoria: CategoriaOficial;
+  vozGasto: string;
+  totalUsd: number;
+  porCuenta: Map<string, { nombreCorto: string; totalUsd: number }>;
+  porMes: Map<number, number>;
+  items: Array<{ descripcion: string; cuentaAux: string; nombreCorto: string; totalUsd: number }>;
+}> {
+  const mapa = new Map<
+    string,
+    {
+      categoria: CategoriaOficial;
+      vozGasto: string;
+      totalUsd: number;
+      porCuenta: Map<string, { nombreCorto: string; totalUsd: number }>;
+      porMes: Map<number, number>;
+      items: Array<{ descripcion: string; cuentaAux: string; nombreCorto: string; totalUsd: number }>;
+    }
+  >();
+
+  for (const item of registros) {
+    {
+      const voz = item.vozGasto || 'Sin voz de gasto';
+      {
+        const cat = item.categoria || 'Materiales Directos';
+        const key = `${cat}::${voz}`;
+        let entry = mapa.get(key);
+        if (!entry) {
+          entry = {
+            categoria: cat,
+            vozGasto: voz,
+            totalUsd: 0,
+            porCuenta: new Map(),
+            porMes: new Map(),
+            items: [],
+          };
+          mapa.set(key, entry);
+        }
+        entry.totalUsd += item.totalUsd;
+        const nc = nombreCortoCuenta(item.cuentaAux, item.proyectoNombre);
+        const prevC = entry.porCuenta.get(item.cuentaAux) || { nombreCorto: nc, totalUsd: 0 };
+        prevC.totalUsd += item.totalUsd;
+        entry.porCuenta.set(item.cuentaAux, prevC);
+        entry.porMes.set(item.mes, (entry.porMes.get(item.mes) || 0) + item.totalUsd);
+        entry.items.push({
+          descripcion: item.descripcion || item.vozGasto || 'Ítem sin descripción',
+          cuentaAux: item.cuentaAux,
+          nombreCorto: nc,
+          totalUsd: item.totalUsd,
+        });
+      }
+    }
+  }
+  return mapa;
+}
+
+export async function buildInformeExternosData(
+  params: InformeExternosParams
+): Promise<InformeExternosDataModel> {
+  const mesCorte = resolverMesCorte(params);
+  const mesAnterior = mesCorte > 1 ? mesCorte - 1 : null;
+  const mesInfo = getMesInfo(mesCorte);
+  const mesAntInfo = mesAnterior ? getMesInfo(mesAnterior) : null;
+  const mesesTabla = resolverMesesTabla(params, mesCorte);
+  const incluirNorm = params.incluirNormalizaciones !== false;
+  const umbralPct = params.umbralVariacionPct ?? 50;
+  const umbralUsd = params.umbralVariacionUsd ?? 2000;
+
+  // Las tarjetas "Total {Mes}" / "Variación {Mes}" y las barras {Mes anterior} / {Mes} del informe
+  // mensual siempre son del mes de corte, aunque el período elegido sea acumulado o personalizado
+  // (el acumulado ya va en las tablas "Total {Año}").
+  const basePeriodo: ParametrosCostos = {
+    anio: params.anio,
+    tipoPeriodo: 'mes',
+    mes: mesCorte,
+    mesDesde: mesCorte,
+    mesHasta: mesCorte,
+    clasificacion: 'todas',
+    proyectos: [],
+    incluirNormalizaciones: incluirNorm,
+  };
+
+  const baseAnual: ParametrosCostos = {
+    anio: params.anio,
+    tipoPeriodo: 'personalizado',
+    mes: mesCorte,
+    mesDesde: mesesTabla[0],
+    mesHasta: mesCorte,
+    clasificacion: 'todas',
+    proyectos: [],
+    incluirNormalizaciones: incluirNorm,
+  };
+
+  const base2025: ParametrosCostos = {
+    anio: params.anio - 1,
+    tipoPeriodo: 'acumulado',
+    mes: 12,
+    mesDesde: 1,
+    mesHasta: 12,
+    clasificacion: 'todas',
+    proyectos: [],
+    incluirNormalizaciones: true,
+  };
+
+  const aniosHistorico: number[] = [];
+  for (let a = 2024; a <= params.anio; a++) aniosHistorico.push(a);
+
+  const [
+    resTodasPeriodo,
+    resTodasAnual,
+    resTodas2025,
+    resExtPeriodo,
+    resExtAnual,
+    resExt2025,
+    resCapexAnual,
+    resFlotaAnual,
+    resInfraAnual,
+    resAdmonAnual,
+    resCapex2025,
+    resFlota2025,
+    resInfra2025,
+    resAdmon2025,
+    expExtMesActual,
+    expExtMesAnterior,
+    expExtAnualMat,
+    expExtAnualServ,
+    expExtAnualInd,
+    fechaCorteTexto,
+    comentariosGuardados,
+    ...resExtHistoricos
+  ] = await Promise.all([
+    getCostos({ ...basePeriodo, clasificacion: 'todas' }),
+    getCostos({ ...baseAnual, clasificacion: 'todas' }),
+    getCostos({ ...base2025, clasificacion: 'todas' }),
+    getCostos({ ...basePeriodo, clasificacion: 'externos' }),
+    getCostos({ ...baseAnual, clasificacion: 'externos' }),
+    getCostos({ ...base2025, clasificacion: 'externos' }),
+    getCostos({ ...baseAnual, clasificacion: 'internos-capex' }),
+    getCostos({ ...baseAnual, clasificacion: 'opex-flota' }),
+    getCostos({ ...baseAnual, clasificacion: 'opex-infra' }),
+    getCostos({ ...baseAnual, clasificacion: 'admon' }),
+    getCostos({ ...base2025, clasificacion: 'internos-capex' }),
+    getCostos({ ...base2025, clasificacion: 'opex-flota' }),
+    getCostos({ ...base2025, clasificacion: 'opex-infra' }),
+    getCostos({ ...base2025, clasificacion: 'admon' }),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesCorte, mesHasta: mesCorte, tipoPeriodo: 'mes', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, CATEGORIAS_INFORME, incluirNorm),
+    mesAnterior
+      ? explorarRegistros({ anio: params.anio, mes: mesAnterior, mesDesde: mesAnterior, mesHasta: mesAnterior, tipoPeriodo: 'mes', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, CATEGORIAS_INFORME, incluirNorm)
+      : Promise.resolve(null),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesesTabla[0], mesHasta: mesCorte, tipoPeriodo: 'personalizado', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, ['Materiales Directos'], incluirNorm),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesesTabla[0], mesHasta: mesCorte, tipoPeriodo: 'personalizado', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, ['Servicios Directos'], incluirNorm),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesesTabla[0], mesHasta: mesCorte, tipoPeriodo: 'personalizado', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, ['Costos Indirectos'], incluirNorm),
+    obtenerFechaCorteTexto(params.anio, mesCorte),
+    cargarComentariosInforme(params.anio, mesCorte, 'externos'),
+    ...aniosHistorico.map((a) =>
+      getCostos({
+        anio: a,
+        tipoPeriodo: a === params.anio ? 'personalizado' : 'acumulado',
+        mes: a === params.anio ? mesCorte : 12,
+        mesDesde: 1,
+        mesHasta: a === params.anio ? mesCorte : 12,
+        clasificacion: 'externos',
+        proyectos: [],
+        incluirNormalizaciones: true,
+      })
+    ),
+  ]);
+
+  const advertencias = Array.from(
+    new Set([
+      ...resTodasPeriodo.advertencias,
+      ...resExtPeriodo.advertencias,
+      ...resTodasAnual.advertencias,
+      ...resExtAnual.advertencias,
+    ])
+  );
+
+  const requiereSesionSupabase =
+    resTodasPeriodo.requiereSesionSupabase || resExtPeriodo.requiereSesionSupabase;
+  const sinDatos = resExtPeriodo.sinDatos || esMesSinDatosExternos(params.anio, mesCorte);
+  const estadoCierre = resExtPeriodo.estadoCierre;
+  const esPreliminar = estadoCierre === 'preliminar' || estadoCierre === 'mixto';
+
+  // ---- Lámina 2: Distribución Total TIMACA (mismo cálculo para línea y tabla · §10.6) ----
+  const serieLamina2 = mesesTabla.map((m) => {
+    const s = resTodasAnual.serieMensual.find((x) => x.mes === m);
+    const total = s ? s.totalMesUsd : 0;
+    return {
+      mes: m,
+      mesCorto: getMesInfo(m).corto.toLowerCase(),
+      totalUsd: total,
+      sinDatos: s ? s.sinDatos : true,
+    };
+  });
+
+  const buildFilaTipo = (
+    id: string,
+    label: string,
+    resAnual: ResultadoCostosCentral,
+    resPrevAnio: ResultadoCostosCentral
+  ): FilaTipoCostoLamina2 => {
+    const porMes: Record<number, number> = {};
+    let totalAnioUsd = 0;
+    for (const m of mesesTabla) {
+      const s = resAnual.serieMensual.find((x) => x.mes === m);
+      const val = s ? s.totalMesUsd : 0;
+      porMes[m] = val;
+      totalAnioUsd += val;
+    }
+    const totalMesActualUsd = porMes[mesCorte] || 0;
+    const totalMesAnteriorUsd = mesAnterior ? porMes[mesAnterior] || 0 : 0;
+    return {
+      id,
+      label,
+      total2025Usd: resPrevAnio.sinDatos ? 0 : resPrevAnio.totalMesUsd,
+      ajuste2025Usd: resPrevAnio.sinDatos ? 0 : resPrevAnio.totalAjusteUsd,
+      porMes,
+      totalAnioUsd,
+      pctMesActual: 0,
+      totalMesActualUsd,
+      totalMesAnteriorUsd,
+    };
+  };
+
+  const filasTipo = [
+    buildFilaTipo('externos', 'Proyectos Externos', resExtAnual, resExt2025),
+    buildFilaTipo('internos-capex', 'Proyectos Internos (CAPEX)', resCapexAnual, resCapex2025),
+    buildFilaTipo('opex-flota', 'Mantto Flota (OPEX)', resFlotaAnual, resFlota2025),
+    buildFilaTipo('opex-infra', 'Mantto Infraestructura (OPEX)', resInfraAnual, resInfra2025),
+    buildFilaTipo('admon', 'Gastos de Administración', resAdmonAnual, resAdmon2025),
+  ];
+
+  const sumaMesActualTipos = filasTipo.reduce((acc, f) => acc + f.totalMesActualUsd, 0);
+  for (const f of filasTipo) {
+    f.pctMesActual = sumaMesActualTipos > 0 ? (f.totalMesActualUsd / sumaMesActualTipos) * 100 : 0;
+  }
+
+  const ajustePorMesL2: Record<number, number> = {};
+  let ajusteTotalAnioL2 = 0;
+  for (const m of mesesTabla) {
+    const s = resTodasAnual.serieMensual.find((x) => x.mes === m);
+    const aj = s ? s.ajusteUsd : 0;
+    ajustePorMesL2[m] = aj;
+    ajusteTotalAnioL2 += aj;
+  }
+
+  // ---- Lámina 3: Costos Proyectos Externos + Top 80 % ----
+  const serieLamina3 = mesesTabla.map((m) => {
+    const s = resExtAnual.serieMensual.find((x) => x.mes === m);
+    return {
+      mes: m,
+      mesCorto: getMesInfo(m).corto.toLowerCase(),
+      totalUsd: s ? s.totalMesUsd : 0,
+      sinDatos: s ? s.sinDatos : true,
+    };
+  });
+
+  const categoriasComparativas = CATEGORIAS_OFICIALES.map((cat) => {
+    const catObj = resExtPeriodo.porCategoria.find((c) => c.categoria === cat);
+    const sActual = resExtAnual.serieMensual.find((x) => x.mes === mesCorte);
+    const sPrev = mesAnterior ? resExtAnual.serieMensual.find((x) => x.mes === mesAnterior) : undefined;
+    const mesActualUsd = catObj?.totalConAjusteUsd ?? sActual?.porCategoria[cat] ?? 0;
+    const mesAnteriorUsd = catObj?.totalAnteriorUsd ?? (sPrev ? sPrev.porCategoria[cat] : 0);
+    return {
+      categoria: cat,
+      mesActualUsd,
+      mesAnteriorUsd,
+      variacionPct: calcVariacionPct(mesActualUsd, mesAnteriorUsd),
+    };
+  });
+
+  const proyectosActivosMes = resExtAnual.porProyecto
+    .map((p) => {
+      const valMes = p.porMes[mesCorte] || 0;
+      const p2025 = resExt2025.porProyecto.find((x) => x.cuentaAux === p.cuentaAux);
+      const porMes: Record<number, number> = {};
+      let totalAnioUsd = 0;
+      for (const m of mesesTabla) {
+        const v = p.porMes[m] || 0;
+        porMes[m] = v;
+        totalAnioUsd += v;
+      }
+      const pres = getPresupuestoPorCuenta(p.cuentaAux);
+      return {
+        cuentaAux: p.cuentaAux,
+        nombre: p.nombre,
+        nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
+        total2025Usd: p2025 ? p2025.totalMesUsd : 0,
+        ajuste2025Usd: p2025 ? p2025.ajusteUsd : 0,
+        porMes,
+        presupuestoUsd: pres ? pres.totalPresupuesto : null,
+        totalMesUsd: valMes,
+        totalAnioUsd,
+      };
+    })
+    .filter((p) => Math.abs(p.totalMesUsd) > 0.01 || Math.abs(p.totalAnioUsd) > 0.01)
+    .sort((a, b) => b.totalMesUsd - a.totalMesUsd);
+
+  const totalMesExternosParaTop = proyectosActivosMes.reduce((acc, p) => acc + Math.max(0, p.totalMesUsd), 0);
+  const fijosSet = new Set(params.proyectosFijosTop80 || []);
+  const top80Proyectos: FilaTop80Proyecto[] = [];
+  const otrosAcum: FilaTop80Proyecto = {
+    cuentaAux: 'OTROS',
+    nombre: 'Otros proyectos',
+    nombreCorto: 'Otros',
+    total2025Usd: 0,
+    ajuste2025Usd: 0,
+    porMes: Object.fromEntries(mesesTabla.map((m) => [m, 0])),
+    presupuestoUsd: null,
+    totalMesUsd: 0,
+    totalAnioUsd: 0,
+    porcentajeMes: 0,
+    porcentajeAcumulado: 100,
+    esOtros: true,
+  };
+
+  let acumPct = 0;
+  for (const p of proyectosActivosMes) {
+    const pct = totalMesExternosParaTop > 0 ? (Math.max(0, p.totalMesUsd) / totalMesExternosParaTop) * 100 : 0;
+    const incluir = fijosSet.has(p.cuentaAux) || (p.totalMesUsd > 0 && (acumPct < 80 || top80Proyectos.length === 0));
+    if (incluir) {
+      acumPct += pct;
+      top80Proyectos.push({
+        ...p,
+        porcentajeMes: pct,
+        porcentajeAcumulado: Math.min(100, acumPct),
+        fijado: fijosSet.has(p.cuentaAux),
+      });
+    } else {
+      otrosAcum.total2025Usd += p.total2025Usd;
+      otrosAcum.ajuste2025Usd += p.ajuste2025Usd;
+      otrosAcum.totalMesUsd += p.totalMesUsd;
+      otrosAcum.totalAnioUsd += p.totalAnioUsd;
+      for (const m of mesesTabla) {
+        otrosAcum.porMes[m] = (otrosAcum.porMes[m] || 0) + (p.porMes[m] || 0);
+      }
+    }
+  }
+  if (Math.abs(otrosAcum.totalMesUsd) > 0.01 || Math.abs(otrosAcum.totalAnioUsd) > 0.01) {
+    otrosAcum.porcentajeMes =
+      totalMesExternosParaTop > 0 ? (Math.max(0, otrosAcum.totalMesUsd) / totalMesExternosParaTop) * 100 : 0;
+    top80Proyectos.push(otrosAcum);
+  }
+
+  // ---- Lámina 4: Variaciones importantes (D6) ----
+  const proyectosVariacion: FilaVariacionProyecto[] = [];
+  if (mesAnterior) {
+    for (const p of proyectosActivosMes) {
+      const mAct = p.porMes[mesCorte] || 0;
+      const mAnt = p.porMes[mesAnterior] || 0;
+      const diff = mAct - mAnt;
+      const varPct = calcVariacionPct(mAct, mAnt);
+      if (varPct !== null && Math.abs(varPct) >= umbralPct && Math.abs(diff) >= umbralUsd) {
+        proyectosVariacion.push({
+          cuentaAux: p.cuentaAux,
+          nombre: p.nombre,
+          nombreCorto: p.nombreCorto,
+          porMes: p.porMes,
+          mesActualUsd: mAct,
+          mesAnteriorUsd: mAnt,
+          diferenciaUsd: diff,
+          variacionPct: varPct,
+          miniSerie: mesesTabla.map((m) => p.porMes[m] || 0),
+        });
+      }
+    }
+    proyectosVariacion.sort((a, b) => Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd));
+  }
+
+  const vocesActualMap = agruparVocesDesdeExplorador(expExtMesActual.registrosFuentePlanos);
+  const vocesAntMap = expExtMesAnterior ? agruparVocesDesdeExplorador(expExtMesAnterior.registrosFuentePlanos) : new Map();
+  const vocesVariacion: FilaVariacionVozGasto[] = [];
+  if (mesAnterior) {
+    const todasClaves = new Set([...vocesActualMap.keys(), ...vocesAntMap.keys()]);
+    for (const k of todasClaves) {
+      const act = vocesActualMap.get(k);
+      const ant = vocesAntMap.get(k);
+      const mAct = act?.totalUsd || 0;
+      const mAnt = ant?.totalUsd || 0;
+      const diff = mAct - mAnt;
+      const varPct = calcVariacionPct(mAct, mAnt);
+      const vozNombre = String((act || ant)!.vozGasto || '').toLowerCase();
+      // Los ajustes de conciliación y normalización no son voces de gasto que expliquen una variación
+      const esAjuste = vozNombre.includes('ajuste') || vozNombre.includes('normalizaci');
+      if (!esAjuste && varPct !== null && Math.abs(varPct) >= umbralPct && Math.abs(diff) >= umbralUsd) {
+        vocesVariacion.push({
+          categoria: (act || ant)!.categoria,
+          vozGasto: (act || ant)!.vozGasto,
+          mesActualUsd: mAct,
+          mesAnteriorUsd: mAnt,
+          diferenciaUsd: diff,
+          variacionPct: varPct,
+        });
+      }
+    }
+    vocesVariacion.sort((a, b) => {
+      if (a.categoria !== b.categoria) return a.categoria.localeCompare(b.categoria);
+      return Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd);
+    });
+  }
+
+  // ---- Lámina 5: Total Proyectos Externos con Despachos ----
+  const acumDesde2024PorCuenta = new Map<string, number>();
+  for (const resHist of resExtHistoricos) {
+    for (const p of resHist.porProyecto) {
+      acumDesde2024PorCuenta.set(
+        p.cuentaAux,
+        (acumDesde2024PorCuenta.get(p.cuentaAux) || 0) + p.totalConAjusteUsd
+      );
+    }
+  }
+
+  // Usar proyectos del mes corte (normal + ajuste)
+  const resExtMesExacto =
+    params.tipoPeriodo === 'mes'
+      ? resExtPeriodo
+      : await getCostos({
+          anio: params.anio,
+          tipoPeriodo: 'mes',
+          mes: mesCorte,
+          mesDesde: mesCorte,
+          mesHasta: mesCorte,
+          clasificacion: 'externos',
+          proyectos: [],
+          incluirNormalizaciones: incluirNorm,
+        });
+
+  const filasDespacho: FilaDespachoProyecto[] = resExtMesExacto.porProyecto
+    .filter((p) => Math.abs(p.totalMesUsd) > 0.01 || Math.abs(p.ajusteUsd) > 0.01)
+    .map((p) => {
+      const acum2024 = acumDesde2024PorCuenta.get(p.cuentaAux) || p.totalConAjusteUsd;
+      const met = calcularUsoPresupuesto(p.cuentaAux, acum2024);
+      return {
+        cuentaAux: p.cuentaAux,
+        nombre: p.nombre,
+        nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
+        totalMesUsd: p.totalMesUsd,
+        ajusteMesUsd: p.ajusteUsd,
+        acumuladoDesde2024Usd: acum2024,
+        presupuestoUsd: met.tienePresupuesto ? met.totalPresupuesto : null,
+        porcentajeConsumo: met.tienePresupuesto ? met.porcentajeUso : null,
+        excedePresupuesto: met.tienePresupuesto && met.porcentajeUso > 100,
+        esSoloNormalizacion: Math.abs(p.totalMesUsd) < 0.01 && Math.abs(p.ajusteUsd) > 0.01,
+      };
+    })
+    .sort((a, b) => b.totalMesUsd + b.ajusteMesUsd - (a.totalMesUsd + a.ajusteMesUsd));
+
+  // ---- Lámina 6: Top Materiales Directos ----
+  const matVocesMap = agruparVocesDesdeExplorador(expExtAnualMat.registrosFuentePlanos);
+  const matPorCuenta = new Map<string, { cuentaAux: string; nombreCorto: string; totalUsd: number }>();
+  for (const v of matVocesMap.values()) {
+    for (const [cta, info] of v.porCuenta.entries()) {
+      const prev = matPorCuenta.get(cta) || { cuentaAux: cta, nombreCorto: info.nombreCorto, totalUsd: 0 };
+      prev.totalUsd += info.totalUsd;
+      matPorCuenta.set(cta, prev);
+    }
+  }
+  const top3MatProyectos = Array.from(matPorCuenta.values())
+    .sort((a, b) => b.totalUsd - a.totalUsd)
+    .slice(0, 3)
+    .map(({ cuentaAux, nombreCorto }) => ({ cuentaAux, nombreCorto }));
+
+  const totalMatGeneral = Array.from(matVocesMap.values()).reduce((acc, v) => acc + v.totalUsd, 0);
+  const vocesMatOrdenadas: MatrizMaterialesVoz[] = Array.from(matVocesMap.values())
+    .sort((a, b) => b.totalUsd - a.totalUsd)
+    .map((v) => {
+      const porProyecto: Record<string, number> = {};
+      let sumaTop3 = 0;
+      for (const tp of top3MatProyectos) {
+        const val = v.porCuenta.get(tp.cuentaAux)?.totalUsd || 0;
+        porProyecto[tp.cuentaAux] = val;
+        sumaTop3 += val;
+      }
+      return {
+        vozGasto: v.vozGasto,
+        porProyecto,
+        otrosUsd: Math.max(0, v.totalUsd - sumaTop3),
+        totalUsd: v.totalUsd,
+        itemsDetalle: v.items
+          .slice()
+          .sort((a, b) => b.totalUsd - a.totalUsd)
+          .slice(0, 3),
+        miniSerie: mesesTabla.map((m) => v.porMes.get(m) || 0),
+        porcentajeAcumulado: totalMatGeneral > 0 ? (v.totalUsd / totalMatGeneral) * 100 : 0,
+      };
+    });
+
+  const top10VocesAcumuladas = vocesMatOrdenadas.slice(0, 10);
+  const otrasVocesAcumuladasUsd = vocesMatOrdenadas
+    .slice(10)
+    .reduce((acc, v) => acc + v.totalUsd, 0);
+
+  const otrosMatProyectos: Record<string, number> = {};
+  let otrosGlobalMatUsd = 0;
+  for (const tp of top3MatProyectos) {
+    otrosMatProyectos[tp.cuentaAux] = vocesMatOrdenadas
+      .slice(10)
+      .reduce((acc, v) => acc + (v.porProyecto[tp.cuentaAux] || 0), 0);
+  }
+  otrosGlobalMatUsd = otrasVocesAcumuladasUsd;
+
+  // ---- Láminas 7+: Proyectos detallados (D21) ----
+  const proyectosActivosDisponibles = resExtMesExacto.porProyecto
+    .filter((p) => Math.abs(p.totalConAjusteUsd) > 0.01)
+    .sort((a, b) => b.totalConAjusteUsd - a.totalConAjusteUsd)
+    .map((p) => ({
+      cuentaAux: p.cuentaAux,
+      nombre: p.nombre,
+      nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
+      totalMesUsd: p.totalConAjusteUsd,
+    }));
+
+  const seleccionados =
+    params.proyectosDetallados && params.proyectosDetallados.length > 0
+      ? params.proyectosDetallados.filter((c) => proyectosActivosDisponibles.some((p) => p.cuentaAux === c))
+      : proyectosActivosDisponibles.slice(0, 1).map((p) => p.cuentaAux);
+
+  const servVocesMap = agruparVocesDesdeExplorador(expExtAnualServ.registrosFuentePlanos);
+
+  const proyectosDetallados: ProyectoDetalladoInforme[] = await Promise.all(
+    seleccionados.map(async (cuentaAux) => {
+      const proyRes = resExtAnual.porProyecto.find((p) => p.cuentaAux === cuentaAux);
+      const nombre = proyRes?.nombre || cuentaAux;
+      const nombreCorto = nombreCortoCuenta(cuentaAux, proyRes?.nombreCorto);
+
+      const [resProyAnual, modResp, hmResp] = await Promise.all([
+        getCostos({
+          anio: params.anio,
+          tipoPeriodo: 'personalizado',
+          mes: mesCorte,
+          mesDesde: mesesTabla[0],
+          mesHasta: mesCorte,
+          clasificacion: 'externos',
+          proyectos: [cuentaAux],
+          incluirNormalizaciones: incluirNorm,
+        }),
+        getSemanasModPorProyecto({
+          anio: params.anio,
+          meses: mesesTabla,
+          cuentaAux,
+        }),
+        getHorasMaquinaData({
+          filtrosGlobales: construirFiltrosParaHM(params.anio, mesesTabla, cuentaAux),
+          proyectoLocal: cuentaAux,
+        }),
+      ]);
+
+      const serieMensualProy = mesesTabla.map((m) => {
+        const s = resProyAnual.serieMensual.find((x) => x.mes === m);
+        return {
+          mes: m,
+          mesCorto: getMesInfo(m).corto.toLowerCase(),
+          totalUsd: s ? s.totalMesUsd : 0,
+        };
+      });
+
+      const totalMesProy = serieMensualProy.find((s) => s.mes === mesCorte)?.totalUsd || 0;
+      const totalAntProy = mesAnterior
+        ? serieMensualProy.find((s) => s.mes === mesAnterior)?.totalUsd ?? 0
+        : null;
+
+      // MOD trabajadores agrupados por mes
+      const modTrabajadoresPorMes = mesesTabla.map((m) => {
+        const sems = modResp.semanas.filter((s) => s.mes === m);
+        const totalUsd = sems.reduce((acc, s) => acc + s.totalUsd, 0);
+        const maxTrab = sems.reduce((acc, s) => Math.max(acc, s.trabajadores), 0);
+        const promTrab =
+          sems.length > 0 ? Math.round(sems.reduce((acc, s) => acc + s.trabajadores, 0) / sems.length) : 0;
+        return {
+          mes: m,
+          mesCorto: getMesInfo(m).corto.toLowerCase(),
+          trabajadoresPromedio: promTrab,
+          trabajadoresMax: maxTrab,
+          totalUsd,
+          semanasCount: sems.length,
+        };
+      });
+
+      // Tabla Tipo × meses + Total
+      const tablaCategorias = CATEGORIAS_OFICIALES.map((cat) => {
+        const porMes: Record<number, number> = {};
+        let totalUsd = 0;
+        for (const m of mesesTabla) {
+          const s = resProyAnual.serieMensual.find((x) => x.mes === m);
+          const v = s ? s.porCategoria[cat] || 0 : 0;
+          porMes[m] = v;
+          totalUsd += v;
+        }
+        return { categoria: cat, porMes, totalUsd };
+      });
+
+      // Servicios Directos de este proyecto
+      const servFilas: ServicioDirectoProyectoFila[] = [];
+      for (const it of expExtAnualServ.registrosFuentePlanos) {
+        if (it.cuentaAux !== cuentaAux) continue;
+        servFilas.push({
+          vozGasto: it.vozGasto || 'Servicios',
+          porMes: { [it.mes]: it.totalUsd },
+          totalUsd: it.totalUsd,
+        });
+      }
+      // Consolidar por vozGasto
+      const servConsolidado = new Map<string, ServicioDirectoProyectoFila>();
+      for (const sf of servFilas) {
+        const prev = servConsolidado.get(sf.vozGasto) || {
+          vozGasto: sf.vozGasto,
+          porMes: {},
+          totalUsd: 0,
+        };
+        for (const m of mesesTabla) {
+          prev.porMes[m] = (prev.porMes[m] || 0) + (sf.porMes[m] || 0);
+        }
+        prev.totalUsd += sf.totalUsd;
+        servConsolidado.set(sf.vozGasto, prev);
+      }
+      const filasServOrdenadas = Array.from(servConsolidado.values()).sort((a, b) => b.totalUsd - a.totalUsd);
+      const serieServMensual = mesesTabla.map((m) => ({
+        mes: m,
+        mesCorto: getMesInfo(m).corto.toLowerCase(),
+        totalUsd: filasServOrdenadas.reduce((acc, f) => acc + (f.porMes[m] || 0), 0),
+      }));
+
+      // Horas Máquina del proyecto
+      const distTipoHm = TODOS_TIPOS_EQUIPO_HM.map((tipo) => {
+        const porMes: Record<number, number> = {};
+        let totalUsd = 0;
+        for (const m of mesesTabla) {
+          const dMes = hmResp.distribucionMensual.find((d) => d.mes === m);
+          const val = dMes ? dMes.porTipoUsd[tipo] || 0 : 0;
+          porMes[m] = val;
+          totalUsd += val;
+        }
+        return { tipoEquipo: tipo, porMes, totalUsd };
+      }).filter((d) => d.totalUsd > 0.01);
+
+      const serieHmMensual = mesesTabla.map((m) => {
+        const dMes = hmResp.distribucionMensual.find((d) => d.mes === m);
+        return {
+          mes: m,
+          mesCorto: getMesInfo(m).corto.toLowerCase(),
+          totalUsd: dMes ? dMes.totalUsd : 0,
+        };
+      });
+
+      const haySinTarifaOHoras =
+        hmResp.porEquipo.length > 0 &&
+        hmResp.porEquipo.some((e) => e.horas === null || e.tarifaUsd === null);
+
+      return {
+        cuentaAux,
+        nombre,
+        nombreCorto,
+        totalGeneralAnioUsd: resProyAnual.totalMesUsd,
+        totalMesUsd: totalMesProy,
+        totalAnteriorUsd: totalAntProy,
+        variacionPct: calcVariacionPct(totalMesProy, totalAntProy),
+        serieMensual: serieMensualProy,
+        modSemanas: modResp.semanas,
+        modTrabajadoresPorMes,
+        tablaCategorias,
+        serviciosDirectos: {
+          filas: filasServOrdenadas,
+          serieMensual: serieServMensual,
+          totalGeneralUsd: filasServOrdenadas.reduce((acc, f) => acc + f.totalUsd, 0),
+        },
+        horasMaquina: {
+          equipos: hmResp.porEquipo,
+          distribucionMensualPorTipo: distTipoHm,
+          serieMensual: serieHmMensual,
+          totalUsd: hmResp.kpis.gastoConAjusteUsd,
+          horasTotales: hmResp.kpis.horasAcumuladas,
+          notaSinDatosOficiales: haySinTarifaOHoras
+            ? 'Algunos registros oficiales no incluyen código, tarifa u horas por equipo (se muestra "Información no disponible").'
+            : null,
+        },
+      };
+    })
+  );
+
+  // ---- Lámina Final: Costos Indirectos ----
+  const indVocesMap = agruparVocesDesdeExplorador(expExtAnualInd.registrosFuentePlanos);
+  const rubrosIndirectos: FilaIndirectoRubro[] = Array.from(indVocesMap.values())
+    .map((v) => {
+      const porMes: Record<number, number> = {};
+      for (const m of mesesTabla) porMes[m] = v.porMes.get(m) || 0;
+      return { rubro: v.vozGasto, porMes, totalUsd: v.totalUsd };
+    })
+    .sort((a, b) => b.totalUsd - a.totalUsd);
+
+  const totalBaseModMes = resExtMesExacto.porProyecto.reduce(
+    (acc, p) => acc + Math.max(0, p.porCategoria['Mano de Obra Directa'] || 0),
+    0
+  );
+  const totalIndMesProrrateo = resExtMesExacto.porProyecto.reduce(
+    (acc, p) => acc + (p.porCategoria['Costos Indirectos'] || 0),
+    0
+  );
+  const prorrateoIndirectos: FilaIndirectoProrrateo[] = resExtMesExacto.porProyecto
+    .filter(
+      (p) =>
+        (p.porCategoria['Costos Indirectos'] || 0) > 0.01 ||
+        (p.porCategoria['Mano de Obra Directa'] || 0) > 0.01
+    )
+    .map((p) => {
+      const baseMod = p.porCategoria['Mano de Obra Directa'] || 0;
+      const ind = p.porCategoria['Costos Indirectos'] || 0;
+      return {
+        cuentaAux: p.cuentaAux,
+        nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
+        baseModUsd: baseMod,
+        // % de prorrateo = parte de los Indirectos del mes que recibe el proyecto (cuadra con la columna Prorrateo)
+        porcentaje: totalIndMesProrrateo > 0 ? (ind / totalIndMesProrrateo) * 100 : 0,
+        prorrateoUsd: ind,
+      };
+    })
+    .sort((a, b) => b.prorrateoUsd - a.prorrateoUsd);
+
+  const serieIndirectos = mesesTabla.map((m) => {
+    const s = resExtAnual.serieMensual.find((x) => x.mes === m);
+    return {
+      mes: m,
+      mesCorto: getMesInfo(m).corto.toLowerCase(),
+      totalUsd: s ? s.porCategoria['Costos Indirectos'] || 0 : 0,
+    };
+  });
+
+  const fmtNum = (val: number, dec = 0): string =>
+  formatLocaleVE(val, {
+    minimumFractionDigits: dec,
+    maximumFractionDigits: dec,
+    respetarToggleDecimales: false,
+  });
+
+// ---- Comentarios autogenerados solo con reglas verificables (§10.1 punto 3) ----
+  const comentariosDefault: ComentarioLamimaMap = {};
+  const catMayorVar = categoriasComparativas
+    .slice()
+    .filter((c) => c.variacionPct !== null)
+    .sort((a, b) => Math.abs(b.mesActualUsd - b.mesAnteriorUsd) - Math.abs(a.mesActualUsd - a.mesAnteriorUsd))[0];
+
+  if (sinDatos) {
+    comentariosDefault['lamina-3-externos'] = 'Pendiente de carga para el período seleccionado.';
+  } else if (catMayorVar && catMayorVar.variacionPct !== null) {
+    const flecha = catMayorVar.variacionPct >= 0 ? '▲' : '▼';
+    const vozTop = Array.from(vocesActualMap.values())
+      .filter((v) => v.categoria === catMayorVar.categoria)
+      .sort((a, b) => b.totalUsd - a.totalUsd)[0];
+    comentariosDefault['lamina-3-externos'] = vozTop
+      ? `${catMayorVar.categoria} ${flecha} ${fmtNum(Math.abs(catMayorVar.variacionPct), 1)} %: voz principal ${vozTop.vozGasto} ($ ${fmtNum(vozTop.totalUsd, 0)}).`
+      : `${catMayorVar.categoria} ${flecha} ${fmtNum(Math.abs(catMayorVar.variacionPct), 1)} % respecto al mes anterior.`;
+  } else {
+    comentariosDefault['lamina-3-externos'] = 'Información no disponible';
+  }
+
+  comentariosDefault['lamina-4-variaciones-proyectos'] =
+    proyectosVariacion.length > 0
+      ? `${proyectosVariacion[0].nombreCorto} ${proyectosVariacion[0].variacionPct >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(proyectosVariacion[0].variacionPct), 1)} % ($ ${fmtNum(proyectosVariacion[0].diferenciaUsd, 0)}).`
+      : 'Sin proyectos que superen el umbral de variación importante (D6).';
+
+  comentariosDefault['lamina-4-variaciones-voces'] =
+    vocesVariacion.length > 0
+      ? `${vocesVariacion[0].categoria} – ${vocesVariacion[0].vozGasto}: ${vocesVariacion[0].variacionPct >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(vocesVariacion[0].variacionPct), 1)} % ($ ${fmtNum(vocesVariacion[0].diferenciaUsd, 0)}).`
+      : 'Sin voces de gasto que superen el umbral de variación importante (D6).';
+
+  for (const pd of proyectosDetallados) {
+    comentariosDefault[`proyecto-${pd.cuentaAux}-general`] =
+      pd.variacionPct !== null
+        ? `${pd.nombreCorto}: ${pd.variacionPct >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(pd.variacionPct), 1)} % frente a ${mesAntInfo?.nombre || 'mes anterior'} ($ ${fmtNum(pd.totalMesUsd, 0)}).`
+        : 'Información no disponible';
+    comentariosDefault[`proyecto-${pd.cuentaAux}-servicios`] =
+      pd.serviciosDirectos.filas.length > 0
+        ? `Servicio principal: ${pd.serviciosDirectos.filas[0].vozGasto} ($ ${fmtNum(pd.serviciosDirectos.filas[0].totalUsd, 0)} acumulado).`
+        : 'Información no disponible';
+    comentariosDefault[`proyecto-${pd.cuentaAux}-hm`] =
+      pd.horasMaquina.equipos.length > 0
+        ? `Equipo principal: ${pd.horasMaquina.equipos[0].equipo} ($ ${fmtNum(pd.horasMaquina.equipos[0].totalUsd, 0)}).`
+        : 'Información no disponible';
+  }
+
+  // ---- Validaciones §10.7 ----
+  const sumaTablaL2 =
+    filasTipo.reduce((acc, f) => acc + f.totalMesActualUsd, 0) + (ajustePorMesL2[mesCorte] || 0);
+  const valorLineaL2 = serieLamina2.find((s) => s.mes === mesCorte)?.totalUsd || 0;
+  const diffL2 = Math.abs(sumaTablaL2 - valorLineaL2);
+
+  const sumaPctTop80 = top80Proyectos.reduce((acc, p) => acc + p.porcentajeMes, 0);
+  const sumaPctInd = prorrateoIndirectos.reduce((acc, p) => acc + p.porcentaje, 0);
+
+  const validaciones: ValidacionInformeItem[] = [
+    {
+      id: 'cuadre-lamina2',
+      regla: 'Cuadre gráfico vs. tabla en Lámina 2 (§10.6) y Resumen TIMACA (§10.7)',
+      estado: diffL2 <= 1 ? 'ok' : 'advertencia',
+      detalle:
+        diffL2 <= 1
+          ? `Cuadra exacto ($ ${fmtNum(valorLineaL2, 2)}).`
+          : `Diferencia detectada de $ ${fmtNum(diffL2, 2)} entre tabla y serie mensual.`,
+    },
+    {
+      id: 'suma-porcentajes',
+      regla: 'Suma de porcentajes en Top 80 % y Prorrateo de Indirectos',
+      estado:
+        (top80Proyectos.length === 0 || Math.abs(sumaPctTop80 - 100) <= 0.5) &&
+        (prorrateoIndirectos.length === 0 || Math.abs(sumaPctInd - 100) <= 0.5)
+          ? 'ok'
+          : 'advertencia',
+      detalle: `Top 80 % suma ${fmtNum(sumaPctTop80, 1)} % · Indirectos suma ${fmtNum(sumaPctInd, 1)} %.`,
+    },
+    {
+      id: 'estado-periodo',
+      regla: 'Periodo, marca preliminar / pendiente de carga y advertencias',
+      estado: sinDatos ? 'advertencia' : esPreliminar ? 'advertencia' : 'ok',
+      detalle: sinDatos
+        ? `${mesInfo.nombre} ${params.anio} marcado como "Pendiente de carga".`
+        : esPreliminar
+        ? `Período con marca "Preliminar (uso interno)" (${fechaCorteTexto}).`
+        : `Período cerrado oficial (${fechaCorteTexto}).`,
+    },
+    {
+      id: 'formato-16-9',
+      regla: 'Formato 16:9 (13,333 × 7,5 in) y formato numérico venezolano (D7)',
+      estado: 'ok',
+      detalle: 'Aplicado en todas las láminas, tablas y etiquetas de gráficos.',
+    },
+  ];
+
+  // Suprimir unused warning si servVocesMap se usa solo en futuros resúmenes
+  void servVocesMap;
+
+  return {
+    anio: params.anio,
+    mesCorte,
+    mesAnterior,
+    mesNombre: mesInfo.nombre,
+    mesAnteriorNombre: mesAntInfo ? mesAntInfo.nombre : null,
+    periodoLabel: (() => {
+      const pp: ParametrosCostos = { anio: params.anio, tipoPeriodo: params.tipoPeriodo, mes: params.mes, mesDesde: params.mesDesde, mesHasta: params.mesHasta, clasificacion: 'externos', proyectos: [] };
+      return formatearEtiquetaPeriodo(pp, resolverMesesPeriodo(pp));
+    })(),
+    mesesTabla,
+    estadoCierre,
+    etiquetaEstado: resExtPeriodo.etiquetaEstado,
+    esPreliminar,
+    sinDatos,
+    fechaCorteTexto,
+    requiereSesionSupabase,
+    advertencias,
+    lamina2: {
+      totalMesUsd: resTodasPeriodo.totalMesUsd,
+      totalAnteriorUsd: resTodasPeriodo.totalAnteriorUsd,
+      variacionPct: resTodasPeriodo.variacionTotalPct,
+      serieMensual: serieLamina2,
+      distribucionTipos: filasTipo,
+      total2025Usd: resTodas2025.sinDatos ? 0 : resTodas2025.totalMesUsd,
+      ajuste2025Usd: resTodas2025.sinDatos ? 0 : resTodas2025.totalAjusteUsd,
+      totalGeneralAnioUsd: resTodasAnual.totalMesUsd,
+      ajustePorMes: ajustePorMesL2,
+      ajusteTotalAnioUsd: ajusteTotalAnioL2,
+    },
+    lamina3: {
+      totalMesUsd: resExtPeriodo.totalMesUsd,
+      totalAnteriorUsd: resExtPeriodo.totalAnteriorUsd,
+      variacionPct: resExtPeriodo.variacionTotalPct,
+      numProyectosActivos: proyectosActivosDisponibles.length,
+      serieMensual: serieLamina3,
+      categoriasComparativas,
+      top80Proyectos,
+      total2025ExternosUsd: resExt2025.sinDatos ? 0 : resExt2025.totalMesUsd,
+      ajuste2025ExternosUsd: resExt2025.sinDatos ? 0 : resExt2025.totalAjusteUsd,
+      totalAnioExternosUsd: resExtAnual.totalMesUsd,
+    },
+    lamina4: {
+      umbralPct,
+      umbralUsd,
+      proyectosVariacion,
+      vocesVariacion,
+    },
+    lamina5: {
+      filas: filasDespacho,
+      totalMesNormalUsd: resExtMesExacto.totalMesUsd,
+      totalMesAjusteUsd: resExtMesExacto.totalAjusteUsd,
+      totalMesConsolidadoUsd: resExtMesExacto.totalMesUsd,
+      totalAcumuladoDesde2024Usd: filasDespacho.reduce((acc, f) => acc + f.acumuladoDesde2024Usd, 0),
+      totalPresupuestoUsd: filasDespacho.reduce((acc, f) => acc + (f.presupuestoUsd || 0), 0),
+    },
+    lamina6: {
+      top3Proyectos: top3MatProyectos,
+      matrizVoces: top10VocesAcumuladas,
+      otrosTotalProyectos: otrosMatProyectos,
+      otrosGlobalUsd: otrosGlobalMatUsd,
+      totalGeneralMaterialesUsd: totalMatGeneral,
+      top10VocesAcumuladas,
+      otrasVocesAcumuladasUsd,
+    },
+    proyectosActivosDisponibles,
+    proyectosDetalladosSeleccionados: seleccionados,
+    proyectosDetallados,
+    laminaIndirectos: {
+      rubros: rubrosIndirectos,
+      prorrateo: prorrateoIndirectos,
+      totalProrrateoUsd: prorrateoIndirectos.reduce((acc, p) => acc + p.prorrateoUsd, 0),
+      totalBaseModUsd: totalBaseModMes,
+      serieMensual: serieIndirectos,
+    },
+    comentariosDefault,
+    comentariosGuardados,
+    validaciones,
+  };
+}

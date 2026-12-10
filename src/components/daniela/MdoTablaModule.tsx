@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../../utils/formato';
 import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
@@ -78,10 +79,10 @@ const COLUMNS: ColumnDef[] = [
 ];
 
 const fmtUsd = (v: number | undefined | null, dec = 2) =>
-  `$${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+  `$${formatLocaleVE(Number(v || 0), { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
 
 const fmtHrs = (v: number | undefined | null) =>
-  `${Math.round(Number(v || 0)).toLocaleString('en-US')} Hrs`;
+  `${formatLocaleVE(Math.round(Number(v || 0)))} Hrs`;
 
 const isSinCuenta = (c?: string | null) => !c || c.trim() === '' || c.trim() === '—';
 
@@ -695,7 +696,7 @@ export default function MdoTablaModule({
             Total Partes / Filas
           </div>
           <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
-            {(data?.registrosDetalle?.length || 0).toLocaleString('en-US')}
+            {formatLocaleVE((data?.registrosDetalle?.length || 0))}
           </div>
           <div className="text-[11px] flex items-center justify-between mt-0.5">
             <span className="text-slate-500">Intervenciones ECO</span>
@@ -1142,7 +1143,7 @@ export default function MdoTablaModule({
               <span className="font-semibold text-slate-700">
                 Mostrando {totalFilteredCount === 0 ? 0 : (safeCurrentPage - 1) * (pageSize || totalFilteredCount) + 1} -{' '}
                 {pageSize === 0 ? totalFilteredCount : Math.min(safeCurrentPage * pageSize, totalFilteredCount)} de{' '}
-                <strong className="text-slate-900">{totalFilteredCount.toLocaleString('en-US')}</strong> registros
+                <strong className="text-slate-900">{formatLocaleVE(totalFilteredCount)}</strong> registros
               </span>
               <span className="text-slate-300">|</span>
               <div className="flex items-center gap-1.5">
@@ -1485,7 +1486,7 @@ export default function MdoTablaModule({
             <span className="text-slate-600">
               Mostrando <strong className="text-slate-900">{totalFilteredCount === 0 ? 0 : (safeCurrentPage - 1) * (pageSize || totalFilteredCount) + 1}</strong> -{' '}
               <strong className="text-slate-900">{pageSize === 0 ? totalFilteredCount : Math.min(safeCurrentPage * pageSize, totalFilteredCount)}</strong> de{' '}
-              <strong className="text-slate-900">{totalFilteredCount.toLocaleString('en-US')}</strong> filas coincidentes
+              <strong className="text-slate-900">{formatLocaleVE(totalFilteredCount)}</strong> filas coincidentes
             </span>
             <div className="flex items-center gap-1 font-mono text-xs">
               <button

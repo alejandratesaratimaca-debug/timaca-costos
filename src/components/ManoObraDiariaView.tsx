@@ -1,3 +1,4 @@
+import { formatLocaleVE } from '../utils/formato';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { generateMockManoObraDiaria, CUENTAS_CORTAS_MAP } from '../data/mockManoObraDiaria';
 import { RegistroManoObraDiaria } from '../types/manoObra';
@@ -31,19 +32,7 @@ interface ManoObraDiariaViewProps {
   onVolver?: () => void;
 }
 
-// Datos de conciliación histórica calculados a partir de los 93 libros oficiales de 2026
-const DATOS_CONCILIACION_2026 = [
-  { mesNum: 1, mesNombre: 'Enero', diasCal: 31, personas: 445, semRRHH: 312530.00, devengoReal: 275035.98, dif: -37494.02, pellas: 176428.36, bg: 0.0, briquetas: 0.0, pmh: 0.0, varios: 98607.62, dinamicaOperativa: 'Pico operativo por arranque de año y parada en Pellas', nota: 'Semana 05 (29 Ene - 04 Feb): 4 días cayeron en Febrero' },
-  { mesNum: 2, mesNombre: 'Febrero', diasCal: 28, personas: 400, semRRHH: 245352.42, devengoReal: 247280.79, dif: 1928.37, pellas: 117902.50, bg: 0.0, briquetas: 0.0, pmh: 0.0, varios: 129378.29, dinamicaOperativa: 'Mes corto de 28 días con guardias continuas', nota: 'Cierre exacto de 28 días con incorporación de Sem 05' },
-  { mesNum: 3, mesNombre: 'Marzo', diasCal: 31, personas: 456, semRRHH: 255366.46, devengoReal: 281783.93, dif: 26417.47, pellas: 120962.42, bg: 0.0, briquetas: 0.0, pmh: 0.0, varios: 160821.51, dinamicaOperativa: 'Mes de mayor desembolso del primer trimestre', nota: 'Semana 13 aportó 6 días completos de devengo a Marzo' },
-  { mesNum: 4, mesNombre: 'Abril', diasCal: 30, personas: 362, semRRHH: 214560.20, devengoReal: 223708.40, dif: 9148.20, pellas: 97971.61, bg: 32669.75, briquetas: 27244.15, pmh: 38890.10, varios: 26932.79, dinamicaOperativa: 'Arranque simultáneo en PMH, Boca Grande y Briquetas', nota: 'Inicio de Boca Grande, Briquetas y PMH con 30 días exactos' },
-  { mesNum: 5, mesNombre: 'Mayo', diasCal: 31, personas: 389, semRRHH: 261563.60, devengoReal: 240461.40, dif: -21102.20, pellas: 107094.26, bg: 40994.40, briquetas: 33411.00, pmh: 58961.74, varios: 0.0, dinamicaOperativa: 'Intensificación de frentes en PMH y Pellas', nota: 'Semana 22 dividida entre Mayo (4 días) y Junio (3 días)' },
-  { mesNum: 6, mesNombre: 'Junio', diasCal: 30, personas: 346, semRRHH: 202303.19, devengoReal: 213881.36, dif: 11578.17, pellas: 115901.14, bg: 38118.90, briquetas: 24200.50, pmh: 35660.82, varios: 0.0, dinamicaOperativa: 'Mes de menor devengo del año', nota: 'Semana 26 dividida entre Junio (6 días) y Julio (1 día)' },
-  { mesNum: 7, mesNombre: 'Julio', diasCal: 31, personas: 385, semRRHH: 267473.88, devengoReal: 237850.61, dif: -29623.27, pellas: 140764.76, bg: 45290.30, briquetas: 22850.00, pmh: 28945.55, varios: 0.0, dinamicaOperativa: 'Reactivación de frentes en Boca Grande y Pellas', nota: 'Corte operativo tenía 5 semanas (35 días) vs 31 días reales' },
-  { mesNum: 8, mesNombre: 'Agosto', diasCal: 31, personas: 398, semRRHH: 223130.13, devengoReal: 246110.70, dif: 22980.57, pellas: 147941.02, bg: 37940.20, briquetas: 26410.10, pmh: 33819.38, varios: 0.0, dinamicaOperativa: 'Base auditada oficial de RRHH (4 Master Unificado)', nota: 'Cierre completo de 31 días con guardias de fin de mes' },
-  { mesNum: 9, mesNombre: 'Septiembre', diasCal: 30, personas: 394, semRRHH: 217004.59, devengoReal: 212832.38, dif: -4172.21, pellas: 137877.61, bg: 28551.40, briquetas: 27395.00, pmh: 38297.31, varios: 0.0, dinamicaOperativa: 'Cierre oficial auditado de nómina (Semanas 35 a 39)', nota: 'Semana 35 sumó 2 días al devengo mensual e integró Sem 39' },
-  { mesNum: 10, mesNombre: 'Octubre', diasCal: 31, personas: 399, semRRHH: 237411.88, devengoReal: 262848.86, dif: 25436.98, pellas: 131190.16, bg: 13685.00, briquetas: 27170.00, pmh: 65366.72, varios: 0.0, dinamicaOperativa: '4 semanas cerradas de Octubre (Sem 40 a 43 = 28 días) + 3 días devengados de fin de mes', nota: 'Semanas 40 a 43 ($237.4K). Los 3 días restantes devengan +$25.4K para 31 días exactos.' }
-];
+import { DATOS_CONCILIACION_2026 } from '../data/conciliacionMod2026';
 
 export const CUENTAS_OFICIALES_PMH = [
   { codigo: 'TTE-C-0671', nombre: 'Segunda Línea PMH (Ingeniería y Suministro Despacho)', responsable: 'Ing. Carlos Mendoza', estado: 'Activa con Nómina' },
@@ -532,47 +521,47 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
       )}
 
       {/* Mode Selector Tabs (Devengo 30/31 Días vs Corte Semanal vs Comparativa) */}
-      <div className="bg-white p-2 rounded-2xl border border-neutral-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-neutral-100 p-1.5 rounded-xl border border-neutral-200/80 w-full md:w-auto">
+      <div className="bg-white p-2.5 rounded-2xl border border-neutral-200 shadow-xs flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 bg-neutral-100 p-1.5 rounded-xl border border-neutral-200/80 w-full">
           <button
             onClick={() => setVistaModo('devengo')}
-            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
               vistaModo === 'devengo'
                 ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-700/50'
                 : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
             }`}
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="w-4 h-4 shrink-0" />
             <span>📅 Devengo Mensual (30 / 31 Días Exactos)</span>
           </button>
 
           <button
             onClick={() => setVistaModo('semanal')}
-            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
               vistaModo === 'semanal'
                 ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-700/50'
                 : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
             }`}
           >
-            <Clock className="w-4 h-4" />
+            <Clock className="w-4 h-4 shrink-0" />
             <span>📋 Corte Semanal RRHH (Semanas de Pago)</span>
           </button>
 
           <button
             onClick={() => setVistaModo('comparativa')}
-            className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all ${
               vistaModo === 'comparativa'
                 ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-700/50'
                 : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
             }`}
           >
-            <TableProperties className="w-4 h-4" />
+            <TableProperties className="w-4 h-4 shrink-0" />
             <span>⚖️ Conciliación & Desfases (Comparativa)</span>
           </button>
         </div>
 
         {/* Informative Badge */}
-        <div className="text-[11px] font-medium text-neutral-500 px-3 flex items-center gap-1.5">
+        <div className="text-[11px] font-medium text-neutral-600 bg-neutral-50 border border-neutral-200/60 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           <span>
             {vistaModo === 'devengo' && 'Prorrata matemática 7 días: cada mes acumula exactamente del día 01 al 30/31'}
@@ -605,7 +594,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
             </span>
           </div>
           <span className="text-2xl font-black font-mono tabular-nums text-neutral-900 block mt-1">
-            ${Math.round(totalMonto).toLocaleString('de-DE')} USD
+            ${formatLocaleVE(Math.round(totalMonto))} USD
           </span>
           <span className="text-[11px] text-neutral-500 mt-1 block">
             {selectedMes === 10
@@ -696,7 +685,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-bold bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg border border-purple-200">
-                  Total Acumulado (Ene - Oct): ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)).toLocaleString('de-DE')} USD
+                  Total Acumulado (Ene - Oct): ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)))} USD
                 </span>
               </div>
             </div>
@@ -729,33 +718,33 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                         {d.diasCal} días
                       </td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-800 bg-blue-50/50 whitespace-nowrap">
-                        {(personasPorMes.get(d.mesNum) || d.personas).toLocaleString('de-DE')} trab.
+                        {formatLocaleVE((personasPorMes.get(d.mesNum) || d.personas))} trab.
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-slate-700 font-medium leading-relaxed">
                         {d.dinamicaOperativa}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 bg-emerald-50/40 whitespace-nowrap">
-                        ${Math.round(d.devengoReal).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.devengoReal))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-700 whitespace-nowrap">
-                        ${Math.round(d.semRRHH).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.semRRHH))}
                       </td>
                       <td className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap ${
                         d.dif > 0 ? 'text-emerald-700' : d.dif < 0 ? 'text-amber-700' : 'text-neutral-500'
                       }`}>
-                        {d.dif > 0 ? `+$${Math.round(d.dif).toLocaleString('de-DE')}` : `-$${Math.round(Math.abs(d.dif)).toLocaleString('de-DE')}`}
+                        {d.dif > 0 ? `+$${formatLocaleVE(Math.round(d.dif))}` : `-$${formatLocaleVE(Math.round(Math.abs(d.dif)))}`}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.pellas).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.pellas))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.bg).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.bg))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.briquetas).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.briquetas))}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-neutral-600 whitespace-nowrap">
-                        ${Math.round(d.pmh).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(d.pmh))}
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-neutral-500">
                         {d.nota}
@@ -768,31 +757,31 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                     <td className="py-2.5 px-3 uppercase">TOTAL 2026</td>
                     <td className="py-2.5 px-3 text-center">273 días</td>
                     <td className="py-2.5 px-3 text-center font-mono font-black text-blue-900 bg-blue-100/70">
-                      {trabajadoresUnicosTotal.toLocaleString('de-DE')} pers.
+                      {formatLocaleVE(trabajadoresUnicosTotal)} pers.
                     </td>
                     <td className="py-2.5 px-3 text-[11px] text-slate-600 font-bold">
                       Media anual: ~396 trabajadores activos por mes
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-emerald-900 bg-emerald-100/60">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)).toLocaleString('de-DE')} USD
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.devengoReal, 0)))} USD
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.semRRHH, 0)).toLocaleString('de-DE')} USD
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.semRRHH, 0)))} USD
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-600">
                       $0 USD (Exacto)
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pellas, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pellas, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.bg, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.bg, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.briquetas, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.briquetas, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-neutral-800">
-                      ${Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pmh, 0)).toLocaleString('de-DE')}
+                      ${formatLocaleVE(Math.round(DATOS_CONCILIACION_2026.reduce((acc, d) => acc + d.pmh, 0)))}
                     </td>
                     <td className="py-2.5 px-3 text-neutral-500 font-medium">
                       Conciliación matemática perfecta al centavo
@@ -957,7 +946,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                     <div className="flex items-center justify-between text-[10px] text-neutral-500 mt-1">
                       <span>{c.registrosCount} pagos</span>
                       <strong className="font-mono text-emerald-700">
-                        ${Math.round(c.montoTotal).toLocaleString('de-DE')} USD
+                        ${formatLocaleVE(Math.round(c.montoTotal))} USD
                       </strong>
                     </div>
                   </button>
@@ -994,7 +983,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                             conPago ? 'bg-emerald-200 text-emerald-900' : 'bg-slate-100 text-slate-600'
                           }`}>
-                            {conPago ? `Nómina: $${Math.round(conPago.montoTotal).toLocaleString('de-DE')} USD` : pmh.estado}
+                            {conPago ? `Nómina: $${formatLocaleVE(Math.round(conPago.montoTotal))} USD` : pmh.estado}
                           </span>
                         </div>
                         <p className="text-[10px] text-slate-700 font-medium line-clamp-2 mt-1" title={pmh.nombre}>
@@ -1054,7 +1043,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                       </td>
 
                       <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-neutral-900 bg-emerald-50/30 whitespace-nowrap">
-                        ${Math.round(r.totalPagarUsd).toLocaleString('de-DE')}
+                        ${formatLocaleVE(Math.round(r.totalPagarUsd))}
                       </td>
 
                       <td className="py-2 px-3 text-[10px] font-mono text-neutral-500 whitespace-nowrap truncate max-w-[200px]" title={r.sourceFile}>
@@ -1069,7 +1058,7 @@ export const ManoObraDiariaView: React.FC<ManoObraDiariaViewProps> = ({ onVolver
                       TOTAL CONSOLIDADO ({registrosFiltrados.length} ASIGNACIONES):
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-sm text-emerald-800 bg-emerald-100/60 whitespace-nowrap min-w-[140px] font-black">
-                      ${Math.round(totalMonto).toLocaleString('de-DE')} USD
+                      ${formatLocaleVE(Math.round(totalMonto))} USD
                     </td>
                     <td></td>
                   </tr>

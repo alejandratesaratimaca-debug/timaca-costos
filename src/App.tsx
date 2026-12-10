@@ -4,13 +4,24 @@
  */
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { CostosProvider } from './context/CostosContext';
+import { CostosProvider, useCostos } from './context/CostosContext';
+import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
+import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
+import type { DanielaSubTab } from './components/daniela/InternosDanielaSuiteView';
+import { ExploradorDetalle } from './components/ExploradorDetalle';
+import { limpiarCacheCostosCentral } from './services/costosCentralService';
+import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, SIP_TAB_IDS } from './components/Sidebar';
 import { LoginPortadaView } from './components/LoginPortadaView';
 import { VersionUpdateNotifier } from './components/VersionUpdateNotifier';
 import { SalidaCosto } from './types/costos';
-import { UsuarioSistema, USUARIOS_INICIALES_TIMACA } from './types/usuarios';
+import {
+  UsuarioSistema,
+  USUARIOS_INICIALES_TIMACA,
+  esRolGerencia,
+  puedeActivarVistaGerencia,
+} from './types/usuarios';
 import { SuiteModulo } from './types/suite';
 import { 
   FolderCheck, 
@@ -24,7 +35,9 @@ import {
   Layers,
   FileText,
   DollarSign,
-  Clock
+  Clock,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { restaurarSesion, cerrarSesion } from './lib/auth';
 import {
@@ -35,19 +48,27 @@ import {
 } from './services/costosCloudSync';
 
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
+const ImportacionesSincronizacionView = lazy(() => import('./components/ImportacionesSincronizacionView').then(m => ({ default: m.ImportacionesSincronizacionView })));
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
+const ResumenTimacaView = lazy(() => import('./components/ResumenTimacaView').then(m => ({ default: m.ResumenTimacaView })));
+const TableroEjecutivoExternosView = lazy(() => import('./components/TableroEjecutivoExternosView').then(m => ({ default: m.TableroEjecutivoExternosView })));
 const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
+const InternosHubView = lazy(() => import('./components/internos/InternosHubView').then(m => ({ default: m.InternosHubView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
 const InformeMensualView = lazy(() => import('./components/InformeMensualView').then(m => ({ default: m.InformeMensualView })));
+const InformeExternosSigmaView = lazy(() => import('./components/InformeExternosSigmaView').then(m => ({ default: m.InformeExternosSigmaView })));
 const CategoriaDetalleView = lazy(() => import('./components/CategoriaDetalleView').then(m => ({ default: m.CategoriaDetalleView })));
 const MatrizProyectosCategoriasView = lazy(() => import('./components/MatrizProyectosCategoriasView').then(m => ({ default: m.MatrizProyectosCategoriasView })));
+const MatrizProyectosAnteriorView = lazy(() => import('./components/MatrizProyectosAnteriorView').then(m => ({ default: m.MatrizProyectosAnteriorView })));
 const DesglosePartidaView = lazy(() => import('./components/DesglosePartidaView').then(m => ({ default: m.DesglosePartidaView })));
 const ManoObraDiariaView = lazy(() => import('./components/ManoObraDiariaView').then(m => ({ default: m.ManoObraDiariaView })));
+const ManoObraGerencialView = lazy(() => import('./components/ManoObraGerencialView').then(m => ({ default: m.ManoObraGerencialView })));
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
 const MasterUnificadoSipView = lazy(() => import('./components/MasterUnificadoSipView').then(m => ({ default: m.MasterUnificadoSipView })));
 const CatalogoPreciosView = lazy(() => import('./components/CatalogoPreciosView').then(m => ({ default: m.CatalogoPreciosView })));
+const CatalogoPreciosAnteriorView = lazy(() => import('./components/CatalogoPreciosAnteriorView').then(m => ({ default: m.CatalogoPreciosAnteriorView })));
 const HerramientasModuleView = lazy(() => import('./components/herramientas/HerramientasModuleView').then(m => ({ default: m.HerramientasModuleView })));
 const CertificadosModuleView = lazy(() => import('./components/certificados/CertificadosModuleView').then(m => ({ default: m.CertificadosModuleView })));
 const SIPPmhModuleView = lazy(() => import('./components/sip-pmh/SIPPmhModuleView').then(m => ({ default: m.SIPPmhModuleView })));
@@ -147,8 +168,41 @@ const ACTIVE_CAT_STORAGE_KEY = 'TIMACA_ACTIVE_CAT_NAV';
 const ACTIVE_PARTIDA_STORAGE_KEY = 'TIMACA_ACTIVE_PARTIDA_NAV';
 const ENTORNO_STORAGE_KEY = 'TIMACA_ENTORNO_ACTIVO';
 const MODULO_STORAGE_KEY = 'TIMACA_MODULO_SUITE_ACTIVO';
+const VISTA_GERENCIA_STORAGE_KEY = 'TIMACA_VISTA_COMO_GERENCIA_V1';
 
 function AppContent() {
+  const { filtros } = useFiltrosGlobales();
+  const {
+    setSelectedMes,
+    setSelectedCuentaAuxiliar,
+    setSelectedCategoria,
+  } = useCostos();
+
+  // Puente ligero: conecta los filtros globales (§4.1–§4.2) con CostosContext sin alterar sus consultas
+  useEffect(() => {
+    if (filtros.tipoPeriodo === 'acumulado') {
+      setSelectedMes('all');
+    } else if (filtros.tipoPeriodo === 'mes') {
+      setSelectedMes(String(filtros.mes));
+    } else {
+      setSelectedMes('all');
+    }
+  }, [filtros.tipoPeriodo, filtros.mes, setSelectedMes]);
+
+  useEffect(() => {
+    if (filtros.cuentaAuxiliar) {
+      setSelectedCuentaAuxiliar(filtros.cuentaAuxiliar);
+    } else if (filtros.proyectos.length === 1) {
+      setSelectedCuentaAuxiliar(filtros.proyectos[0]);
+    } else {
+      setSelectedCuentaAuxiliar('all');
+    }
+  }, [filtros.cuentaAuxiliar, filtros.proyectos, setSelectedCuentaAuxiliar]);
+
+  useEffect(() => {
+    setSelectedCategoria(filtros.categoria || 'all');
+  }, [filtros.categoria, setSelectedCategoria]);
+
   // Estado del Menú Lateral (Sidebar): Expandido por defecto para mostrar Proyectos Externos y Proyectos Internos
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('TIMACA_SIDEBAR_COLLAPSED');
@@ -156,6 +210,30 @@ function AppContent() {
     return false;
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Modo «Ver como Gerencia» (D20): disponible para rol Administrador o permiso canViewAsGerencia.
+  // Se persiste solo en sessionStorage para no alterar el rol real del usuario.
+  const [vistaComoGerencia, setVistaComoGerencia] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(VISTA_GERENCIA_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleVistaGerencia = () => {
+    setVistaComoGerencia((prev) => {
+      const next = !prev;
+      try {
+        if (next) {
+          sessionStorage.setItem(VISTA_GERENCIA_STORAGE_KEY, '1');
+        } else {
+          sessionStorage.removeItem(VISTA_GERENCIA_STORAGE_KEY);
+        }
+      } catch {}
+      return next;
+    });
+  };
 
   const handleToggleSidebarCollapsed = (collapsed: boolean) => {
     localStorage.setItem('TIMACA_SIDEBAR_COLLAPSED', String(collapsed));
@@ -208,10 +286,10 @@ function AppContent() {
 
   const [proyectosSubTab, setProyectosSubTab] = useState<'cuentas' | 'matriz' | 'categorias' | 'desglose'>(() => {
     const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
-    if (saved === 'matriz-proyectos') return 'matriz';
     if (saved === 'categorias') return 'categorias';
     if (saved === 'desglose-partida') return 'desglose';
-    return 'cuentas';
+    if (saved === 'proyectos') return 'cuentas';
+    return 'matriz';
   });
 
   const [informeSubTab, setInformeSubTab] = useState<'ppt' | 'catalogo'>(() => {
@@ -221,47 +299,75 @@ function AppContent() {
   });
 
   const [activeTab, setActiveTabState] = useState<string>(() => {
+    // Redirección de ruta vieja en URL (ej. ?tab=matriz-proyectos o /matriz-proyectos) -> proyectos-timaca (D2)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlTab = params.get('tab');
+      if (urlTab === 'matriz-proyectos' || urlTab === 'proyectos') {
+        params.set('tab', 'proyectos-timaca');
+        const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+        return 'proyectos-timaca';
+      }
+      if (urlTab) return urlTab;
+      if (window.location.pathname.includes('matriz-proyectos')) {
+        window.history.replaceState({}, '', '/?tab=proyectos-timaca');
+        return 'proyectos-timaca';
+      }
+    } catch {
+      // ignore URL parse errors
+    }
+
     const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
     const savedEntorno = localStorage.getItem(ENTORNO_STORAGE_KEY);
     if (saved && saved.startsWith('unificada')) return saved;
     if (savedEntorno === 'internos') {
-      return saved && saved.startsWith('internos-') ? saved : 'unificada-sip';
+      return saved && saved.startsWith('internos-') ? saved : 'internos-dashboard';
     }
     if (saved === 'hoja-motivos' || saved === 'sigma-sip') return 'unificada-sip';
     if (saved === 'semanas' || saved === 'meses') return 'dashboard';
-    if (saved === 'matriz-proyectos' || saved === 'categorias' || saved === 'desglose-partida') return 'proyectos';
-    if (saved === 'catalogo-precios') return 'informe';
-    return saved || 'unificada-sip';
+    if (saved === 'matriz-proyectos' || saved === 'proyectos') return 'proyectos-timaca';
+    if (saved === 'categorias' || saved === 'desglose-partida') return 'analisis-categoria';
+    return saved || 'dashboard';
   });
 
   const setActiveTab = (tab: string) => {
+    let resolvedTab = tab;
     if (tab === 'semanas') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'dashboard');
-      setActiveTabState('dashboard');
+      resolvedTab = 'dashboard';
       setDashboardSubTab('semanas');
     } else if (tab === 'meses') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'dashboard');
-      setActiveTabState('dashboard');
+      resolvedTab = 'dashboard';
       setDashboardSubTab('meses');
     } else if (tab === 'matriz-proyectos') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'proyectos');
-      setActiveTabState('proyectos');
+      resolvedTab = 'proyectos-timaca';
       setProyectosSubTab('matriz');
+    } else if (tab === 'proyectos') {
+      resolvedTab = 'proyectos-timaca';
     } else if (tab === 'categorias') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'proyectos');
-      setActiveTabState('proyectos');
-      setProyectosSubTab('categorias');
+      resolvedTab = 'analisis-categoria';
+    } else if (tab === 'cat-materiales') {
+      setSelectedCategoriaParaDetalle('Materiales Directos');
+      resolvedTab = 'cat-materiales';
+    } else if (tab === 'cat-servicios') {
+      setSelectedCategoriaParaDetalle('Servicios');
+      resolvedTab = 'cat-servicios';
     } else if (tab === 'desglose-partida') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'proyectos');
-      setActiveTabState('proyectos');
+      resolvedTab = 'proyectos-timaca';
       setProyectosSubTab('desglose');
-    } else if (tab === 'catalogo-precios') {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, 'informe');
-      setActiveTabState('informe');
-      setInformeSubTab('catalogo');
-    } else {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
-      setActiveTabState(tab);
+    }
+
+    localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, resolvedTab);
+    setActiveTabState(resolvedTab);
+
+    // Mantener la pestaña activa sincronizada en la URL (y redirigir rutas viejas)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      params.set('tab', resolvedTab);
+      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // ignore
     }
   };
 
@@ -294,6 +400,7 @@ function AppContent() {
 
   const [selectedProyectoParaDetalle, setSelectedProyectoParaDetalle] = useState<string>('TTE-C-0706');
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [suiteAnteriorSubTab, setSuiteAnteriorSubTab] = useState<DanielaSubTab>('resumen');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [salidaToEdit, setSalidaToEdit] = useState<SalidaCosto | null>(null);
 
@@ -379,13 +486,38 @@ function AppContent() {
 
     if (targetTab) {
       setActiveTab(targetTab);
+    } else if (esRolGerencia(user)) {
+      setEntornoActivoState('externos');
+      localStorage.setItem(ENTORNO_STORAGE_KEY, 'externos');
+      setActiveTab('resumen-timaca');
     } else if (chosenModulo === 'costos') {
-      setActiveTab('unificada-sip');
+      setActiveTab(chosen === 'internos' ? 'internos-dashboard' : 'dashboard');
     }
   };
 
+  const esGerenciaReal = esRolGerencia(currentUser);
+  const puedeVerComoGerencia = puedeActivarVistaGerencia(currentUser);
+  const modoGerenciaActivo = esGerenciaReal || (puedeVerComoGerencia && vistaComoGerencia);
+
+  // Salvaguarda §9.3: en rol Gerencia (real o simulado) se ocultan y bloquean las rutas de SIP · Uso interno y modales de escritura
+  useEffect(() => {
+    if (!modoGerenciaActivo) return;
+    if (moduloActivo !== 'costos') {
+      setModuloActivoState('costos');
+      localStorage.setItem(MODULO_STORAGE_KEY, 'costos');
+    }
+    if (SIP_TAB_IDS.has(activeTab)) {
+      setEntornoActivoState('externos');
+      localStorage.setItem(ENTORNO_STORAGE_KEY, 'externos');
+      setActiveTab('resumen-timaca');
+    }
+    if (isFormOpen) setIsFormOpen(false);
+    if (isImportOpen) setIsImportOpen(false);
+  }, [modoGerenciaActivo, moduloActivo, activeTab, isFormOpen, isImportOpen]);
+
   // Salvaguarda: Bloquear acceso a internos si el usuario tiene ámbito restringido a externos
   useEffect(() => {
+    if (modoGerenciaActivo) return;
     if (currentUser?.permisos?.ambitoEdicion === 'externos') {
       if (entornoActivo !== 'externos') {
         setEntornoActivoState('externos');
@@ -395,11 +527,15 @@ function AppContent() {
         setActiveTab('dashboard');
       }
     }
-  }, [currentUser, entornoActivo, activeTab]);
+  }, [currentUser, entornoActivo, activeTab, modoGerenciaActivo]);
 
   const handleLogout = () => {
     void cerrarSesion();
     setIsAuthenticated(false);
+    setVistaComoGerencia(false);
+    try {
+      sessionStorage.removeItem(VISTA_GERENCIA_STORAGE_KEY);
+    } catch {}
     localStorage.removeItem(AUTH_STATE_STORAGE_KEY);
     setActiveTab('unificada-sip');
   };
@@ -461,10 +597,29 @@ function AppContent() {
         setIsCollapsed={handleToggleSidebarCollapsed}
         mobileOpen={mobileSidebarOpen}
         setMobileOpen={setMobileSidebarOpen}
+        modoGerencia={modoGerenciaActivo}
       />
 
       {/* Contenedor Principal (TopBar Header + Contenido + Footer) */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        {puedeVerComoGerencia && vistaComoGerencia && (
+          <div className="bg-indigo-950 text-indigo-50 px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-indigo-800">
+            <div className="flex items-center gap-2">
+              <Eye className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+              <span>
+                <strong>Vista Gerencia activa (solo lectura)</strong> · Estás viendo Resumen TIMACA, Proyectos Externos, Proyectos Internos e Informes de Gestión sin SIP · Uso interno. Tu rol de edición no ha cambiado.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleVistaGerencia}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              Volver a mi rol
+            </button>
+          </div>
+        )}
         <Header
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -477,10 +632,22 @@ function AppContent() {
           moduloActivo={moduloActivo}
           onCambiarModulo={handleCambiarModulo}
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          modoGerencia={modoGerenciaActivo}
+          puedeVerComoGerencia={puedeVerComoGerencia}
+          vistaComoGerencia={vistaComoGerencia}
+          onToggleVistaGerencia={handleToggleVistaGerencia}
         />
 
+        {/* Barra unificada de filtros globales (§4.1, §4.2, §4.3, §4.4) */}
+        {moduloActivo === 'costos' && (
+          <FiltrosGlobalesBar activeTab={activeTab} entornoActivo={entornoActivo} />
+        )}
+
         {/* Main Container */}
-        <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5">
+        <main
+          data-decimales={filtros.mostrarDecimales ? '1' : '0'}
+          className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5"
+        >
           <ContentErrorBoundary
             activeKey={`${moduloActivo}-${entornoActivo}-${activeTab}-${dashboardSubTab}-${proyectosSubTab}-${informeSubTab}`}
             onResetToDashboard={() => {
@@ -575,26 +742,30 @@ function AppContent() {
             />
           ) : activeTab === 'catalogo-precios' ? (
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
+          ) : activeTab === 'catalogo-precios-anterior' ? (
+            <CatalogoPreciosAnteriorView currentUser={currentUser} onVolver={() => setActiveTab('catalogo-precios')} />
           ) : esInternos ? (
           <>
-            {activeTab !== 'usuarios' && (
+            {activeTab === 'informe-internos' ? (
+              <InformeExternosSigmaView initialTipoInforme="internos" soloLectura={modoGerenciaActivo} />
+            ) : activeTab !== 'usuarios' &&
+            (activeTab === 'internos-suite-anterior' ||
+              activeTab === 'internos-mod' ||
+              activeTab === 'internos-mdo-tabla' ||
+              activeTab === 'internos-ppt' ||
+              activeTab === 'informe') ? (
               <InternosDanielaSuiteView
                 activeSubTab={
-                  activeTab === 'internos-capex' ? 'capex' :
-                  activeTab === 'internos-activos' || activeTab === 'internos-flota' ? 'activos' :
-                  activeTab === 'internos-gruas' ? 'gruas' :
-                  activeTab === 'internos-infra' ? 'infra' :
-                  activeTab === 'internos-admon' ? 'admon' :
                   activeTab === 'internos-mod' ? 'horas_hombre' :
                   activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' :
                   activeTab === 'internos-ppt' || activeTab === 'informe' ? 'presentacion' :
-                  'resumen'
+                  suiteAnteriorSubTab
                 }
                 onSelectSubTab={(newSubTab) => {
+                  // La suite anterior navega dentro de sí misma: sus secciones (CAPEX, Flota, Grúas,
+                  // Infraestructura, Administración) se conservan en SIP · Uso interno (§1.1).
                   if (newSubTab === 'cuentas_auxiliares') {
                     setActiveTab('cuentas-auxiliares');
-                  } else if (newSubTab === 'resumen') {
-                    setActiveTab('internos-dashboard');
                   } else if (newSubTab === 'presentacion') {
                     setActiveTab('internos-ppt');
                   } else if (newSubTab === 'horas_hombre') {
@@ -602,13 +773,21 @@ function AppContent() {
                   } else if (newSubTab === 'mdo_tabla') {
                     setActiveTab('internos-mdo-tabla');
                   } else {
-                    setActiveTab(`internos-${newSubTab}`);
+                    setSuiteAnteriorSubTab(newSubTab);
+                    setActiveTab('internos-suite-anterior');
                   }
                 }}
                 currentUser={currentUser}
                 onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
-            )}
+            ) : activeTab !== 'usuarios' ? (
+              <InternosHubView
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                currentUser={currentUser}
+                onDrillDownToMaster={() => setActiveTab('unificada-sip')}
+              />
+            ) : null}
 
             {activeTab === 'usuarios' && (
               <UsuariosView
@@ -621,7 +800,22 @@ function AppContent() {
         ) : (
           /* ================= SECCIÓN PROYECTOS EXTERNOS (5 MÓDULOS CONSOLIDADOS) ================= */
           <>
-            {/* 1. MÓDULO TABLERO EJECUTIVO (Resumen, Meses, Semanas) */}
+            {/* 0. PANTALLA PRINCIPAL: RESUMEN TIMACA (§6 + Panel de Alertas §4.8) */}
+            {activeTab === 'resumen-timaca' && (
+              <ResumenTimacaView
+                onAbrirProyectosTimaca={() => {
+                  setProyectosSubTab('matriz');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onAbrirProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+              />
+            )}
+
+            {/* 1. MÓDULO TABLERO EJECUTIVO DE PROYECTOS EXTERNOS (§7.1 + Meses, Semanas) */}
             {activeTab === 'dashboard' && (
               <div className="space-y-4">
                 <div className="bg-white border border-slate-200/90 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-3">
@@ -635,7 +829,7 @@ function AppContent() {
                       }`}
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
-                      <span>Resumen General</span>
+                      <span>Tablero Ejecutivo</span>
                     </button>
                     <button
                       onClick={() => setDashboardSubTab('meses')}
@@ -662,37 +856,20 @@ function AppContent() {
                   </div>
                   <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-mono pr-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Consolidado Obras 2026</span>
+                    <span>Proyectos Externos · SIGMA</span>
                   </div>
                 </div>
 
                 {dashboardSubTab === 'resumen' && (
-                  <DashboardView
-                    onGoToProyectos={() => {
-                      setProyectosSubTab('cuentas');
-                      setActiveTab('proyectos');
-                    }}
-                    onGoToSemanas={() => setDashboardSubTab('semanas')}
-                    onGoToMeses={() => setDashboardSubTab('meses')}
-                    onGoToInforme={() => {
-                      setInformeSubTab('ppt');
-                      setActiveTab('informe');
-                    }}
-                    onOpenImport={() => setIsImportOpen(true)}
-                    onGoToManoObra={() => setActiveTab('mano-obra')}
-                    onGoToCategoria={(cat) => {
-                      setSelectedCategoriaParaDetalle(cat);
-                      setProyectosSubTab('categorias');
-                      setActiveTab('proyectos');
-                    }}
-                    onOpenProyectosMatriz={() => {
+                  <TableroEjecutivoExternosView
+                    onAbrirProyectosTimaca={() => {
                       setProyectosSubTab('matriz');
-                      setActiveTab('proyectos');
+                      setActiveTab('proyectos-timaca');
                     }}
-                    onSelectProyecto={(cuentaAux) => {
+                    onAbrirProyecto={(cuentaAux) => {
                       setSelectedProyectoParaDetalle(cuentaAux);
                       setProyectosSubTab('cuentas');
-                      setActiveTab('proyectos');
+                      setActiveTab('proyectos-timaca');
                     }}
                     currentUser={currentUser}
                   />
@@ -708,47 +885,44 @@ function AppContent() {
               </div>
             )}
 
-            {/* 2. MÓDULO PROYECTOS & CATEGORÍAS (Cuentas, Matriz, Categorías, Desglose) */}
-            {activeTab === 'proyectos' && (
+            {/* 2. MÓDULO PROYECTOS TIMACA (antes Matriz Proyectos & Categorías — D2) */}
+            {(activeTab === 'proyectos-timaca' || activeTab === 'proyectos') && (
               <div className="space-y-4">
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-white border border-slate-200/90 rounded-xl p-2 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
                     <button
-                      onClick={() => setProyectosSubTab('cuentas')}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        proyectosSubTab === 'cuentas'
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Briefcase className="w-3.5 h-3.5" />
-                      <span>Cuentas Auxiliares & Presupuestos</span>
-                    </button>
-                    <button
                       onClick={() => setProyectosSubTab('matriz')}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         proyectosSubTab === 'matriz'
-                          ? 'bg-blue-600 text-white shadow-xs'
+                          ? 'bg-[#020C54] text-white shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       <TableProperties className="w-3.5 h-3.5" />
-                      <span>Matriz Proyectos × Categorías</span>
+                      <span>Proyectos TIMACA</span>
+                    </button>
+                    <button
+                      onClick={() => setProyectosSubTab('cuentas')}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        proyectosSubTab === 'cuentas'
+                          ? 'bg-[#020C54] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>Ficha de Proyectos y Presupuestos</span>
                     </button>
                     <button
                       onClick={() => setProyectosSubTab('categorias')}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         proyectosSubTab === 'categorias' || proyectosSubTab === 'desglose'
-                          ? 'bg-blue-600 text-white shadow-xs'
+                          ? 'bg-[#020C54] text-white shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       <Layers className="w-3.5 h-3.5" />
-                      <span>Auditoría por Categoría</span>
+                      <span>Análisis por Categoría</span>
                     </button>
-                  </div>
-                  <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-mono pr-2">
-                    <span>4 Proyectos Principales + Varios</span>
                   </div>
                 </div>
 
@@ -798,9 +972,39 @@ function AppContent() {
               </div>
             )}
 
-            {/* 3. MÓDULO MANO DE OBRA (MOD) */}
+            {/* 2B. ANÁLISIS POR CATEGORÍA (accesos directos §3) */}
+            {(activeTab === 'analisis-categoria' ||
+              activeTab === 'cat-materiales' ||
+              activeTab === 'cat-servicios') && (
+              <CategoriaDetalleView
+                key={activeTab}
+                initialCategoria={
+                  activeTab === 'cat-materiales'
+                    ? 'Materiales Directos'
+                    : activeTab === 'cat-servicios'
+                    ? 'Servicios'
+                    : selectedCategoriaParaDetalle
+                }
+                onVolver={() => setActiveTab('dashboard')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos-timaca');
+                }}
+              />
+            )}
+
+            {/* 3. MÓDULO MANO DE OBRA (MOD) - VISTA GERENCIAL (§7.4) */}
             {activeTab === 'mano-obra' && (
-              <ManoObraDiariaView onVolver={() => setActiveTab('dashboard')} />
+              <ManoObraGerencialView
+                onVolver={() => setActiveTab('dashboard')}
+                soloLectura={modoGerenciaActivo}
+              />
+            )}
+
+            {/* 3.1 MÓDULO MANO DE OBRA INTERNO (Devengo 30/31, Corte Semanal, Conciliación) */}
+            {activeTab === 'mano-obra-interna' && (
+              <ManoObraDiariaView onVolver={() => setActiveTab('mano-obra')} />
             )}
 
             {/* 3B. MÓDULO HORAS MÁQUINA */}
@@ -829,8 +1033,11 @@ function AppContent() {
               />
             )}
 
-            {/* 4. MÓDULO PRESENTACIÓN EJECUTIVA */}
-            {activeTab === 'informe' && (
+            {/* 4. MÓDULO PRESENTACIÓN EJECUTIVA (Etapa 8) */}
+            {activeTab === 'informe' && <InformeExternosSigmaView soloLectura={modoGerenciaActivo} />}
+
+            {/* Generador PPT anterior conservado intacto en SIP · Uso interno (§1.1) */}
+            {activeTab === 'informe-anterior' && (
               <InformeMensualView 
                 onVolver={() => setActiveTab('dashboard')} 
                 onSwitchToInternos={() => {
@@ -883,6 +1090,88 @@ function AppContent() {
               />
             )}
 
+            {activeTab === 'tablero-anterior' && (
+              <DashboardView
+                onGoToProyectos={() => {
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onGoToSemanas={() => {
+                  setDashboardSubTab('semanas');
+                  setActiveTab('dashboard');
+                }}
+                onGoToMeses={() => {
+                  setDashboardSubTab('meses');
+                  setActiveTab('dashboard');
+                }}
+                onGoToInforme={() => {
+                  setInformeSubTab('ppt');
+                  setActiveTab('informe');
+                }}
+                onOpenImport={() => setIsImportOpen(true)}
+                onGoToManoObra={() => setActiveTab('mano-obra')}
+                onGoToCategoria={(cat) => {
+                  setSelectedCategoriaParaDetalle(cat);
+                  setProyectosSubTab('categorias');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onOpenProyectosMatriz={() => {
+                  setProyectosSubTab('matriz');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onSelectProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                currentUser={currentUser}
+              />
+            )}
+
+            {activeTab === 'matriz-anterior' && (
+              <MatrizProyectosAnteriorView
+                initialPeriodo="octubre"
+                initialVista="mensual"
+                onVolver={() => setActiveTab('proyectos-timaca')}
+                onSelectProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onSelectCategoria={(cat) => {
+                  setSelectedCategoriaParaDetalle(cat);
+                  setProyectosSubTab('categorias');
+                  setActiveTab('proyectos-timaca');
+                }}
+              />
+            )}
+
+            {activeTab === 'horas-maquina-anterior' && (
+              <CategoriaDetalleView
+                initialCategoria="Horas Maquina"
+                soloVistaLegacyHM
+                onVolver={() => setActiveTab('horas-maquina')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
+                }}
+              />
+            )}
+
+            {activeTab === 'costos-indirectos-anterior' && (
+              <CategoriaDetalleView
+                initialCategoria="Costos Indirectos"
+                soloVistaLegacyIndirectos
+                onVolver={() => setActiveTab('costos-indirectos')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
+                }}
+              />
+            )}
+
             {activeTab === 'usuarios' && (
               <UsuariosView
                 currentUser={currentUser}
@@ -892,54 +1181,14 @@ function AppContent() {
             )}
 
             {activeTab === 'importar' && (
-              <div className="bg-white rounded-2xl p-6 sm:p-8 border border-neutral-200 shadow-xs max-w-3xl mx-auto space-y-6">
-                <div className="border-b border-neutral-100 pb-4 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setActiveTab('dashboard')}
-                      className="flex items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors text-xs shadow-2xs shrink-0 self-center"
-                      title="Volver al Resumen General"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Volver</span>
-                    </button>
-                    <div>
-                      <h2 className="text-xl font-bold text-neutral-900 tracking-tight">
-                        Gestión y Actualización de Archivos
-                      </h2>
-                      <p className="text-xs text-neutral-500 mt-1">
-                        Conexión y sincronización de datos desde tu carpeta local en la computadora
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 text-xs space-y-2">
-                  <span className="font-bold text-neutral-800 block">Ruta de origen en tu equipo:</span>
-                  <code className="block bg-neutral-900 text-amber-300 p-2.5 rounded-lg font-mono text-[11px] select-all overflow-x-auto">
-                    C:\Users\alejandratesara\Desktop\Alejandra T\Costos Alejandra\Modelo_Estrella_Costos_TIMACA
-                  </code>
-                  <p className="text-neutral-600 leading-relaxed pt-1">
-                    Para actualizar esta aplicación con los archivos de esa carpeta, puedes pulsar el botón a continuación para abrir el selector o arrastrar tus hojas de cálculo directamente. La aplicación calculará automáticamente las semanas, meses, proyectos y cuentas auxiliares.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                  {currentUser.permisos.canImportFiles ? (
-                    <button
-                      onClick={() => setIsImportOpen(true)}
-                      className="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2"
-                    >
-                      <FolderCheck className="w-4 h-4" />
-                      <span>Abrir Asistente de Importación Excel</span>
-                    </button>
-                  ) : (
-                    <div className="flex-1 p-3 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 text-xs font-medium text-center">
-                      Solo la Administradora (Alejandra Tesara) tiene autorización para importar nuevos archivos y recalcular la base de datos.
-                    </div>
-                  )}
-                </div>
-              </div>
+              <ImportacionesSincronizacionView
+                currentUser={currentUser}
+                onBack={() => setActiveTab('dashboard')}
+                onOpenImportModal={() => setIsImportOpen(true)}
+                onSyncCompleted={() => {
+                  limpiarCacheCostosCentral();
+                }}
+              />
             )}
           </>
         )
@@ -1095,9 +1344,14 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 export function App() {
   return (
     <ErrorBoundary>
-      <CostosProvider>
-        <AppContent />
-      </CostosProvider>
+      <FiltrosGlobalesProvider>
+        <ExploradorDetalleProvider>
+          <CostosProvider>
+            <AppContent />
+            <ExploradorDetalle />
+          </CostosProvider>
+        </ExploradorDetalleProvider>
+      </FiltrosGlobalesProvider>
     </ErrorBoundary>
   );
 }
