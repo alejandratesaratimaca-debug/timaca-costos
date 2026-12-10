@@ -241,14 +241,49 @@ function parseModStrict(wb, file, currentMaxYear) {
     const idxTotal = headers.findIndex((h) => h.includes('total a pagar') || h.includes('total pagar') || h.includes('devengado') || h.includes('total usd'));
 
     const rowsToProcess = rawRows.slice(headerIdx + 1);
+    const fechaDeFila = (r) => (idxFechaPago !== -1 && r[idxFechaPago] !== ''
+      ? r[idxFechaPago]
+      : (idxHasta !== -1 && r[idxHasta] !== '' ? r[idxHasta] : (idxDesde !== -1 ? r[idxDesde] : '')));
+    // Cada hoja es una semana: si una fila trae trabajador y monto pero la fecha vacía,
+    // se usa la fecha más frecuente de la misma hoja y se deja un aviso (no se descarta en silencio).
+    const conteoFechas = new Map();
+    for (const r of rowsToProcess) {
+      const f = fechaDeFila(r);
+      if (f !== '' && f !== null && f !== undefined) conteoFechas.set(String(f), (conteoFechas.get(String(f)) || 0) + 1);
+    }
+    let fechaHoja = '';
+    let maxConteo = 0;
+    for (const [k, n] of conteoFechas.entries()) {
+      if (n > maxConteo) { maxConteo = n; fechaHoja = k; }
+    }
+    const fechaHojaRaw = fechaHoja
+      ? rowsToProcess.map(fechaDeFila).find((f) => String(f) === fechaHoja)
+      : '';
+    let filasConFechaDeHoja = 0;
+    // Semana más frecuente de la hoja, para filas que la traen vacía
+    const conteoSem = new Map();
+    if (idxSemana !== -1) {
+      for (const r of rowsToProcess) {
+        const n = Number(r[idxSemana]) || 0;
+        if (n > 0) conteoSem.set(n, (conteoSem.get(n) || 0) + 1);
+      }
+    }
+    let semanaHoja = 0;
+    let maxSem = 0;
+    for (const [k, n] of conteoSem.entries()) {
+      if (n > maxSem) { maxSem = n; semanaHoja = k; }
+    }
+
     rowsToProcess.forEach((r, rIdx) => {
       const nom = idxNombre !== -1 ? String(r[idxNombre] || '').trim() : '';
       const totUsd = idxTotal !== -1 ? toNum(r[idxTotal]) : 0;
       if (!nom || totUsd <= 0) return;
 
-      const rawDate = idxFechaPago !== -1 && r[idxFechaPago] !== ''
-        ? r[idxFechaPago]
-        : (idxHasta !== -1 && r[idxHasta] !== '' ? r[idxHasta] : (idxDesde !== -1 ? r[idxDesde] : ''));
+      let rawDate = fechaDeFila(r);
+      if ((rawDate === '' || rawDate === null || rawDate === undefined) && fechaHojaRaw) {
+        rawDate = fechaHojaRaw;
+        filasConFechaDeHoja += 1;
+      }
       const parsedDate = parseExcelDate(rawDate);
       const dateCheck = validateStrictDate(parsedDate, currentMaxYear);
       if (!dateCheck.ok) {
@@ -286,7 +321,7 @@ function parseModStrict(wb, file, currentMaxYear) {
         return;
       }
 
-      const sem = idxSemana !== -1 ? Number(r[idxSemana]) || 0 : 0;
+      const sem = (idxSemana !== -1 ? Number(r[idxSemana]) || 0 : 0) || semanaHoja;
       const ced = idxCedula !== -1 ? String(r[idxCedula] || '').trim() : '';
       const workerKey = ced || `W-${nom.toUpperCase()}`;
       const hNorm = idxHoras !== -1 ? toNum(r[idxHoras]) : 0;
@@ -318,6 +353,20 @@ function parseModStrict(wb, file, currentMaxYear) {
       acc.registros += 1;
       rawValidRows += 1;
     });
+
+    if (filasConFechaDeHoja > 0) {
+      const fechaRef = parseExcelDate(fechaHojaRaw);
+      const chk = validateStrictDate(fechaRef, currentMaxYear);
+      alerts.push({
+        anio: chk.ok ? chk.ano : null,
+        mes: chk.ok ? chk.mes_num : null,
+        categoria: 'Mano de Obra Directa',
+        tipo_alerta: 'sin_fecha',
+        severidad: 'warning',
+        mensaje: `${filasConFechaDeHoja} fila(s) sin fecha en ${file.name} · hoja "${sheetName}": se usó la fecha de la misma hoja. Conviene completarla en el archivo.`,
+        detalle: { file: file.name, sheet: sheetName, filas: filasConFechaDeHoja },
+      });
+    }
   }
 
   const modRows = Array.from(aggMap.values()).map((a) => ({
@@ -630,18 +679,6 @@ function buildIndirectosItemsFromMod(rubrosMensuales, file, modRowsByMonth) {
     }
   }
 
-  if (historicalIgnoredCount > 0 && items.length === 0) {
-    alerts.push({
-      anio: 2026,
-      mes: 6,
-      categoria: 'Horas Máquina',
-      tipo_alerta: 'archivo_historico_ignorado',
-      severidad: 'info',
-      mensaje: `Archivo histórico "${file.name}" (${historicalIgnoredCount} filas ≤ junio 2026) ignorado: rige Master oficial (sigma_oficial_*).`,
-      detalle: { file: file.name, filasHistoricas: historicalIgnoredCount },
-    });
-  }
-
   return { items, alerts };
 }
 
@@ -652,6 +689,7 @@ function buildIndirectosItemsFromMod(rubrosMensuales, file, modRowsByMonth) {
 export function normalizeSipMasterItems(masterItems, driveFileId, fuenteLabel, currentMaxYear) {
   const items = [];
   const alerts = [];
+  let historicalIgnoredCount = 0;
 
   for (let i = 0; i < (masterItems || []).length; i++) {
     const r = masterItems[i];
@@ -673,6 +711,12 @@ export function normalizeSipMasterItems(masterItems, driveFileId, fuenteLabel, c
         mensaje: `Registro SIP sin fecha válida (${r.numero || r.pedido || i + 1}) en ${fuenteLabel}. Excluido.`,
         detalle: { fuente: fuenteLabel },
       });
+      continue;
+    }
+
+    // Regla fija: lo de junio 2026 o antes lo manda el Master; no se carga.
+    if (!isPreliminaryPeriod(dateCheck.ano, dateCheck.mes_num)) {
+      historicalIgnoredCount += 1;
       continue;
     }
 
@@ -728,11 +772,11 @@ export function normalizeSipMasterItems(masterItems, driveFileId, fuenteLabel, c
     alerts.push({
       anio: 2026,
       mes: 6,
-      categoria: 'Horas Máquina',
+      categoria: 'Materiales Directos',
       tipo_alerta: 'archivo_historico_ignorado',
       severidad: 'info',
-      mensaje: `Archivo histórico "${file.name}" (${historicalIgnoredCount} filas ≤ junio 2026) ignorado: rige Master oficial (sigma_oficial_*).`,
-      detalle: { file: file.name, filasHistoricas: historicalIgnoredCount },
+      mensaje: `${fuenteLabel}: ${historicalIgnoredCount} registros ≤ junio 2026 ignorados (rige Master oficial, sigma_oficial_*).`,
+      detalle: { fuente: fuenteLabel, filasHistoricas: historicalIgnoredCount },
     });
   }
 
