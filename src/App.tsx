@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { RecuperarClaveModal } from './components/RecuperarClaveModal';
 import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
 import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
@@ -1349,6 +1350,7 @@ export function App() {
           <CostosProvider>
             <AppContent />
             <ExploradorDetalle />
+            <RecuperarClaveModal />
           </CostosProvider>
         </ExploradorDetalleProvider>
       </FiltrosGlobalesProvider>
