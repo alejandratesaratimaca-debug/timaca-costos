@@ -659,9 +659,35 @@ export async function buildInformeInternosData(
 
   // Montos enteros únicos por cuenta · mes (los mismos del Excel de costos y de cualquier informe posterior):
   // mes = acumulado redondeado al cierre del mes − acumulado redondeado al cierre del mes anterior.
-  const canonCapex = construirCanonEnteros(capexAnio.porProyecto, mesesColumnas);
-  const canonFlota = construirCanonEnteros(flotaAnio.porProyecto, mesesColumnas);
-  const canonInfra = construirCanonEnteros(infraAnio.porProyecto, mesesColumnas);
+  // El total del grupo (CAPEX, Flota, Infraestructura) también es su acumulado redondeado al cierre de cada mes; la
+  // diferencia de redondeo entre el grupo y la suma de sus cuentas (1 a 3 USD) va a la cuenta más grande de ese mes.
+  const canonGrupo = (res: ResultadoCostosCentral): CanonMapa => {
+    const c = construirCanonEnteros(res.porProyecto, mesesColumnas);
+    let cum = 0;
+    let prev = 0;
+    for (const m of mesesColumnas) {
+      cum += res.porProyecto.reduce((a, p) => a + (p.porMes[m] || 0), 0);
+      const T = redondearUsd(cum);
+      const V = T - prev;
+      prev = T;
+      const filas = Array.from(c.values()).map((pm) => pm[m]).filter(Boolean);
+      const d = V - filas.reduce((a, f) => a + f.total, 0);
+      if (d !== 0 && filas.length > 0) {
+        const f = filas.reduce((a, x) => (Math.abs(x.total) > Math.abs(a.total) ? x : a), filas[0]);
+        f.total += d;
+        const cats = Object.keys(f.porCat) as CategoriaOficial[];
+        let kMax: CategoriaOficial | 'Ajuste' = cats[0];
+        for (const k of cats) if (Math.abs(f.porCat[k]) > Math.abs(kMax === 'Ajuste' ? f.ajuste : f.porCat[kMax])) kMax = k;
+        if (Math.abs(f.ajuste) > Math.abs(kMax === 'Ajuste' ? f.ajuste : f.porCat[kMax])) kMax = 'Ajuste';
+        if (kMax === 'Ajuste') f.ajuste += d;
+        else f.porCat[kMax] += d;
+      }
+    }
+    return c;
+  };
+  const canonCapex = canonGrupo(capexAnio);
+  const canonFlota = canonGrupo(flotaAnio);
+  const canonInfra = canonGrupo(infraAnio);
   const r0 = redondearUsd;
   const cTot = (c: CanonMapa, cta: string, m: number) => c.get(cta)?.[m]?.total || 0;
   const cAj = (c: CanonMapa, cta: string, m: number) => c.get(cta)?.[m]?.ajuste || 0;

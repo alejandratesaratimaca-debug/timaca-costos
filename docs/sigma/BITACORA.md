@@ -518,3 +518,4 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - CAPEX, Flota e Infraestructura usan los montos enteros únicos por cuenta · mes (acumulado redondeado al cierre de cada mes), igual que el informe de Externos. Totales = suma de lo que se ve.
 - Tablas con más filas que el espacio de la lámina agregan una fila "Otros" / "Otras voces" en vez de cortar; las voces de gasto se reparten sobre el costo del mes de cada columna.
 - Tarjeta de acumulado CAPEX con normalizaciones (igual al total de la tabla). Sin "SIGMA" en los metadatos del archivo.
+- El total de cada grupo es su acumulado redondeado al cierre de cada mes (igual al Resumen CAPEX/OPEX); la diferencia con la suma de cuentas va a la cuenta más grande del mes.
