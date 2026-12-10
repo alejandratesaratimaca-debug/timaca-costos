@@ -139,7 +139,7 @@ export function MasterUnificadoSipView({
                         <td className="py-1.5 px-3">
                           {r.categoriaOrigen} → <span className="font-semibold">{r.categoriaDestino}</span>
                         </td>
-                        <td className="py-1.5 px-3 text-right font-mono">${formatLocaleVE(r.montoUSD, 2)}</td>
+                        <td className="py-1.5 px-3 text-right font-mono">${formatLocaleVE(r.montoUSD, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td className="py-1.5 px-3 max-w-xs truncate" title={r.motivo}>{r.motivo}</td>
                         <td className="py-1.5 px-3">{r.usuario}</td>
                         <td className="py-1.5 px-3 font-mono text-slate-500">{r.fecha}</td>

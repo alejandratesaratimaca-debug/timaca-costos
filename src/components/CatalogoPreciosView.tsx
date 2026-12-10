@@ -350,7 +350,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
   };
 
   const nombreUsuarioActivo =
-    sesionSupabase.email || currentUser?.nombre || currentUser?.email || 'Usuario SIGMA';
+    sesionSupabase.email || currentUser?.nombre || currentUser?.correo || 'Usuario SIGMA';
 
   const recargarBitacoraYTasas = async () => {
     const [ses, bitRes, tasasRes] = await Promise.all([
@@ -869,7 +869,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
           usuario: nombreUsuarioActivo,
         },
       ],
-      `Precio registrado en bitácora para ${codigo}: $${formatLocaleVE(precio, 2)} USD (vigente desde ${FECHA_MINIMA_VIGENCIA_PRECIO}).`
+      `Precio registrado en bitácora para ${codigo}: $${formatLocaleVE(precio, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD (vigente desde ${FECHA_MINIMA_VIGENCIA_PRECIO}).`
     );
 
     if (ok) {
@@ -893,7 +893,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
           proveedor: item.proveedorUltimaCompra !== '-' ? item.proveedorUltimaCompra : undefined,
           aplica_desde: FECHA_MINIMA_VIGENCIA_PRECIO,
           tipo_evento: 'reversion',
-          motivo: `Reversión al costo original SIP ($${formatLocaleVE(item.costoPromedioDespacho, 2)})`,
+          motivo: `Reversión al costo original SIP ($${formatLocaleVE(item.costoPromedioDespacho, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
           usuario: nombreUsuarioActivo,
         },
       ],
@@ -1310,10 +1310,10 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-emerald-700 mt-1">
-              {formatLocaleVE(metricas.pctActualizados, 1)} %
+              {formatLocaleVE(metricas.pctActualizados, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %
             </div>
             <div className="text-[11px] text-emerald-700/80 mt-0.5">
-              {formatLocaleVE(metricas.actualizados)} ítems ≤ {formatLocaleVE(toleranciaPct, 1)} %
+              {formatLocaleVE(metricas.actualizados)} ítems ≤ {formatLocaleVE(toleranciaPct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %
             </div>
           </div>
 
@@ -1333,7 +1333,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               {formatLocaleVE(metricas.desactualizados)}
             </div>
             <div className="text-[11px] text-amber-700/80 mt-0.5">
-              Difiere &gt; {formatLocaleVE(toleranciaPct, 1)} % de última OC
+              Difiere &gt; {formatLocaleVE(toleranciaPct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % de última OC
             </div>
           </div>
 
@@ -1346,7 +1346,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <DollarSign className="w-4 h-4 text-rose-600" />
             </div>
             <div className="text-2xl font-bold font-mono text-rose-700 mt-1">
-              ${formatLocaleVE(metricas.impactoTotalUSD, 2)}
+              ${formatLocaleVE(metricas.impactoTotalUSD, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
             <div className="text-[11px] text-rose-700/80 mt-0.5">
               Diferencia × cant. despachada
@@ -1672,7 +1672,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                           <div className="flex items-center justify-end gap-1.5">
                             <div>
                               <div className="font-bold text-slate-900">
-                                ${formatLocaleVE(item.precioSipVigente, 2)}
+                                ${formatLocaleVE(item.precioSipVigente, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </div>
                               {item.tieneBitacora && (
                                 <div className="text-[9px] text-cyan-800 font-sans font-bold">
@@ -1721,11 +1721,11 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                         ) : item.precioUltimaCompra > 0 ? (
                           <div>
                             <span className="font-bold text-emerald-700">
-                              ${formatLocaleVE(item.precioUltimaCompra, 2)}
+                              ${formatLocaleVE(item.precioUltimaCompra, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                             {item.convertidaConTasaBcv && (
                               <div className="text-[9px] text-indigo-700 font-sans">
-                                BCV: {formatLocaleVE(item.convertidaConTasaBcv, 2)}
+                                BCV: {formatLocaleVE(item.convertidaConTasaBcv, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </div>
                             )}
                           </div>
@@ -1745,7 +1745,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                                 ? 'text-amber-700'
                                 : 'text-slate-600'
                           }`}>
-                            {item.diferenciaUSD > 0 ? '+' : ''}${formatLocaleVE(item.diferenciaUSD, 2)}
+                            {item.diferenciaUSD > 0 ? '+' : ''}${formatLocaleVE(item.diferenciaUSD, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         )}
                       </td>
@@ -1755,7 +1755,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                           <span className="text-slate-400">-</span>
                         ) : (
                           <span className="font-bold text-slate-700">
-                            {item.variacionPorcentaje > 0 ? '+' : ''}{formatLocaleVE(item.variacionPorcentaje, 1)} %
+                            {item.variacionPorcentaje > 0 ? '+' : ''}{formatLocaleVE(item.variacionPorcentaje, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %
                           </span>
                         )}
                       </td>
@@ -1785,7 +1785,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
 
                       <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
                         <div className="font-semibold text-slate-900">
-                          {formatLocaleVE(item.cantidadConsumida, 2)}
+                          {formatLocaleVE(item.cantidadConsumida, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
                         <div className="text-[10px] text-slate-400">{item.unidad}</div>
                       </td>
@@ -1799,7 +1799,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                               ? 'text-rose-700'
                               : 'text-slate-700'
                           }`}>
-                            ${formatLocaleVE(item.impactoUSD, 2)}
+                            ${formatLocaleVE(item.impactoUSD, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         )}
                       </td>
@@ -1916,9 +1916,9 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                 </div>
                 {confirmSyncModal.items.length === 1 && (
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 font-mono">
-                    {confirmSyncModal.items[0].codigo}: ${formatLocaleVE(confirmSyncModal.items[0].precioSipVigente, 2)} →{' '}
+                    {confirmSyncModal.items[0].codigo}: ${formatLocaleVE(confirmSyncModal.items[0].precioSipVigente, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} →{' '}
                     <span className="text-emerald-700 font-bold">
-                      ${formatLocaleVE(confirmSyncModal.items[0].precioUltimaCompra, 2)}
+                      ${formatLocaleVE(confirmSyncModal.items[0].precioUltimaCompra, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>{' '}
                     ({confirmSyncModal.items[0].ordenUltimaCompra})
                   </div>
@@ -2041,8 +2041,8 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                               {row.tipo_evento}
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-right text-slate-600">${formatLocaleVE(row.precio_anterior, 2)}</td>
-                          <td className="py-2 px-3 text-right font-bold text-emerald-700">${formatLocaleVE(row.precio_nuevo, 2)}</td>
+                          <td className="py-2 px-3 text-right text-slate-600">${formatLocaleVE(row.precio_anterior, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          <td className="py-2 px-3 text-right font-bold text-emerald-700">${formatLocaleVE(row.precio_nuevo, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           <td className="py-2 px-3 text-slate-700">{row.orden_compra || '-'}</td>
                           <td className="py-2 px-3 text-slate-700">{row.aplica_desde}</td>
                           <td className="py-2 px-3 font-sans text-slate-700">{row.usuario}</td>
@@ -2089,7 +2089,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
               <div>
                 <span className="text-slate-500 block text-[10px] uppercase font-bold">Precio SIP Vigente:</span>
                 <span className="font-mono font-bold text-slate-900 text-sm">
-                  ${formatLocaleVE(articuloSeleccionado.precioSipVigente, 2)}
+                  ${formatLocaleVE(articuloSeleccionado.precioSipVigente, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div>
@@ -2097,13 +2097,13 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                 <span className="font-mono font-bold text-emerald-700 text-sm">
                   {articuloSeleccionado.faltaTasaBcv
                     ? 'Falta tasa BCV'
-                    : `$${formatLocaleVE(articuloSeleccionado.precioUltimaCompra, 2)}`}
+                    : `$${formatLocaleVE(articuloSeleccionado.precioUltimaCompra, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 </span>
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px] uppercase font-bold">Diferencia / Impacto:</span>
                 <span className="font-mono font-bold text-rose-700 text-sm">
-                  ${formatLocaleVE(articuloSeleccionado.impactoUSD, 2)}
+                  ${formatLocaleVE(articuloSeleccionado.impactoUSD, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div>
@@ -2139,7 +2139,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer shadow-xs"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Sincronizar con última OC (${formatLocaleVE(articuloSeleccionado.precioUltimaCompra, 2)})</span>
+                    <span>Sincronizar con última OC (${formatLocaleVE(articuloSeleccionado.precioUltimaCompra, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>
                   </button>
                 )}
               </h3>
@@ -2181,14 +2181,14 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                               {c.proveedor || '-'}
                             </td>
                             <td className="py-2 px-3 text-right text-slate-700">
-                              {formatLocaleVE((c.cantidadOC || c.cantidadRecepcionada || 1), 2)} {c.unidad || articuloSeleccionado.unidad}
+                              {formatLocaleVE((c.cantidadOC || c.cantidadRecepcionada || 1), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {c.unidad || articuloSeleccionado.unidad}
                             </td>
                             <td className="py-2 px-3 text-right font-bold text-emerald-700">
                               {faltaTasaBcv ? (
                                 <span className="text-rose-700 font-sans text-[10px]">Falta tasa BCV</span>
                               ) : (
                                 <>
-                                  ${formatLocaleVE(pu, 2)}
+                                  ${formatLocaleVE(pu, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   {esGlobal && (
                                     <span className="block text-[9px] text-blue-600 font-sans font-normal">
                                       (Contrato SIP)
@@ -2198,7 +2198,7 @@ export const CatalogoPreciosView: React.FC<CatalogoPreciosViewProps> = ({
                               )}
                             </td>
                             <td className="py-2 px-3 text-right text-slate-900 font-semibold">
-                              ${formatLocaleVE((c.totalUSD || 0), 2)}
+                              ${formatLocaleVE((c.totalUSD || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                             <td className="py-2.5 px-4 text-xs font-sans max-w-sm">
                               {c.cuentaAuxiliar && (
