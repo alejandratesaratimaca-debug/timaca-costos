@@ -520,7 +520,9 @@ async function cargarPreliminarItemsAnio(anio: number): Promise<PreliminarItemRo
       from += pageSize;
     }
     cachedPreliminarItems.set(anio, out);
-    const mesesExt = out.filter((r) => r.clasificacion === 'Externo').map((r) => `${r.anio}-${String(r.mes).padStart(2, '0')}`);
+    const mesesExt = out
+      .filter((r) => r.clasificacion === 'Externo' && CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(r.categoria as CategoriaOficial))
+      .map((r) => `${r.anio}-${String(r.mes).padStart(2, '0')}`);
     if (mesesExt.length > 0) registrarMesesPreliminaresExternos(mesesExt);
     return out;
   } catch {
@@ -989,6 +991,21 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
       ? 'Preliminar (uso interno)'
       : 'Mixto (Cerrado + Preliminar)';
 
+  // Antes de marcar un mes preliminar (>= jul 2026) como "Pendiente de carga",
+  // verificar en Supabase (con caché anual) si existen registros en `sigma_preliminar_*`.
+  if (
+    params.anio >= 2026 &&
+    params.clasificacion === 'externos' &&
+    meses.some((m) => m >= 7 && esMesSinDatosExternos(params.anio, m))
+  ) {
+    if (await tieneSesionSupabase()) {
+      await Promise.all([
+        cargarPreliminarModAnio(params.anio),
+        cargarPreliminarItemsAnio(params.anio),
+      ]);
+    }
+  }
+
   const esExternoSinDatos =
     params.tipoPeriodo === 'mes' &&
     (params.clasificacion === 'externos' || params.clasificacion === 'todas') &&
@@ -1253,6 +1270,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
             const monto = Number(r.total_usd) || 0;
             if (mesPrev && mes === mesPrev) catAnterior['Mano de Obra Directa'] += monto;
             if (esMesConsultado && sMes) {
+              sMes.sinDatos = false;
+              if (sMes.estadoCierre === 'preliminar') sMes.etiquetaEstado = 'Preliminar (uso interno)';
               catNormal['Mano de Obra Directa'] += monto;
               sMes.totalMesUsd += monto;
               sMes.porCategoria['Mano de Obra Directa'] += monto;
@@ -1279,6 +1298,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
               const esAj = r.tipo_linea === 'Ajuste';
               if (mesPrev && mes === mesPrev && !esAj) catAnterior[catItem] += monto;
               if (esMesConsultado && sMes) {
+                sMes.sinDatos = false;
+                if (sMes.estadoCierre === 'preliminar') sMes.etiquetaEstado = 'Preliminar (uso interno)';
                 if (esAj) {
                   catAjuste[catItem] += monto;
                   sMes.ajusteUsd += monto;

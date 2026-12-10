@@ -457,3 +457,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: docs/sigma/BITACORA.md.
 - Diferencias vs. línea base: ninguna en las cifras que se muestran.
 - Pendientes: si se quiere usar el SIP para Materiales y Servicios, hace falta una regla para sumar las imputaciones manuales del Master (importaciones) y decidir si el mes va por fecha de despacho o por mes de imputación.
+
+
+## 2026-12-10 · Corrección detección meses preliminares (noviembre 2026) · Alejandra
+- Qué cambió:
+  - En `FiltrosGlobalesContext.tsx`, `cargarMesesDisponibles()` consultaba `sigma_preliminar_mod` y `sigma_preliminar_items` con `.limit(500)` sin orden y solo una vez al montar (antes del login), por lo que al superar 500 filas en jul–oct nunca registraba noviembre (`2026-11`) y tampoco se actualizaba al iniciar sesión. Ahora consulta mes a mes (7..12) con `.limit(1)` (filtrando `Horas Máquina` y `Costos Indirectos` en `sigma_preliminar_items` según D23) y se suscribe a `supabase.auth.onAuthStateChange` para refrescar automáticamente al iniciar sesión.
+  - En `costosCentralService.ts`, `getCostos()` ahora precarga `sigma_preliminar_mod` y `sigma_preliminar_items` (con caché anual) antes de devolver `"Pendiente de carga"` para un mes preliminar externo, y marca `sMes.sinDatos = false` al incorporar datos preliminares de Drive para que la evolución mensual muestre la barra real.
+  - Se mantiene D23 intacta: Materiales Directos y Servicios Directos de noviembre siguen en `"Pendiente de carga"` hasta definir regla de calibración del SIP.
+- Archivos: `src/context/FiltrosGlobalesContext.tsx`, `src/services/costosCentralService.ts`, `docs/sigma/BITACORA.md`.
+- Cómo probar: iniciar sesión en el Preview de la rama `fix-meses-preliminares-nov`, abrir `?anio=2026&tipo=mes&mes=11&clasif=externos` y confirmar que el selector muestra Noviembre disponible (sin `Pendiente de carga` global) y que el Tablero Ejecutivo carga Mano de Obra Directa, Horas Máquina y Costos Indirectos de noviembre (manteniendo Materiales y Servicios en `Pendiente de carga` según D23).
+- Diferencias vs. línea base: ninguna en cifras oficiales (ene–jun) ni en fórmulas.
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (y posteriormente a `main` si se aprueba).

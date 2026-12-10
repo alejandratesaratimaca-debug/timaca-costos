@@ -332,26 +332,32 @@ export const FiltrosGlobalesProvider: React.FC<{ children: React.ReactNode }> = 
       try {
         const { data: sess } = await supabase.auth.getSession();
         if (!sess?.session?.access_token) return;
-        const [modRes, itemsRes] = await Promise.all([
-          supabase
-            .from('sigma_preliminar_mod')
-            .select('anio, mes')
-            .eq('clasificacion', 'Externo')
-            .gte('anio', 2026)
-            .limit(500),
-          supabase
-            .from('sigma_preliminar_items')
-            .select('anio, mes')
-            .eq('clasificacion', 'Externo')
-            .gte('anio', 2026)
-            .limit(500),
-        ]);
-        const nuevos: string[] = [];
-        for (const r of [...(modRes.data || []), ...(itemsRes.data || [])]) {
-          if (r.anio && r.mes) {
-            nuevos.push(`${r.anio}-${String(r.mes).padStart(2, '0')}`);
-          }
-        }
+        const anioConsulta = filtros.anio >= 2026 ? filtros.anio : 2026;
+        const mesesPrelim = [7, 8, 9, 10, 11, 12];
+        const checks = await Promise.all(
+          mesesPrelim.map(async (mes) => {
+            const [modRes, itemsRes] = await Promise.all([
+              supabase!
+                .from('sigma_preliminar_mod')
+                .select('mes')
+                .eq('clasificacion', 'Externo')
+                .eq('anio', anioConsulta)
+                .eq('mes', mes)
+                .limit(1),
+              supabase!
+                .from('sigma_preliminar_items')
+                .select('mes')
+                .eq('clasificacion', 'Externo')
+                .in('categoria', ['Horas Máquina', 'Costos Indirectos'])
+                .eq('anio', anioConsulta)
+                .eq('mes', mes)
+                .limit(1),
+            ]);
+            const tiene = (modRes.data?.length ?? 0) > 0 || (itemsRes.data?.length ?? 0) > 0;
+            return tiene ? `${anioConsulta}-${String(mes).padStart(2, '0')}` : null;
+          })
+        );
+        const nuevos = checks.filter((k): k is string => Boolean(k));
         if (active && nuevos.length > 0) {
           registrarMesesPreliminaresExternos(nuevos);
           setVersionMesesDisponibles((v) => v + 1);
@@ -361,10 +367,16 @@ export const FiltrosGlobalesProvider: React.FC<{ children: React.ReactNode }> = 
       }
     }
     void cargarMesesDisponibles();
+    const authSub = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+        void cargarMesesDisponibles();
+      }
+    });
     return () => {
       active = false;
+      authSub?.data?.subscription?.unsubscribe();
     };
-  }, []);
+  }, [filtros.anio]);
 
   const mesInfo = MESES_SIGMA.find((m) => m.num === filtros.mes) || MESES_SIGMA[9];
   const estadoCierreActual = getEstadoCierreMes(filtros.anio, filtros.mes);
