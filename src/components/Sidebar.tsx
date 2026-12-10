@@ -70,6 +70,7 @@ const SIP_TAB_IDS = new Set([
   'internos-mdo-tabla',
   'importar',
   'usuarios',
+  'horas-maquina-anterior',
 ]);
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -350,6 +351,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Users,
       isActive: moduloActivo === 'costos' && activeTab === 'usuarios',
       onClick: () => handleNav('usuarios', 'costos'),
+    },
+    {
+      id: 'horas-maquina-anterior',
+      label: 'Horas Máquina anterior (Drive)',
+      icon: Truck,
+      isActive: moduloActivo === 'costos' && activeTab === 'horas-maquina-anterior',
+      onClick: () => handleNav('horas-maquina-anterior', 'costos', 'externos'),
     },
   ];
 

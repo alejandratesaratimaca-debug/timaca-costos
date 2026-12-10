@@ -1031,6 +1031,19 @@ function AppContent() {
               />
             )}
 
+            {activeTab === 'horas-maquina-anterior' && (
+              <CategoriaDetalleView
+                initialCategoria="Horas Maquina"
+                soloVistaLegacyHM
+                onVolver={() => setActiveTab('horas-maquina')}
+                onOpenDesglosePartida={(concepto, categoria, proyectoCodigo, mesNum) => {
+                  setSelectedPartidaDetalle({ concepto, categoria, proyectoCodigo, mesNum });
+                  setProyectosSubTab('desglose');
+                  setActiveTab('proyectos');
+                }}
+              />
+            )}
+
             {activeTab === 'usuarios' && (
               <UsuariosView
                 currentUser={currentUser}
