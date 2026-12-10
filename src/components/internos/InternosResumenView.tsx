@@ -220,14 +220,10 @@ export const InternosResumenView: React.FC = () => {
     return (
       <span
         className={`inline-flex items-center gap-0.5 text-[11px] font-bold font-mono ${
-          info.sube ? 'text-rose-600' : 'text-emerald-600'
+          info.direccion === 'sube' ? 'text-rose-600' : 'text-emerald-600'
         }`}
       >
-        {info.sube ? (
-          <TrendingUp className="w-3 h-3" />
-        ) : (
-          <TrendingDown className="w-3 h-3" />
-        )}
+        {info.direccion === 'sube' ? <TrendingUp className="w-3 h-3" /> : info.direccion === 'baja' ? <TrendingDown className="w-3 h-3" /> : null}
         <span>{info.texto}</span>
       </span>
     );

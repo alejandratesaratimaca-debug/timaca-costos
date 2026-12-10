@@ -342,14 +342,10 @@ export const InternosInfraView: React.FC = () => {
                       {vInfo ? (
                         <span
                           className={`inline-flex items-center gap-0.5 font-bold ${
-                            vInfo.sube ? 'text-emerald-600' : 'text-rose-600'
+                            vInfo.direccion === 'sube' ? 'text-emerald-600' : 'text-rose-600'
                           }`}
                         >
-                          {vInfo.sube ? (
-                            <TrendingUp className="w-3 h-3" />
-                          ) : (
-                            <TrendingDown className="w-3 h-3" />
-                          )}
+                          {vInfo.direccion === 'sube' ? <TrendingUp className="w-3 h-3" /> : vInfo.direccion === 'baja' ? <TrendingDown className="w-3 h-3" /> : null}
                           <span>{vInfo.texto}</span>
                         </span>
                       ) : (

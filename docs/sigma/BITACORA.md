@@ -198,6 +198,25 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Diferencias vs. línea base: ninguna; es la misma vista de antes.
 - Pendientes: presupuestos faltantes de 32 cuentas con gasto en 2026 (4 no existen en `presupuestosOficiales.ts` y 28 están en 0). Los define Jessica.
 
+
+## 2026-12-09 · Etapa 3 · Alejandra
+- Qué cambió:
+  - **Bloque 1 (`src/components/PanelAlertasSigma.tsx` · §4.8):** Panel de alertas con variaciones importantes D6 (umbrales configurables `±50 %` y `$2.000`), presupuesto consumido > 100 % calculado con acumulado histórico desde 2024 vía servicio central dividido entre `presupuestosOficiales.ts` (proyectos sin presupuesto listados aparte como `"Sin presupuesto cargado"`), lectura de `costos_cierres_mes` para imputaciones posteriores al cierre (mostrando `"Información no disponible"` solo cuando falta el dato), aviso de proyectos culminados sin fecha de culminación cargada, discrepancias del servicio central y espacio reservado para alertas de sincronización de Drive (`sigma_preliminar_alertas`, Etapa 2B).
+  - **Bloque 2 (`src/components/ResumenTimacaView.tsx` · §6):** Pantalla principal con 5 KPIs (Costo Total TIMACA, Proyectos Externos, Proyectos Internos CAPEX, Mantenimiento OPEX Flota + Infraestructura y Gastos de Administración) leídos exclusivamente del servicio central con su etiqueta oficial (`Cerrado` / `Preliminar (uso interno)` / `Pendiente de carga`), evolución mensual apilable por clasificación, distribución por las 5 categorías con composición por proyectos, tabla resumen `Tipo de costos × [2025, Ajuste 2025, Ene…Mes, Total año]` (lámina 2) con línea `Ajuste` aparte (D13), Panel de Alertas integrado y doble clic al Explorador de Detalle.
+  - **Bloque 3 (`src/components/TableroEjecutivoExternosView.tsx` · §7.1):** Tablero Ejecutivo de Proyectos Externos con 6 KPIs (Materiales Directos, Servicios Directos, MOD, Horas Máquina, Costos Indirectos y Total Consolidado) filtrados por filtros globales y doble clic al Explorador; Total Consolidado con tabla dinámica `Proyecto × 5 categorías` ordenada de mayor a menor y doble clic por celda hacia el Explorador; evolución mensual, distribución del período, ranking y Top 80 % de proyectos, Top 80 % de voces de gasto (vía `getDetalleExplorador`), variaciones importantes D6 y botón `"Proyectos TIMACA"` (y acceso a ficha de proyecto) conservando los filtros globales.
+  - **Bloque 4 (`src/App.tsx`):** Integración mínima (lazy imports y separación de `resumen-timaca` y `dashboard` con navegación a `proyectos-timaca` vía `setProyectosSubTab('matriz')` / `setProyectosSubTab('cuentas') + setSelectedProyectoParaDetalle`), sin tocar la pestaña `"importar"`, `costosCentralService.ts`, `FiltrosGlobalesContext.tsx`, `ExploradorDetalle*.tsx`, `api/*` ni `src/data/*`. Preparado para consumir la marca `pendienteCarga` por categoría cuando se fusione la Etapa 2B.
+- Archivos: `src/components/PanelAlertasSigma.tsx`, `src/components/ResumenTimacaView.tsx`, `src/components/TableroEjecutivoExternosView.tsx`, `src/App.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir el Preview de Vercel de `etapa-3-resumen-tablero`; probar **Resumen TIMACA** (5 KPIs, evolución apilable, distribución, tabla lámina 2, Panel de alertas y doble clic al Explorador) y **Tablero Ejecutivo** (6 KPIs, doble clic en categorías y en celdas de la tabla dinámica Proyecto × Categoría, Top 80 % de proyectos y voces de gasto, botón `"Proyectos TIMACA"` y meses nov–dic 2026 como `"Pendiente de carga"`).
+- Diferencias vs. línea base: 0 diferencias (se consumen exclusivamente `getCostos()` y `getDetalleExplorador()` de la Etapa 2 sin modificar fórmulas ni cifras; ene–jun 2026 coincide con `datos_fuente/LINEA_BASE.md` §12 y jul–oct 2026 con `LINEA_BASE.md` §2 por D22).
+- Pendientes: push de la rama `etapa-3-resumen-tablero` desde PowerShell (por autenticación interactiva de Git en terminal), abrir PR hacia `reestructuracion-sigma` y conectar `sigma_preliminar_alertas` en `PanelAlertasSigma.tsx` cuando se fusione la Etapa 2B.
+
+## 2026-12-09 · Etapa 3 (revisión) · Jessica (con Claude)
+- Qué cambió: el Tablero Ejecutivo nuevo reemplazó al `DashboardView` anterior (Resumen General), que tenía accesos a Informe, Importar, Mano de Obra, Categorías, Meses y Semanas. Para no borrar funcionalidades (§1.1), se conserva completo en SIP · Uso interno → "Tablero anterior (Resumen General)" (pestaña `tablero-anterior`). Se fusionó `reestructuracion-sigma` (Etapa 4) en la rama de la Etapa 3.
+- Archivos: `src/App.tsx` (bloque `tablero-anterior`), `src/components/Sidebar.tsx` (entrada en SIP · Uso interno), `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: SIP · Uso interno → Tablero anterior (Resumen General).
+- Diferencias vs. línea base: ninguna; es la misma vista de antes.
+- Pendientes: conectar `sigma_preliminar_alertas` en el Panel de alertas cuando se fusione la Etapa 2B.
+
 ## 2026-12-09 · Etapa 6 · Daniela
 - Qué cambió:
   - **D24 en `DECISIONES.md`:** registrada la definición aprobada de CAPEX/OPEX (CAPEX incluye Activos Productivos; Mantto. Flota incluye MOD de equipos móviles; Total OPEX = Mantto. Flota + Mantto. Infraestructura; Gastos de Administración tiene su propia pantalla pero no entra en Total OPEX ni en el Total del mes del Resumen CAPEX/OPEX; evolutivo general con 3 series).
@@ -208,3 +227,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: iniciar sesión con Supabase Auth en el Preview de Vercel de `etapa-6-proyectos-internos`, cambiar al entorno **Proyectos Internos** y probar Resumen CAPEX/OPEX, CAPEX, Mantto. Flota (incl. Grúas y pestaña MOD), Infraestructura, Administración y `SIP · Uso interno → Internos (Suite anterior)`. Probar junio 2026 (cerrado), julio–octubre 2026 (`Preliminar (uso interno)`), noviembre–diciembre 2026 (`Pendiente de carga`) y doble clic en totales.
 - Diferencias vs. línea base: consume directamente `costosCentralService.ts` y `sigma_oficial_mod_hm` sin alterar fórmulas ni datos (0 diferencias respecto al servicio central; el detalle de HH/trabajadores de Flota desde julio 2026 queda pendiente de Etapa 2B).
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`). Completar detalle de MOD de Flota desde julio 2026 y agrupador nativo por `tipoEquipo` en Etapa 2B.
+
+## 2026-12-09 · Etapa 6 (revisión) · Jessica (con Claude)
+- Qué cambió:
+  - La suite anterior de Internos ahora navega dentro de sí misma: antes, al tocar CAPEX, Flota, Grúas, Infraestructura o Administración saltaba a las pantallas nuevas y sus secciones dejaban de verse. Se agregó un estado propio de sub-pestaña (`suiteAnteriorSubTab`) en `App.tsx`.
+  - "Tarifas ECO · MDO y HM" (`internos-mdo-tabla`) vuelve a abrir su pantalla de la suite anterior.
+  - Las flechas de variación en las vistas nuevas de Internos usaban una propiedad inexistente (`.sube`) y siempre salían hacia abajo; ahora usan `direccion` y no muestran flecha con 0 % (INFORME_INTERNOS_SPEC §3).
+  - Se fusionó `reestructuracion-sigma` (Etapas 3 y 4) en la rama de la Etapa 6.
+- Archivos: `src/App.tsx`, `src/components/Sidebar.tsx`, `src/components/internos/Internos{Resumen,Capex,Flota,Infra}View.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: SIP · Uso interno → Internos (Suite anterior) → recorrer sus pestañas; SIP · Uso interno → Tarifas ECO · MDO y HM; variaciones en Resumen CAPEX/OPEX.
+- Diferencias vs. línea base: ninguna en cifras.
+- Pendientes: integrar `internosModFlotaService.ts` al servicio central después de la Etapa 2B; fuente de MOD de Flota desde julio 2026.

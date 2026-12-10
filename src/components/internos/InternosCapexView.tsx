@@ -345,14 +345,10 @@ export const InternosCapexView: React.FC = () => {
                       {varInfo ? (
                         <span
                           className={`inline-flex items-center gap-0.5 font-bold ${
-                            varInfo.sube ? 'text-emerald-600' : 'text-rose-600'
+                            varInfo.direccion === 'sube' ? 'text-emerald-600' : 'text-rose-600'
                           }`}
                         >
-                          {varInfo.sube ? (
-                            <TrendingUp className="w-3 h-3" />
-                          ) : (
-                            <TrendingDown className="w-3 h-3" />
-                          )}
+                          {varInfo.direccion === 'sube' ? <TrendingUp className="w-3 h-3" /> : varInfo.direccion === 'baja' ? <TrendingDown className="w-3 h-3" /> : null}
                           <span>{varInfo.texto}</span>
                         </span>
                       ) : (
