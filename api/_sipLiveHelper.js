@@ -413,8 +413,10 @@ export async function syncLiveFromSip({
   const cuentasUrl = `${activeCandidate.tunnelUrl}/api/definiciones/cuentas-auxiliares`;
 
   const [salRes, compRes, ctaRes] = await Promise.all([
-    fetchWithRetry(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
-    fetchWithRetry(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(25000) }, 2),
+    // Meses grandes por túnel tardan más de 25 s. La señal de corte es una sola para todos los intentos,
+    // así que un reintento no sirve: un solo intento con 45 s (la función tiene 60 s en Vercel).
+    fetchWithRetry(salidasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(45000) }, 1),
+    fetchWithRetry(comprasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(45000) }, 1),
     fetchWithRetry(cuentasUrl, { headers: sipHeaders, signal: AbortSignal.timeout(15000) }, 1).catch(() => null)
   ]);
 
