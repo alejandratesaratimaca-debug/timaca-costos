@@ -1141,7 +1141,18 @@ export async function runPreliminarSync({
         const mesName = String(b.mes || '').toLowerCase().trim();
         const mesNum = MESES_ES.indexOf(mesName);
         if (mesNum >= 7) {
-          sipBatchesByMes.set(mesNum, b);
+          // Un mes grande puede venir en varios lotes (2026-septiembre y 2026-septiembre-p2): se suman.
+          const prev = sipBatchesByMes.get(mesNum);
+          if (!prev) {
+            sipBatchesByMes.set(mesNum, {
+              ...b,
+              master_items: Array.isArray(b.master_items) ? [...b.master_items] : [],
+              _firma: String(b.synced_at || ''),
+            });
+          } else {
+            if (Array.isArray(b.master_items)) prev.master_items.push(...b.master_items);
+            prev._firma = [prev._firma, String(b.synced_at || '')].sort().join('|');
+          }
         }
       }
 
@@ -1164,7 +1175,7 @@ export async function runPreliminarSync({
         } else {
           const vId = `sip-live-2026-${String(mes).padStart(2, '0')}`;
           const prev = existingMap.get(vId);
-          const sig = String(sipBatch.synced_at || '');
+          const sig = String(sipBatch._firma || sipBatch.synced_at || '');
           if (force || !prev || prev.fecha_modificacion !== sig) {
             const { items: sipItems, alerts: sipAlerts } = normalizeSipMasterItems(
               sipBatch.master_items,
