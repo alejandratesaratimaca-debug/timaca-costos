@@ -305,8 +305,8 @@ export async function syncLiveFromSip({
   proyectosMeta = [],
   requestedBy = 'Vercel En Vivo'
 }) {
-  const sipUser = process.env.SIP_USER || '';
-  const sipPass = process.env.SIP_PASS || '';
+  const sipUser = String(process.env.SIP_USER || '').trim();
+  const sipPass = String(process.env.SIP_PASS || '').replace(/^[\s\u00a0]+|[\s\u00a0]+$/g, '');
   if (!sipUser || !sipPass) {
     return {
       success: false,
@@ -388,7 +388,7 @@ export async function syncLiveFromSip({
     return {
       success: false,
       tunnelOffline: loginResp.status === 502 || loginResp.status === 530,
-      error: `Error autenticando en SIP vía túnel (HTTP ${loginResp.status}): ${loginText.slice(0, 120)}`
+      error: `Error autenticando en SIP vía túnel (HTTP ${loginResp.status}) con el usuario "${sipUser}": ${loginText.slice(0, 120)}`
     };
   }
 
