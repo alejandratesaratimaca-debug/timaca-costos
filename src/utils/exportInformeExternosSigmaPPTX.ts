@@ -64,6 +64,152 @@ function fmtKUsd(val: number): string {
   return `${fmtVE(k, k >= 10 ? 0 : 1)}k USD`;
 }
 
+// ----------------------------------------------------------------------------
+// Ajuste al tamaño de la lámina: anchos de columna según contenido, letra que baja
+// si hace falta y estimación de alto para que nada se salga de la lámina.
+// ----------------------------------------------------------------------------
+const MARGEN_CELDA: [number, number, number, number] = [0.03, 0.05, 0.03, 0.05];
+const LIMITE_INFERIOR_LAMINA = 7.25;
+
+/** Ancho aproximado (pulgadas) de un texto en una letra angosta tipo Aptos Narrow. */
+function anchoTextoPulg(texto: string, fontSize: number, bold = false, factorFuente = 1): number {
+  let em = 0;
+  for (const c of texto) {
+    if (/[MWmw%]/.test(c)) em += 0.78;
+    else if (/[A-ZÁÉÍÓÚÑ]/.test(c)) em += 0.58;
+    else if (/[0-9$]/.test(c)) em += 0.5;
+    else if (/[.,:;'|!il\s()]/.test(c)) em += 0.27;
+    else em += 0.47;
+  }
+  return ((em * fontSize) / 72) * (bold ? 1.07 : 1) * factorFuente;
+}
+
+/** Líneas que ocupa un texto en un ancho dado (corta por palabras, como PowerPoint). */
+function lineasTexto(texto: string, anchoDisponible: number, fontSize: number, bold = false, factorFuente = 1): number {
+  let total = 0;
+  for (const parrafo of String(texto || '').split('\n')) {
+    let lineas = 1;
+    let actual = 0;
+    const espacio = anchoTextoPulg(' ', fontSize, bold, factorFuente);
+    for (const palabra of parrafo.split(/\s+/).filter(Boolean)) {
+      const wPal = anchoTextoPulg(palabra, fontSize, bold, factorFuente);
+      if (actual > 0 && actual + espacio + wPal > anchoDisponible) {
+        lineas++;
+        actual = wPal;
+      } else {
+        actual += (actual > 0 ? espacio : 0) + wPal;
+      }
+      if (wPal > anchoDisponible) lineas += Math.floor(wPal / Math.max(anchoDisponible, 0.05));
+    }
+    total += lineas;
+  }
+  return Math.max(1, total);
+}
+
+interface OpcionesTablaAjustada {
+  /** Anchos fijos por índice de columna (por ejemplo, la columna del mini evolutivo). */
+  fijas?: Record<number, number>;
+  /** Borde inferior máximo (pulgadas) que puede ocupar la tabla. */
+  maxY?: number;
+  /** Letra mínima permitida. */
+  fontMin?: number;
+}
+
+function celdasDeFila(fila: any[]): Array<{ texto: string; bold: boolean; align: string; colspan: number }> {
+  return fila.map((c: any) => {
+    const op = (c && c.options) || {};
+    return {
+      texto: typeof c === 'string' ? c : String(c?.text ?? ''),
+      bold: Boolean(op.bold),
+      align: op.align || 'left',
+      colspan: Number(op.colspan) || 1,
+    };
+  });
+}
+
+function calcularDisenoTabla(filas: any[][], w: number, fontSize: number, rowH: number, fijas: Record<number, number>) {
+  const nCols = Math.max(...filas.map((f) => celdasDeFila(f).reduce((a, c) => a + c.colspan, 0)));
+  const necesidad = new Array(nCols).fill(0.3);
+  const esTexto = new Array(nCols).fill(false);
+  for (const fila of filas) {
+    let ci = 0;
+    for (const c of celdasDeFila(fila)) {
+      if (c.colspan === 1) {
+        const ancho = anchoTextoPulg(c.texto, fontSize, c.bold) + MARGEN_CELDA[1] + MARGEN_CELDA[3] + 0.04;
+        necesidad[ci] = Math.max(necesidad[ci], ancho);
+        if (c.align === 'left' && c.texto.length > 12) esTexto[ci] = true;
+      }
+      ci += c.colspan;
+    }
+  }
+  for (const [k, v] of Object.entries(fijas)) necesidad[Number(k)] = v;
+  const libres = necesidad.map((_, i) => fijas[i] === undefined);
+  let anchos = necesidad.slice();
+  const suma = anchos.reduce((a, b) => a + b, 0);
+  if (suma <= w) {
+    // Sobra espacio: se reparte entre las columnas no fijas, más a las de texto.
+    const extra = w - suma;
+    const pesos = anchos.map((a, i) => (libres[i] ? (esTexto[i] ? a * 2 : a) : 0));
+    const sumaPesos = pesos.reduce((a, b) => a + b, 0) || 1;
+    anchos = anchos.map((a, i) => a + (extra * pesos[i]) / sumaPesos);
+  } else {
+    // Falta espacio: se angostan las columnas de texto (pasan a 2 líneas) hasta un mínimo.
+    let deficit = suma - w;
+    const MIN_TEXTO = 1.1;
+    const recortables = anchos.map((a, i) => (libres[i] && esTexto[i] ? Math.max(0, a - MIN_TEXTO) : 0));
+    const totalRecortable = recortables.reduce((a, b) => a + b, 0);
+    if (totalRecortable > 0) {
+      const factor = Math.min(1, deficit / totalRecortable);
+      anchos = anchos.map((a, i) => a - recortables[i] * factor);
+      deficit -= totalRecortable * factor;
+    }
+    if (deficit > 0.001) return null; // ni así cabe: hay que bajar la letra
+  }
+  // Alto estimado
+  let alto = 0;
+  for (const fila of filas) {
+    let ci = 0;
+    let lineasMax = 1;
+    for (const c of celdasDeFila(fila)) {
+      const anchoCelda = anchos.slice(ci, ci + c.colspan).reduce((a, b) => a + b, 0);
+      const disponible = Math.max(0.1, anchoCelda - MARGEN_CELDA[1] - MARGEN_CELDA[3]);
+      lineasMax = Math.max(lineasMax, lineasTexto(c.texto, disponible, fontSize, c.bold));
+      ci += c.colspan;
+    }
+    alto += Math.max(rowH, (lineasMax * fontSize * 1.2) / 72 + MARGEN_CELDA[0] + MARGEN_CELDA[2]);
+  }
+  return { anchos, alto };
+}
+
+/**
+ * Agrega una tabla que respeta el tamaño de la lámina: calcula el ancho de cada columna
+ * según su contenido y, si no cabe a lo ancho o a lo alto, baja la letra hasta `fontMin`.
+ * Devuelve el alto estimado y si cupo completa.
+ */
+function addTablaAjustada(slide: any, filas: any[][], opts: any, extra: OpcionesTablaAjustada = {}) {
+  const fijas = extra.fijas || {};
+  const maxY = extra.maxY ?? LIMITE_INFERIOR_LAMINA;
+  const fontMin = extra.fontMin ?? 7.5;
+  const rowH = Number(opts.rowH) || 0.25;
+  let fontSize = Number(opts.fontSize) || 10;
+  let diseno = calcularDisenoTabla(filas, opts.w, fontSize, rowH, fijas);
+  while ((diseno === null || opts.y + diseno.alto > maxY) && fontSize - 0.5 >= fontMin) {
+    fontSize -= 0.5;
+    diseno = calcularDisenoTabla(filas, opts.w, fontSize, rowH, fijas);
+  }
+  if (diseno === null) {
+    const n = Math.max(...filas.map((f) => celdasDeFila(f).reduce((a, c) => a + c.colspan, 0)));
+    diseno = { anchos: new Array(n).fill(opts.w / n), alto: filas.length * rowH };
+  }
+  slide.addTable(filas, { ...opts, fontSize, colW: diseno.anchos, margin: MARGEN_CELDA });
+  return { alto: diseno.alto, cabe: opts.y + diseno.alto <= maxY, anchos: diseno.anchos, fontSize };
+}
+
+/** Cuántas filas (contando encabezado y pies) caben desde `y` hasta `maxY`. */
+function filasQueCaben(y: number, maxY: number, rowH: number): number {
+  return Math.max(1, Math.floor((maxY - y) / rowH));
+}
+
 async function fetchImageAsDataUri(url: string): Promise<string | null> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
   try {
@@ -196,12 +342,16 @@ function addCommentBox(
     rectRadius: 0.08,
   });
   const contenido = texto?.trim() ? texto.trim() : INFORMACION_NO_DISPONIBLE;
+  // La letra baja de 14 hasta 9 pt para que el comentario quepa en su recuadro.
+  const textoCompleto = concepto ? `${concepto}: ${contenido}` : contenido;
+  let fs = 14;
+  while (fs > 9 && (lineasTexto(textoCompleto, w - 0.44, fs, false, 1.12) * fs * 1.2) / 72 > h - 0.22) fs -= 0.5;
   const runs = concepto
     ? [
-        { text: `${concepto}: `, options: { bold: true, italic: true, fontFace: FONT_BODY, fontSize: 14, color: COLOR_BLACK } },
-        { text: contenido, options: { bold: false, italic: true, fontFace: FONT_BODY, fontSize: 14, color: COLOR_BLACK } },
+        { text: `${concepto}: `, options: { bold: true, italic: true, fontFace: FONT_BODY, fontSize: fs, color: COLOR_BLACK } },
+        { text: contenido, options: { bold: false, italic: true, fontFace: FONT_BODY, fontSize: fs, color: COLOR_BLACK } },
       ]
-    : [{ text: contenido, options: { bold: false, italic: true, fontFace: FONT_BODY, fontSize: 14, color: COLOR_BLACK } }];
+    : [{ text: contenido, options: { bold: false, italic: true, fontFace: FONT_BODY, fontSize: fs, color: COLOR_BLACK } }];
   slide.addText(runs, {
     x: x + 0.12,
     y: y + 0.06,
@@ -597,7 +747,7 @@ export async function generateInformeExternosPPTX(
       { text: fmtVE(model.lamina2.totalGeneralAnioUsd), options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ];
 
-    slide.addTable([headerRow, ...bodyRows, rowAjuste, rowTotal], {
+    addTablaAjustada(slide, [headerRow, ...bodyRows, rowAjuste, rowTotal], {
       x: 0.3,
       y: 4.25,
       w: 12.733,
@@ -605,7 +755,7 @@ export async function generateInformeExternosPPTX(
       fontSize: 10,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.3,
-    });
+    }, { maxY: 7.25 });
   }
 
   // ============================================================================
@@ -782,7 +932,7 @@ export async function generateInformeExternosPPTX(
       { text: '100,0 %', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ];
 
-    slide.addTable([topHeader, ...topRows, topTotalRow], {
+    addTablaAjustada(slide, [topHeader, ...topRows, topTotalRow], {
       x: 0.3,
       y: 4.3,
       w: 12.733,
@@ -790,7 +940,7 @@ export async function generateInformeExternosPPTX(
       fontSize: 9.5,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.27,
-    });
+    }, { maxY: 7.25 });
   }
 
   // ============================================================================
@@ -859,19 +1009,19 @@ export async function generateInformeExternosPPTX(
             ],
           ];
 
-    slide.addTable([proyVarHeader, ...proyVarRows], {
+    addTablaAjustada(slide, [proyVarHeader, ...proyVarRows], {
       x: 0.3,
       y: 1.18,
       w: 12.733,
       fontFace: FONT_TABLE,
       fontSize: 10,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
-      rowH: 0.34,
-    });
+      rowH: 0.32,
+    }, { maxY: 3.1, fijas: { [proyVarHeader.length - 1]: 1.083 } });
 
     // Mini evolutivos en la última columna de proyectos
     proysVar.forEach((p, idx) => {
-      addMiniSparkline(slide, pptx, 11.95, 1.54 + idx * 0.34, 1.0, 0.28, p.miniSerie);
+      addMiniSparkline(slide, pptx, 0.3 + 12.733 - 1.083 + 0.04, 1.18 + 0.32 * (idx + 1) + 0.03, 1.0, 0.26, p.miniSerie);
     });
 
     addCommentBox(
@@ -936,7 +1086,7 @@ export async function generateInformeExternosPPTX(
             ],
           ];
 
-    slide.addTable([vozHeader, ...vozRows], {
+    addTablaAjustada(slide, [vozHeader, ...vozRows], {
       x: 0.3,
       y: 4.2,
       w: 12.733,
@@ -944,7 +1094,7 @@ export async function generateInformeExternosPPTX(
       fontSize: 10,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.28,
-    });
+    }, { maxY: 6.53 });
 
     addCommentBox(
       slide,
@@ -962,7 +1112,7 @@ export async function generateInformeExternosPPTX(
   // ============================================================================
   {
     const filas = model.lamina5.filas;
-    const MAX_FILAS_POR_SLIDE = 24;
+    const MAX_FILAS_POR_SLIDE = 20;
     const chunks: typeof filas[] = [];
     for (let i = 0; i < Math.max(1, filas.length); i += MAX_FILAS_POR_SLIDE) {
       chunks.push(filas.slice(i, i + MAX_FILAS_POR_SLIDE));
@@ -1039,7 +1189,7 @@ export async function generateInformeExternosPPTX(
           ]
         : [];
 
-      slide.addTable([header, ...rows, ...footerRows], {
+      addTablaAjustada(slide, [header, ...rows, ...footerRows], {
         x: 0.3,
         y: 0.85,
         w: 12.733,
@@ -1047,7 +1197,7 @@ export async function generateInformeExternosPPTX(
         fontSize: 9.5,
         border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
         rowH: 0.21,
-      });
+      }, { maxY: 7.0 });
 
       slide.addText(
         'Sombreados en gris aquellos proyectos que ya están culminados pero tuvieron imputación por normalización · Se considera el acumulado de proyectos que iniciaron en 2024.',
@@ -1117,7 +1267,7 @@ export async function generateInformeExternosPPTX(
       ];
     });
 
-    slide.addTable([matHeader, ...matRows], {
+    addTablaAjustada(slide, [matHeader, ...matRows], {
       x: 0.3,
       y: 0.85,
       w: 7.45,
@@ -1125,7 +1275,7 @@ export async function generateInformeExternosPPTX(
       fontSize: 9.5,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.27,
-    });
+    }, { maxY: 3.4 });
 
     // Bloque Detalle (ítems principales por voz en k USD)
     slide.addText('Detalle (principales ítems en k USD)', {
@@ -1217,7 +1367,7 @@ export async function generateInformeExternosPPTX(
       { text: '', options: { fill: { color: COLOR_NAVY } } },
     ]);
 
-    slide.addTable([acumHeader, ...acumRows], {
+    addTablaAjustada(slide, [acumHeader, ...acumRows], {
       x: 7.95,
       y: 1.18,
       w: 5.08,
@@ -1225,10 +1375,10 @@ export async function generateInformeExternosPPTX(
       fontSize: 9,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.28,
-    });
+    }, { maxY: 7.25, fijas: { 3: 0.9 } });
 
     model.lamina6.top10VocesAcumuladas.forEach((v, idx) => {
-      addMiniSparkline(slide, pptx, 12.18, 1.49 + idx * 0.28, 0.8, 0.22, v.miniSerie);
+      addMiniSparkline(slide, pptx, 7.95 + 5.08 - 0.9 + 0.05, 1.18 + 0.28 * (idx + 1) + 0.03, 0.8, 0.22, v.miniSerie);
     });
   }
 
@@ -1308,7 +1458,7 @@ export async function generateInformeExternosPPTX(
         { text: fmtVE(pd.totalGeneralAnioUsd), options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
       ];
 
-      slide.addTable([header, ...rows, totRow], {
+      addTablaAjustada(slide, [header, ...rows, totRow], {
         x: 0.3,
         y: 4.02,
         w: 12.733,
@@ -1316,7 +1466,7 @@ export async function generateInformeExternosPPTX(
         fontSize: 9.5,
         border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
         rowH: 0.28,
-      });
+      }, { maxY: 6.4 });
 
       addCommentBox(
         slide,
@@ -1378,7 +1528,7 @@ export async function generateInformeExternosPPTX(
         { text: fmtVE(pd.serviciosDirectos.totalGeneralUsd), options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
       ];
 
-      slide.addTable([header, ...rows, totRow], {
+      addTablaAjustada(slide, [header, ...rows, totRow], {
         x: 0.3,
         y: 0.85,
         w: 12.733,
@@ -1386,7 +1536,7 @@ export async function generateInformeExternosPPTX(
         fontSize: 9.5,
         border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
         rowH: 0.27,
-      });
+      }, { maxY: 4.25 });
 
       addLineChart(slide, pptx, {
         x: 0.3,
@@ -1457,7 +1607,7 @@ export async function generateInformeExternosPPTX(
               ],
             ];
 
-      slide.addTable([hmHeader, ...eqRows], {
+      addTablaAjustada(slide, [hmHeader, ...eqRows], {
         x: 0.3,
         y: 1.18,
         w: 6.4,
@@ -1465,7 +1615,7 @@ export async function generateInformeExternosPPTX(
         fontSize: 9,
         border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
         rowH: 0.25,
-      });
+      }, { maxY: 5.77 });
 
       // Distribución Mensual – Tipo de Equipos
       slide.addText('Distribución Mensual – Tipo de Equipos', {
@@ -1510,7 +1660,7 @@ export async function generateInformeExternosPPTX(
               ],
             ];
 
-      slide.addTable([tipoHeader, ...tipoRows], {
+      addTablaAjustada(slide, [tipoHeader, ...tipoRows], {
         x: 6.9,
         y: 1.18,
         w: 6.13,
@@ -1518,7 +1668,7 @@ export async function generateInformeExternosPPTX(
         fontSize: 9,
         border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
         rowH: 0.25,
-      });
+      }, { maxY: 3.35 });
 
       addLineChart(slide, pptx, {
         x: 6.9,
@@ -1608,7 +1758,7 @@ export async function generateInformeExternosPPTX(
             ],
           ];
 
-    slide.addTable([rubHeader, ...rubRows], {
+    addTablaAjustada(slide, [rubHeader, ...rubRows], {
       x: 0.3,
       y: 1.15,
       w: 12.733,
@@ -1616,7 +1766,7 @@ export async function generateInformeExternosPPTX(
       fontSize: 8.5,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.21,
-    });
+    }, { maxY: 4.73 });
 
     // Tabla de prorrateo
     slide.addText('Prorrateo por Proyecto (base MOD)', {
@@ -1654,7 +1804,7 @@ export async function generateInformeExternosPPTX(
       { text: fmtVE(model.laminaIndirectos.totalProrrateoUsd), options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ]);
 
-    slide.addTable([proHeader, ...proRows], {
+    addTablaAjustada(slide, [proHeader, ...proRows], {
       x: 0.3,
       y: 5.08,
       w: 6.2,
@@ -1662,7 +1812,7 @@ export async function generateInformeExternosPPTX(
       fontSize: 9,
       border: { type: 'solid', pt: 0.5, color: COLOR_BORDER },
       rowH: 0.24,
-    });
+    }, { maxY: 7.25 });
 
     // Excepción §10.2: Costos Indirectos, línea suavizada con marcadores
     addLineChart(slide, pptx, {

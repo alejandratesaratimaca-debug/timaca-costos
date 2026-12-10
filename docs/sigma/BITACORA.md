@@ -469,3 +469,9 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/services/costosCentralService.ts, docs/sigma/DECISIONES.md.
 - Diferencias vs. línea base: noviembre pasa de "Pendiente de carga" a la suma de los vales del SIP.
 - Pendientes: cargar la presentación de cierre de noviembre cuando exista.
+
+### 2026-12-10 — Informe Externos: todo dentro de la lámina
+- Qué se hizo: las tablas del PPT calculan el ancho de cada columna según su contenido (la columna de proyecto ya no mide lo mismo que una de números), bajan la letra si no caben y la tabla de despachos pasa a otra lámina desde 20 filas. Los comentarios bajan de 14 a 9 pt si no caben en su recuadro. Todos los proyectos usan nombre corto (catálogo ampliado y recorte automático para los que no están).
+- Archivos: src/utils/exportInformeExternosSigmaPPTX.ts, src/context/FiltrosGlobalesContext.tsx, src/services/informeExternosDataService.ts, src/services/informeInternosDataService.ts.
+- Diferencias vs. línea base: ninguna en cifras; solo presentación.
+- Pendientes: ninguno.

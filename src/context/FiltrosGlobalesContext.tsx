@@ -60,7 +60,44 @@ export const NOMBRES_CORTOS_CUENTAS: Record<string, string> = {
   'TTE-C-0706': 'Línea 1 Pellas',
   'TTE-C-0671': 'Línea 2 PMH',
   'TTE-C-0694': 'Caldera – Briquetas',
+  'TTE-C-0653': 'Rueda DRAVO PA-9020',
+  'TTE-C-0668': 'Fase 2 Briquetas',
+  'TTE-C-0656': 'Bandas Transportadoras PMH',
+  'TTE-C-0678': 'Pila HA y HB PMH',
+  'TTE-C-0680': 'Mantenimiento BG II',
+  'TTE-C-0655': 'Interconexión Tolva PMH',
+  'TTE-C-0640': 'Parrilla Móvil Pellas',
+  'TTE-C-0670': 'Mantto. Briqueteras',
+  'TTE-C-0669': 'Mantto. Dravo / Shiploader',
+  'TTE-C-0676': 'Segunda Línea Pellas',
+  'TTE-C-0697': 'Generador Briquetas',
+  'TTE-C-0663': 'Etapa III Boca Grande 2',
+  'TTE-C-0684': 'Gamelas FMO-PMH',
+  'TTE-C-0642': 'Cargador de Barcos FMO',
+  'TTE-C-0711': 'Retiro Módulos TH4 PMH',
+  'TTE-C-0654': 'Proyecto 5B JD-9021',
+  'TTE-C-0641': 'Briqueteadoras HIB',
+  'TTE-C-0720': 'Oficinas IMPSA Macagua I',
 };
+
+/**
+ * Nombre corto para tablas y títulos: usa el catálogo y, si la cuenta no está,
+ * quita paréntesis y sufijos y corta en una palabra completa (máx. ~30 caracteres).
+ */
+export function acortarNombreProyecto(cuentaAux: string, nombreLargo?: string | null): string {
+  if (NOMBRES_CORTOS_CUENTAS[cuentaAux]) return NOMBRES_CORTOS_CUENTAS[cuentaAux];
+  let n = String(nombreLargo || '').trim();
+  if (!n) return cuentaAux;
+  n = n.replace(/\([^)]*\)/g, ' ').split(/[,;]/)[0].replace(/\s+/g, ' ').trim();
+  if (n.length <= 30) return n;
+  const palabras = n.split(' ');
+  let corto = '';
+  for (const p of palabras) {
+    if ((corto + ' ' + p).trim().length > 28) break;
+    corto = (corto + ' ' + p).trim();
+  }
+  return `${corto || n.slice(0, 28)}…`;
+}
 
 /**
  * Regla D11 / D14:
