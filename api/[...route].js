@@ -533,6 +533,7 @@ export default async function handler(req, res) {
         force: Boolean(bodyObj.force || query.force === '1'),
         maxFiles: Number(bodyObj.maxFiles || query.maxFiles || 12),
         fileMetadata: bodyObj.fileMetadata && typeof bodyObj.fileMetadata === 'object' ? bodyObj.fileMetadata : {},
+        offset: Number(bodyObj.offset || 0),
       });
       return res.status(result.status || 200).json(result);
     }

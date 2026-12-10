@@ -159,8 +159,9 @@ export const ImportacionesSincronizacionView: React.FC<ImportacionesSincronizaci
       let round = 0;
       let totalProc = 0;
       let totalSkip = 0;
+      let offset = 0;
 
-      while (hasMore && round < 15) {
+      while (hasMore && round < 40) {
         round += 1;
         setSyncProgress(`Sincronizando lote ${round} desde Drive y SIP en vivo...`);
         const res = await fetch('/api/preliminar/sync', {
@@ -169,7 +170,7 @@ export const ImportacionesSincronizacionView: React.FC<ImportacionesSincronizaci
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ maxFiles: 12, force: force && round === 1 }),
+          body: JSON.stringify({ maxFiles: 12, force, offset }),
         });
 
         const payload = await res.json().catch(() => ({}));
@@ -180,10 +181,12 @@ export const ImportacionesSincronizacionView: React.FC<ImportacionesSincronizaci
         totalProc += Number(payload.processed || 0);
         totalSkip += Number(payload.skipped || 0);
         hasMore = Boolean(payload.hasMore);
+        offset = Number(payload.nextOffset ?? offset);
+        const totalArch = Number(payload.totalArchivos || 0);
 
         setSyncProgress(
           hasMore
-            ? `Lote ${round} completado (${totalProc} archivos procesados, ${payload.remaining} pendientes)...`
+            ? `Lote ${round}: revisados ${offset} de ${totalArch} archivos (${totalProc} cargados o actualizados, ${totalSkip} sin cambios). Continúa solo...`
             : `Sincronización completada: ${totalProc} archivos procesados, ${totalSkip} sin cambios, ${payload.alertsCount || 0} alertas.`
         );
       }

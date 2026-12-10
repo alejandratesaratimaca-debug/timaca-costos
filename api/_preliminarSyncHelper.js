@@ -725,13 +725,25 @@ export function normalizeSipMasterItems(masterItems, driveFileId, fuenteLabel, c
 /**
  * Ejecuta una pasada de sincronización incremental (Drive + SIP en vivo).
  */
+/** Separa la firma guardada "fechaISO|hash". Valores antiguos sin "|" se toman como fecha. */
+function leerFirma(valor) {
+  const v = String(valor || '');
+  const i = v.indexOf('|');
+  if (i === -1) return { iso: v, sha: '' };
+  return { iso: v.slice(0, i), sha: v.slice(i + 1) };
+}
+
 export async function runPreliminarSync({
   origen = 'manual_ui',
   usuario = 'SIGMA',
   force = false,
   maxFiles = 12,
   fileMetadata = {},
+  offset = 0,
 } = {}) {
+  const inicioMs = Date.now();
+  const MAX_REVISADOS_POR_LLAMADA = 24;
+  const PRESUPUESTO_MS = 40000;
   if (!getServiceKey()) {
     return {
       ok: false,
@@ -787,31 +799,47 @@ export async function runPreliminarSync({
       }
       const prev = existingMap.get(f.id);
       const remoteMod = fileMetadata[f.id] ? String(fileMetadata[f.id]) : null;
-      if (!force && prev && remoteMod && prev.fecha_modificacion === remoteMod) {
+      if (!force && prev && remoteMod && leerFirma(prev.fecha_modificacion).iso === remoteMod) {
         skipped.push(f);
       } else {
         toProcess.push(f);
       }
     }
 
-    const batch = toProcess.slice(0, Math.max(1, Number(maxFiles) || 12));
-    const remainingDrive = Math.max(0, toProcess.length - batch.length);
+    // Orden estable para poder avanzar por partes (offset) entre llamadas del botón
+    toProcess.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const desde = Math.min(Math.max(0, Number(offset) || 0), toProcess.length);
+    const limiteProcesar = Math.max(1, Number(maxFiles) || 12);
+    let revisados = 0;
 
     let processedCount = 0;
     let totalFilasCargadas = 0;
     const newAlerts = [];
 
     // 3. Procesar lote de MOD y Horas Máquina
-    for (const f of batch) {
+    for (let i = desde; i < toProcess.length; i += 1) {
+      if (processedCount >= limiteProcesar) break;
+      if (revisados >= MAX_REVISADOS_POR_LLAMADA) break;
+      if (revisados > 0 && Date.now() - inicioMs > PRESUPUESTO_MS) break;
+      const f = toProcess[i];
+      revisados += 1;
+      const remoteIso = fileMetadata[f.id] ? String(fileMetadata[f.id]) : '';
+      const prev = existingMap.get(f.id);
+      const prevFirma = leerFirma(prev?.fecha_modificacion);
       try {
-        const { buf, etag, lastModified, wb } = await downloadDriveBuffer(f);
+        const { buf, wb } = await downloadDriveBuffer(f);
         const sha = createHash('sha256').update(buf).digest('hex').slice(0, 16);
-        const sig = fileMetadata[f.id]
-          ? String(fileMetadata[f.id])
-          : (etag || lastModified || sha);
+        // Firma = "fechaISO|hashContenido". El Apps Script compara la fecha; el botón compara el contenido.
+        const sig = `${remoteIso || prevFirma.iso || ''}|${sha}`;
 
-        const prev = existingMap.get(f.id);
-        if (!force && prev && prev.fecha_modificacion === sig) {
+        if (!force && prev && prev.estado !== 'error' && prevFirma.sha === sha) {
+          if (remoteIso && prevFirma.iso !== remoteIso) {
+            await supaFetch(`sigma_preliminar_archivos?drive_file_id=eq.${encodeURIComponent(f.id)}`, {
+              method: 'PATCH',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify({ fecha_modificacion: sig }),
+            });
+          }
           skipped.push(f);
           continue;
         }
@@ -890,6 +918,7 @@ export async function runPreliminarSync({
             categoria: f.categoria,
             carpeta: f.carpeta,
             nombre: f.name,
+            fecha_modificacion: `${remoteIso}|error`,
             estado: 'error',
             alertas: [errAlert.mensaje],
             ultima_carga_id: cargaId,
@@ -900,6 +929,9 @@ export async function runPreliminarSync({
         newAlerts.push(errAlert);
       }
     }
+
+    const nextOffset = desde + revisados;
+    const remainingDrive = Math.max(0, toProcess.length - nextOffset);
 
     // 4. Cuando ya no quedan archivos de MOD/HM pendientes, procesar Indirectos (D18) + SIP en vivo + alertas globales
     if (remainingDrive === 0) {
@@ -912,6 +944,7 @@ export async function runPreliminarSync({
       }
 
       for (const f of indirectosQueue) {
+        try {
         const { buf, etag, lastModified, wb } = await downloadDriveBuffer(f);
         const sha = createHash('sha256').update(buf).digest('hex').slice(0, 16);
         const sig = fileMetadata[f.id] ? String(fileMetadata[f.id]) : (etag || lastModified || sha);
@@ -944,6 +977,19 @@ export async function runPreliminarSync({
         }
         processedCount += 1;
         totalFilasCargadas += indItems.length;
+        } catch (err) {
+          const errAlert = {
+            carga_id: cargaId,
+            drive_file_id: null,
+            categoria: 'Costos Indirectos',
+            tipo_alerta: 'error_archivo',
+            severidad: 'error',
+            mensaje: `Error leyendo ${f.name}: ${err?.message || 'desconocido'}`,
+            detalle: { file: f.name, drive_file_id: f.id },
+          };
+          await insertInChunks('sigma_preliminar_alertas', [errAlert]).catch(() => {});
+          newAlerts.push(errAlert);
+        }
       }
 
       // 4b. Materiales y Servicios desde SIP en vivo (costos_sip_live_batches)
@@ -1126,6 +1172,8 @@ export async function runPreliminarSync({
       cargaId,
       hasMore: remainingDrive > 0,
       remaining: remainingDrive,
+      nextOffset,
+      totalArchivos: toProcess.length,
       processed: processedCount,
       skipped: skipped.length,
       filasCargadas: totalFilasCargadas,
