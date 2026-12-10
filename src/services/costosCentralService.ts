@@ -91,6 +91,8 @@ export interface ResumenProyectoPeriodo {
   totalConAjusteUsd: number;
   porcentaje: number;
   porMes: Record<number, number>;
+  /** Parte de porMes que es Normalización (línea Ajuste D13), por mes */
+  ajustePorMes?: Record<number, number>;
   porCategoria: Record<CategoriaOficial, number>;
 }
 
@@ -1095,12 +1097,14 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
         totalConAjusteUsd: 0,
         porcentaje: 0,
         porMes: {},
+        ajustePorMes: {},
         porCategoria: emptyCatRecord(),
       };
       projMap.set(cta, p);
     }
     if (esAjusteNorm) {
       p.ajusteUsd += monto;
+      p.ajustePorMes![mes] = (p.ajustePorMes![mes] || 0) + monto;
     } else {
       p.totalMesUsd += monto;
       p.porCategoria[cat] += monto;
@@ -1733,9 +1737,66 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
       }
     }
 
+    // D31: desde noviembre, Materiales y Servicios de Externos salen de los vales del SIP en vivo
+    // (`sigma_preliminar_items`), igual que en getCostos, para que el detalle sume lo mismo que los totales.
+    const mesesD31 = new Set<number>();
+    const incluyeExtD31 = !clasifs || clasifs.includes('Externo');
+    if (
+      !cargadosDesdePrelimDrive &&
+      filtros.anio === 2026 &&
+      incluyeExtD31 &&
+      (categoria === 'Materiales Directos' || categoria === 'Servicios Directos') &&
+      mesesPrelim.some((m) => m >= 11)
+    ) {
+      for (const m of mesesPrelim) if (m >= 11) mesesD31.add(m);
+      if (conSesion) {
+        const itemRows = await cargarPreliminarItemsAnio(filtros.anio);
+        for (const r of itemRows) {
+          if (
+            r.categoria !== categoria ||
+            !mesesD31.has(r.mes) ||
+            r.clasificacion !== 'Externo' ||
+            (proyectosSet && !proyectosSet.has(r.cuenta_aux))
+          )
+            continue;
+          if (!incluirAjustes && r.tipo_linea === 'Ajuste') continue;
+          registros.push({
+            id: `PRE-IT-${r.id}`,
+            fecha: r.fecha,
+            mes: r.mes,
+            documento: r.vale || r.pedido || r.codigo_equipo || 'SIP',
+            pedido: r.pedido,
+            cuentaAux: r.cuenta_aux,
+            proyectoNombre: getNombreProyecto(r.cuenta_aux),
+            categoria: r.categoria,
+            vozGasto: (r.voz_gasto || r.categoria).trim(),
+            codigo: r.codigo,
+            descripcion: (r.descripcion || r.equipo || r.categoria).trim(),
+            unidad: r.unidad,
+            cantidad: r.cantidad,
+            precioUnitarioUsd: r.precio_usd,
+            totalUsd: r.total_usd,
+            tipoLinea: r.tipo_linea,
+            origen: r.fuente,
+            motivo: null,
+            semana: null,
+            equipo: r.equipo,
+            tipoEquipo: r.tipo_equipo,
+          });
+        }
+      }
+    }
+
     if (!cargadosDesdePrelimDrive && filtros.anio === 2026) {
+      const clasifsSinExt = (clasifs ?? ['Externo', ...CLASIFS_NO_EXTERNO]).filter((c) => c !== 'Externo');
       const prelimPorMes = await Promise.all(
-        mesesPrelim.map((m) => obtenerRegistrosPreliminaresMes(m, clasifs, proyectosSet))
+        mesesPrelim.map((m) =>
+          mesesD31.has(m)
+            ? clasifsSinExt.length > 0
+              ? obtenerRegistrosPreliminaresMes(m, clasifsSinExt, proyectosSet)
+              : Promise.resolve([] as ExploradorRegistroFuente[])
+            : obtenerRegistrosPreliminaresMes(m, clasifs, proyectosSet)
+        )
       );
       for (const lista of prelimPorMes) {
         for (const r of lista) {

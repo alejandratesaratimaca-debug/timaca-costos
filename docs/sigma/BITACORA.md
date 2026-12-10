@@ -481,3 +481,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/data/presupuestosOficiales.ts, docs/sigma/BITACORA.md.
 - Diferencias vs. línea base: el presupuesto total de Proyectos Externos y el % de consumo total cambian; los acumulados no cambian.
 - Pendientes: revisión al centavo del Informe Externos de noviembre (diferencias reportadas a Jessica).
+
+### 2026-12-10 — Informe Externos y Explorador: todo cuadra con el servicio central · Jessica (con Claude)
+- Qué se hizo:
+  - Explorador de Detalle: desde noviembre, Materiales y Servicios de Externos salen de los vales del SIP en vivo (`sigma_preliminar_items`), igual que los totales (D31). Antes el detalle tomaba otra fuente y no sumaba lo mismo que la pantalla.
+  - Informe Externos, lámina 2: nueva línea "Otras clasificaciones (Socio y otros)" y Total General = Total mes + Ajuste (D13), igual que Resumen TIMACA.
+  - Lámina 3: proyectos sin Normalización + línea "Ajuste (Normalizaciones)" + Total (igual al Total consolidado del Tablero); "Otros" incluye el 2025 de proyectos sin gasto en el año; máximo 7 proyectos + Otros para que no se corten filas.
+  - Láminas de proyecto: KPI "Acumulado histórico" (mismo cálculo que Proyectos TIMACA), línea Ajuste, y Servicios / Horas Máquina / Indirectos / Materiales cuadran exacto con el total oficial; si una fuente de detalle trae más o menos, la diferencia sale en una línea "Diferencia contra el total oficial…" (no se esconde).
+  - Tablas largas: las filas que no caben se suman en "Otros" (antes se cortaban y faltaban montos). Totales agregados en Indirectos y Horas Máquina por tipo.
+- Archivos: src/services/costosCentralService.ts (campo aditivo `ajustePorMes` y D31 en el Explorador), src/services/informeExternosDataService.ts, src/utils/exportInformeExternosSigmaPPTX.ts, docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: ninguna en los totales oficiales; cambian las líneas de detalle para cuadrar con ellos.
+- Pendientes: la pantalla de Horas Máquina lee los ítems del Master y en algunos meses de Pellas no coincide con el total oficial (ya lo reporta su conciliación).

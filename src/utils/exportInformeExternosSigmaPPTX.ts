@@ -17,6 +17,29 @@ import {
 } from '../services/informeExternosDataService';
 import { formatLocaleVE, INFORMACION_NO_DISPONIBLE, PENDIENTE_DE_CARGA } from './formato';
 
+/**
+ * Limita una tabla a `max` filas sin perder montos: las filas que no caben se suman en una fila "Otros".
+ * Las filas cuya etiqueta empieza por "Diferencia" se conservan siempre al final.
+ */
+function plegarFilas<T extends { porMes: Record<number, number>; totalUsd: number }>(
+  filas: T[],
+  max: number,
+  meses: number[],
+  etiqueta: (f: T) => string,
+  crearOtros: (porMes: Record<number, number>, totalUsd: number, n: number) => T
+): T[] {
+  const dif = filas.filter((f) => etiqueta(f).startsWith('Diferencia'));
+  const normales = filas.filter((f) => !etiqueta(f).startsWith('Diferencia'));
+  const cupo = Math.max(1, max - dif.length);
+  if (normales.length <= cupo) return [...normales, ...dif];
+  const visibles = normales.slice(0, cupo - 1);
+  const resto = normales.slice(cupo - 1);
+  const porMes: Record<number, number> = {};
+  for (const m of meses) porMes[m] = resto.reduce((a, f) => a + (f.porMes[m] || 0), 0);
+  const total = resto.reduce((a, f) => a + f.totalUsd, 0);
+  return [...visibles, crearOtros(porMes, total, resto.length), ...dif];
+}
+
 const COLOR_NAVY = '002060';
 const COLOR_DARK_CELL = '0E2841';
 const COLOR_CARD_BG = 'F2F2F2';
@@ -728,7 +751,8 @@ export async function generateInformeExternosPPTX(
     const rowAjuste = [
       { text: 'Ajuste (Normalizaciones)', options: { italic: true, fill: { color: COLOR_GRAY_ROW }, align: 'left' } },
       { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
-      { text: fmtVE(model.lamina2.ajuste2025Usd), options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+      // El ajuste 2025 ya va en la columna "Ajuste 2025" de cada tipo de costo (no se repite aquí)
+      { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
       ...model.mesesTabla.map((m) => ({
         text: fmtVE(model.lamina2.ajustePorMes[m] || 0),
         options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' },
@@ -932,7 +956,25 @@ export async function generateInformeExternosPPTX(
       { text: '100,0 %', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ];
 
-    addTablaAjustada(slide, [topHeader, ...topRows, topTotalRow], {
+    // Línea Ajuste (Normalizaciones · D13): Total = proyectos + Ajuste
+    const hayAjusteL3 =
+      Math.abs(model.lamina3.ajusteTotalAnioUsd || 0) >= 0.5 ||
+      model.mesesTabla.some((m) => Math.abs(model.lamina3.ajustePorMes?.[m] || 0) >= 0.5);
+    const topAjusteRow = [
+      { text: 'Ajuste (Normalizaciones)', options: { italic: true, fill: { color: COLOR_GRAY_ROW }, align: 'left' } },
+      { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'center' } },
+      { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+      { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+      ...model.mesesTabla.map((m) => ({
+        text: fmtVE(model.lamina3.ajustePorMes?.[m] || 0),
+        options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' },
+      })),
+      { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+      { text: fmtVE(model.lamina3.ajusteTotalAnioUsd || 0), options: { bold: true, fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+      { text: '—', options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+    ];
+
+    addTablaAjustada(slide, [topHeader, ...topRows, ...(hayAjusteL3 ? [topAjusteRow] : []), topTotalRow], {
       x: 0.3,
       y: 4.3,
       w: 12.733,
@@ -1395,7 +1437,7 @@ export async function generateInformeExternosPPTX(
       addSlideTitle(slide, `PROYECTO ${pd.nombreCorto}: GENERAL`, model, { uppercase: true });
 
       const mesCortoTit = model.mesNombre.slice(0, 3);
-      addKpiCard(slide, 0.3, 0.85, 2.1, 'Total General', fmtUsd(pd.totalGeneralAnioUsd));
+      addKpiCard(slide, 0.3, 0.85, 2.1, 'Acumulado histórico', fmtUsd(pd.acumuladoHistoricoUsd));
       addKpiCard(slide, 2.55, 0.85, 2.1, mesCortoTit, fmtUsd(pd.totalMesUsd));
       addKpiCard(
         slide,
@@ -1434,7 +1476,7 @@ export async function generateInformeExternosPPTX(
           text: new Date(2026, m - 1, 1).toLocaleString('es-VE', { month: 'short' }).replace('.', ''),
           options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' },
         })),
-        { text: 'Total', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
+        { text: `Total ${model.anio}`, options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
       ];
 
       const rows = pd.tablaCategorias.map((cat, idx) => {
@@ -1458,7 +1500,17 @@ export async function generateInformeExternosPPTX(
         { text: fmtVE(pd.totalGeneralAnioUsd), options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
       ];
 
-      addTablaAjustada(slide, [header, ...rows, totRow], {
+      const hayAjusteProy = model.mesesTabla.some((m) => Math.abs(pd.ajustePorMes?.[m] || 0) >= 0.5);
+      const ajusteRowProy = [
+        { text: 'Ajuste (Normalizaciones)', options: { italic: true, fill: { color: COLOR_GRAY_ROW }, align: 'left' } },
+        ...model.mesesTabla.map((m) => ({
+          text: fmtVE(pd.ajustePorMes?.[m] || 0),
+          options: { fill: { color: COLOR_GRAY_ROW }, align: 'right' },
+        })),
+        { text: fmtVE(pd.ajusteTotalUsd || 0), options: { bold: true, fill: { color: COLOR_GRAY_ROW }, align: 'right' } },
+      ];
+
+      addTablaAjustada(slide, [header, ...rows, ...(hayAjusteProy ? [ajusteRowProy] : []), totRow], {
         x: 0.3,
         y: 4.02,
         w: 12.733,
@@ -1496,7 +1548,11 @@ export async function generateInformeExternosPPTX(
         { text: 'Total general', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
       ];
 
-      const filasServ = pd.serviciosDirectos.filas.slice(0, 10);
+      const filasServ = plegarFilas(pd.serviciosDirectos.filas, 10, model.mesesTabla, (f) => f.vozGasto, (porMes, totalUsd, n) => ({
+        vozGasto: `Otros servicios (${n})`,
+        porMes,
+        totalUsd,
+      }));
       const rows =
         filasServ.length > 0
           ? filasServ.map((f, idx) => {
@@ -1660,7 +1716,19 @@ export async function generateInformeExternosPPTX(
               ],
             ];
 
-      addTablaAjustada(slide, [tipoHeader, ...tipoRows], {
+      const tipoTotalRow = [
+        { text: 'Total', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'left' } },
+        ...model.mesesTabla.map((m) => ({
+          text: fmtVE(pd.horasMaquina.distribucionMensualPorTipo.reduce((a, t) => a + (t.porMes[m] || 0), 0)),
+          options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' },
+        })),
+        {
+          text: fmtVE(pd.horasMaquina.distribucionMensualPorTipo.reduce((a, t) => a + t.totalUsd, 0)),
+          options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' },
+        },
+      ];
+
+      addTablaAjustada(slide, [tipoHeader, ...tipoRows, ...(pd.horasMaquina.distribucionMensualPorTipo.length > 0 ? [tipoTotalRow] : [])], {
         x: 6.9,
         y: 1.18,
         w: 6.13,
@@ -1735,7 +1803,11 @@ export async function generateInformeExternosPPTX(
       { text: 'Total', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ];
 
-    const rubFilas = model.laminaIndirectos.rubros.slice(0, 15);
+    const rubFilas = plegarFilas(model.laminaIndirectos.rubros, 14, model.mesesTabla, (r) => r.rubro, (porMes, totalUsd, n) => ({
+      rubro: `Otros rubros (${n})`,
+      porMes,
+      totalUsd,
+    }));
     const rubRows =
       rubFilas.length > 0
         ? rubFilas.map((r, idx) => {
@@ -1758,7 +1830,19 @@ export async function generateInformeExternosPPTX(
             ],
           ];
 
-    addTablaAjustada(slide, [rubHeader, ...rubRows], {
+    const rubTotalRow = [
+      { text: 'Total Costos Indirectos', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'left' } },
+      ...model.mesesTabla.map((m) => ({
+        text: fmtVE(model.laminaIndirectos.rubros.reduce((a, r) => a + (r.porMes[m] || 0), 0)),
+        options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' },
+      })),
+      {
+        text: fmtVE(model.laminaIndirectos.rubros.reduce((a, r) => a + r.totalUsd, 0)),
+        options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' },
+      },
+    ];
+
+    addTablaAjustada(slide, [rubHeader, ...rubRows, ...(rubFilas.length > 0 ? [rubTotalRow] : [])], {
       x: 0.3,
       y: 1.15,
       w: 12.733,
@@ -1787,7 +1871,21 @@ export async function generateInformeExternosPPTX(
       { text: 'Prorrateo', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ];
 
-    const proRows: pptxgen.TableRow[] = model.laminaIndirectos.prorrateo.slice(0, 7).map((p, idx) => {
+    const proTodas = model.laminaIndirectos.prorrateo;
+    const proVis =
+      proTodas.length <= 7
+        ? proTodas
+        : [
+            ...proTodas.slice(0, 6),
+            {
+              cuentaAux: `Otros (${proTodas.length - 6})`,
+              nombreCorto: 'proyectos',
+              baseModUsd: proTodas.slice(6).reduce((a, p) => a + p.baseModUsd, 0),
+              porcentaje: proTodas.slice(6).reduce((a, p) => a + p.porcentaje, 0),
+              prorrateoUsd: proTodas.slice(6).reduce((a, p) => a + p.prorrateoUsd, 0),
+            },
+          ];
+    const proRows: pptxgen.TableRow[] = proVis.map((p, idx) => {
       const bg = idx % 2 === 1 ? COLOR_CARD_BG : COLOR_WHITE;
       return [
         { text: `${p.cuentaAux} (${p.nombreCorto})`, options: { fill: { color: bg }, align: 'left' } },

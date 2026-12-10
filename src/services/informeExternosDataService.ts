@@ -188,6 +188,11 @@ export interface ProyectoDetalladoInforme {
     porMes: Record<number, number>;
     totalUsd: number;
   }>;
+  /** Normalizaciones del proyecto por mes (línea Ajuste D13 de la tabla general del proyecto) */
+  ajustePorMes: Record<number, number>;
+  ajusteTotalUsd: number;
+  /** Acumulado histórico 2024 → mes de corte (mismo cálculo que Proyectos TIMACA y la lámina de despachos) */
+  acumuladoHistoricoUsd: number;
   serviciosDirectos: {
     filas: ServicioDirectoProyectoFila[];
     serieMensual: Array<{ mes: number; mesCorto: string; totalUsd: number }>;
@@ -279,6 +284,8 @@ export interface InformeExternosDataModel {
     total2025ExternosUsd: number;
     ajuste2025ExternosUsd: number;
     totalAnioExternosUsd: number;
+    ajustePorMes: Record<number, number>;
+    ajusteTotalAnioUsd: number;
   };
 
   // Lámina 4: Variaciones importantes (D6)
@@ -684,7 +691,8 @@ export async function buildInformeExternosData(
   // ---- Lámina 2: Distribución Total TIMACA (mismo cálculo para línea y tabla · §10.6) ----
   const serieLamina2 = mesesTabla.map((m) => {
     const s = resTodasAnual.serieMensual.find((x) => x.mes === m);
-    const total = s ? s.totalMesUsd : 0;
+    // D13: Total General = Total mes + Ajuste (igual que Resumen TIMACA)
+    const total = s ? s.totalConAjusteUsd : 0;
     return {
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
@@ -730,6 +738,36 @@ export async function buildInformeExternosData(
     buildFilaTipo('admon', 'Gastos de Administración', resAdmonAnual, resAdmon2025),
   ];
 
+  // Clasificaciones del Master que no son ninguno de los 5 tipos (p. ej. Socio, Otros): se muestran en su propia
+  // línea para que la tabla sume exactamente el Total General de SIGMA (Resumen TIMACA).
+  {
+    const porMesOtras: Record<number, number> = {};
+    let totalOtras = 0;
+    let hayOtras = false;
+    for (const m of mesesTabla) {
+      const s = resTodasAnual.serieMensual.find((x) => x.mes === m);
+      const v = (s ? s.totalMesUsd : 0) - filasTipo.reduce((acc, f) => acc + (f.porMes[m] || 0), 0);
+      porMesOtras[m] = Math.abs(v) < 0.005 ? 0 : v;
+      totalOtras += porMesOtras[m];
+      if (Math.abs(v) >= 0.5) hayOtras = true;
+    }
+    const otras2025 = (resTodas2025.sinDatos ? 0 : resTodas2025.totalMesUsd) - filasTipo.reduce((acc, f) => acc + f.total2025Usd, 0);
+    const otrasAj2025 = (resTodas2025.sinDatos ? 0 : resTodas2025.totalAjusteUsd) - filasTipo.reduce((acc, f) => acc + f.ajuste2025Usd, 0);
+    if (hayOtras || Math.abs(otras2025) >= 0.5 || Math.abs(otrasAj2025) >= 0.5) {
+      filasTipo.push({
+        id: 'otras',
+        label: 'Otras clasificaciones (Socio y otros)',
+        total2025Usd: Math.abs(otras2025) < 0.005 ? 0 : otras2025,
+        ajuste2025Usd: Math.abs(otrasAj2025) < 0.005 ? 0 : otrasAj2025,
+        porMes: porMesOtras,
+        totalAnioUsd: totalOtras,
+        pctMesActual: 0,
+        totalMesActualUsd: porMesOtras[mesCorte] || 0,
+        totalMesAnteriorUsd: mesAnterior ? porMesOtras[mesAnterior] || 0 : 0,
+      });
+    }
+  }
+
   const sumaMesActualTipos = filasTipo.reduce((acc, f) => acc + f.totalMesActualUsd, 0);
   for (const f of filasTipo) {
     f.pctMesActual = sumaMesActualTipos > 0 ? (f.totalMesActualUsd / sumaMesActualTipos) * 100 : 0;
@@ -750,10 +788,16 @@ export async function buildInformeExternosData(
     return {
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
-      totalUsd: s ? s.totalMesUsd : 0,
+      // D13: Total = Total mes + Ajuste (igual que el Tablero Ejecutivo "Total consolidado")
+      totalUsd: s ? s.totalConAjusteUsd : 0,
       sinDatos: s ? s.sinDatos : true,
     };
   });
+  const ajustePorMesL3: Record<number, number> = {};
+  for (const m of mesesTabla) {
+    const s = resExtAnual.serieMensual.find((x) => x.mes === m);
+    ajustePorMesL3[m] = s ? s.ajusteUsd : 0;
+  }
 
   const categoriasComparativas = CATEGORIAS_OFICIALES.map((cat) => {
     const catObj = resExtPeriodo.porCategoria.find((c) => c.categoria === cat);
@@ -776,7 +820,8 @@ export async function buildInformeExternosData(
       const porMes: Record<number, number> = {};
       let totalAnioUsd = 0;
       for (const m of mesesTabla) {
-        const v = p.porMes[m] || 0;
+        // Sin Normalizaciones: van en la línea "Ajuste (Normalizaciones)" del total (D13)
+        const v = (p.porMes[m] || 0) - (p.ajustePorMes?.[m] || 0);
         porMes[m] = v;
         totalAnioUsd += v;
       }
@@ -817,7 +862,9 @@ export async function buildInformeExternosData(
   let acumPct = 0;
   for (const p of proyectosActivosMes) {
     const pct = totalMesExternosParaTop > 0 ? (Math.max(0, p.totalMesUsd) / totalMesExternosParaTop) * 100 : 0;
-    const incluir = fijosSet.has(p.cuentaAux) || (p.totalMesUsd > 0 && (acumPct < 80 || top80Proyectos.length === 0));
+    const incluir =
+      top80Proyectos.length < 7 &&
+      (fijosSet.has(p.cuentaAux) || (p.totalMesUsd > 0 && (acumPct < 80 || top80Proyectos.length === 0)));
     if (incluir) {
       acumPct += pct;
       top80Proyectos.push({
@@ -836,7 +883,21 @@ export async function buildInformeExternosData(
       }
     }
   }
-  if (Math.abs(otrosAcum.totalMesUsd) > 0.01 || Math.abs(otrosAcum.totalAnioUsd) > 0.01) {
+  // Proyectos con gasto en 2025 pero sin gasto en el año del informe: su 2025 también entra en "Otros"
+  {
+    const cuentasConFila = new Set(proyectosActivosMes.map((p) => p.cuentaAux));
+    for (const p25 of resExt2025.porProyecto) {
+      if (cuentasConFila.has(p25.cuentaAux)) continue;
+      otrosAcum.total2025Usd += p25.totalMesUsd;
+      otrosAcum.ajuste2025Usd += p25.ajusteUsd;
+    }
+  }
+  if (
+    Math.abs(otrosAcum.totalMesUsd) > 0.01 ||
+    Math.abs(otrosAcum.totalAnioUsd) > 0.01 ||
+    Math.abs(otrosAcum.total2025Usd) > 0.01 ||
+    Math.abs(otrosAcum.ajuste2025Usd) > 0.01
+  ) {
     otrosAcum.porcentajeMes =
       totalMesExternosParaTop > 0 ? (Math.max(0, otrosAcum.totalMesUsd) / totalMesExternosParaTop) * 100 : 0;
     top80Proyectos.push(otrosAcum);
@@ -960,6 +1021,34 @@ export async function buildInformeExternosData(
     .slice(0, 3)
     .map(({ cuentaAux, nombreCorto }) => ({ cuentaAux, nombreCorto }));
 
+  // Cuadre exacto con el total oficial de Materiales Directos (con su Normalización, D13)
+  {
+    const catMat = resExtAnual.porCategoria.find((c) => c.categoria === 'Materiales Directos');
+    const objetivo = catMat ? (incluirNorm ? catMat.totalConAjusteUsd : catMat.totalMesUsd) : 0;
+    const actual = Array.from(matVocesMap.values()).reduce((acc, v) => acc + v.totalUsd, 0);
+    const dif = objetivo - actual;
+    if (Math.abs(dif) >= 0.5) {
+      const porMesDif = new Map<number, number>();
+      for (const m of mesesTabla) {
+        const s = resExtAnual.serieMensual.find((x) => x.mes === m);
+        const obj = s ? s.porCategoria['Materiales Directos'] || 0 : 0;
+        let act = 0;
+        for (const v of matVocesMap.values()) {
+          if (v.vozGasto.toLowerCase().includes('normaliz')) continue;
+          act += v.porMes.get(m) || 0;
+        }
+        porMesDif.set(m, obj - act);
+      }
+      matVocesMap.set('__diferencia__', {
+        categoria: 'Materiales Directos',
+        vozGasto: 'Diferencia contra el total oficial de Materiales',
+        totalUsd: dif,
+        porCuenta: new Map(),
+        porMes: porMesDif,
+        items: [],
+      });
+    }
+  }
   const totalMatGeneral = Array.from(matVocesMap.values()).reduce((acc, v) => acc + v.totalUsd, 0);
   const vocesMatOrdenadas: MatrizMaterialesVoz[] = Array.from(matVocesMap.values())
     .sort((a, b) => b.totalUsd - a.totalUsd)
@@ -974,7 +1063,7 @@ export async function buildInformeExternosData(
       return {
         vozGasto: v.vozGasto,
         porProyecto,
-        otrosUsd: Math.max(0, v.totalUsd - sumaTop3),
+        otrosUsd: v.totalUsd - sumaTop3,
         totalUsd: v.totalUsd,
         itemsDetalle: v.items
           .slice()
@@ -1050,7 +1139,7 @@ export async function buildInformeExternosData(
         return {
           mes: m,
           mesCorto: getMesInfo(m).corto.toLowerCase(),
-          totalUsd: s ? s.totalMesUsd : 0,
+          totalUsd: s ? s.totalConAjusteUsd : 0, // D13: incluye la línea Ajuste
         };
       });
 
@@ -1093,6 +1182,7 @@ export async function buildInformeExternosData(
       const servFilas: ServicioDirectoProyectoFila[] = [];
       for (const it of expExtAnualServ.registrosFuentePlanos) {
         if (it.cuentaAux !== cuentaAux) continue;
+        if (it.tipoLinea === 'Ajuste') continue; // Normalizaciones: van en la línea Ajuste del proyecto (D13)
         servFilas.push({
           vozGasto: it.vozGasto || 'Servicios',
           porMes: { [it.mes]: it.totalUsd },
@@ -1114,6 +1204,21 @@ export async function buildInformeExternosData(
         servConsolidado.set(sf.vozGasto, prev);
       }
       const filasServOrdenadas = Array.from(servConsolidado.values()).sort((a, b) => b.totalUsd - a.totalUsd);
+      // Cuadre exacto con la tabla general del proyecto (Servicios Directos de getCostos): si el detalle por
+      // voz trae más o menos, la diferencia se muestra en su propia línea, nunca se esconde.
+      {
+        const tc = tablaCategorias.find((t) => t.categoria === 'Servicios Directos');
+        const dif: Record<number, number> = {};
+        let difTot = 0;
+        for (const m of mesesTabla) {
+          const v = (tc?.porMes[m] || 0) - filasServOrdenadas.reduce((acc, f) => acc + (f.porMes[m] || 0), 0);
+          dif[m] = Math.abs(v) < 0.005 ? 0 : v;
+          difTot += dif[m];
+        }
+        if (mesesTabla.some((m) => Math.abs(dif[m]) >= 0.5)) {
+          filasServOrdenadas.push({ vozGasto: 'Diferencia contra el total oficial del proyecto', porMes: dif, totalUsd: difTot });
+        }
+      }
       const serieServMensual = mesesTabla.map((m) => ({
         mes: m,
         mesCorto: getMesInfo(m).corto.toLowerCase(),
@@ -1132,15 +1237,25 @@ export async function buildInformeExternosData(
         }
         return { tipoEquipo: tipo, porMes, totalUsd };
       }).filter((d) => d.totalUsd > 0.01);
+      {
+        const tc = tablaCategorias.find((t) => t.categoria === 'Horas Máquina');
+        const dif: Record<number, number> = {};
+        let difTot = 0;
+        for (const m of mesesTabla) {
+          const v = (tc?.porMes[m] || 0) - distTipoHm.reduce((acc, d) => acc + (d.porMes[m] || 0), 0);
+          dif[m] = Math.abs(v) < 0.005 ? 0 : v;
+          difTot += dif[m];
+        }
+        if (mesesTabla.some((m) => Math.abs(dif[m]) >= 0.5)) {
+          distTipoHm.push({ tipoEquipo: 'Diferencia contra el total oficial del proyecto' as TipoEquipoHM, porMes: dif, totalUsd: difTot });
+        }
+      }
 
-      const serieHmMensual = mesesTabla.map((m) => {
-        const dMes = hmResp.distribucionMensual.find((d) => d.mes === m);
-        return {
-          mes: m,
-          mesCorto: getMesInfo(m).corto.toLowerCase(),
-          totalUsd: dMes ? dMes.totalUsd : 0,
-        };
-      });
+      const serieHmMensual = mesesTabla.map((m) => ({
+        mes: m,
+        mesCorto: getMesInfo(m).corto.toLowerCase(),
+        totalUsd: tablaCategorias.find((t) => t.categoria === 'Horas Máquina')?.porMes[m] || 0,
+      }));
 
       const haySinTarifaOHoras =
         hmResp.porEquipo.length > 0 &&
@@ -1150,7 +1265,12 @@ export async function buildInformeExternosData(
         cuentaAux,
         nombre,
         nombreCorto,
-        totalGeneralAnioUsd: resProyAnual.totalMesUsd,
+        totalGeneralAnioUsd: resProyAnual.totalGeneralUsd,
+        ajustePorMes: Object.fromEntries(
+          mesesTabla.map((m) => [m, resProyAnual.serieMensual.find((x) => x.mes === m)?.ajusteUsd || 0])
+        ),
+        ajusteTotalUsd: resProyAnual.totalAjusteUsd,
+        acumuladoHistoricoUsd: acumDesde2024PorCuenta.get(cuentaAux) || 0,
         totalMesUsd: totalMesProy,
         totalAnteriorUsd: totalAntProy,
         variacionPct: calcVariacionPct(totalMesProy, totalAntProy),
@@ -1167,7 +1287,7 @@ export async function buildInformeExternosData(
           equipos: hmResp.porEquipo,
           distribucionMensualPorTipo: distTipoHm,
           serieMensual: serieHmMensual,
-          totalUsd: hmResp.kpis.gastoConAjusteUsd,
+          totalUsd: (tablaCategorias.find((t) => t.categoria === 'Horas Máquina')?.totalUsd) || 0,
           horasTotales: hmResp.kpis.horasAcumuladas,
           notaSinDatosOficiales: haySinTarifaOHoras
             ? 'Algunos registros oficiales no incluyen código, tarifa u horas por equipo (se muestra "Información no disponible").'
@@ -1178,7 +1298,9 @@ export async function buildInformeExternosData(
   );
 
   // ---- Lámina Final: Costos Indirectos ----
-  const indVocesMap = agruparVocesDesdeExplorador(expExtAnualInd.registrosFuentePlanos);
+  const indVocesMap = agruparVocesDesdeExplorador(
+    expExtAnualInd.registrosFuentePlanos.filter((r) => r.tipoLinea !== 'Ajuste')
+  );
   const rubrosIndirectos: FilaIndirectoRubro[] = Array.from(indVocesMap.values())
     .map((v) => {
       const porMes: Record<number, number> = {};
@@ -1186,6 +1308,19 @@ export async function buildInformeExternosData(
       return { rubro: v.vozGasto, porMes, totalUsd: v.totalUsd };
     })
     .sort((a, b) => b.totalUsd - a.totalUsd);
+  {
+    const dif: Record<number, number> = {};
+    let difTot = 0;
+    for (const m of mesesTabla) {
+      const s = resExtAnual.serieMensual.find((x) => x.mes === m);
+      const v = (s ? s.porCategoria['Costos Indirectos'] || 0 : 0) - rubrosIndirectos.reduce((acc, r) => acc + (r.porMes[m] || 0), 0);
+      dif[m] = Math.abs(v) < 0.005 ? 0 : v;
+      difTot += dif[m];
+    }
+    if (mesesTabla.some((m) => Math.abs(dif[m]) >= 0.5)) {
+      rubrosIndirectos.push({ rubro: 'Diferencia contra el total oficial de Indirectos', porMes: dif, totalUsd: difTot });
+    }
+  }
 
   const totalBaseModMes = resExtMesExacto.porProyecto.reduce(
     (acc, p) => acc + Math.max(0, p.porCategoria['Mano de Obra Directa'] || 0),
@@ -1346,28 +1481,42 @@ export async function buildInformeExternosData(
     requiereSesionSupabase,
     advertencias,
     lamina2: {
-      totalMesUsd: resTodasPeriodo.totalMesUsd,
-      totalAnteriorUsd: resTodasPeriodo.totalAnteriorUsd,
-      variacionPct: resTodasPeriodo.variacionTotalPct,
+      totalMesUsd: serieLamina2.find((x) => x.mes === mesCorte)?.totalUsd ?? resTodasPeriodo.totalGeneralUsd,
+      totalAnteriorUsd: mesAnterior
+        ? serieLamina2.find((x) => x.mes === mesAnterior)?.totalUsd ?? resTodasPeriodo.totalAnteriorUsd
+        : resTodasPeriodo.totalAnteriorUsd,
+      variacionPct: (() => {
+        const act = serieLamina2.find((x) => x.mes === mesCorte)?.totalUsd;
+        const ant = mesAnterior ? serieLamina2.find((x) => x.mes === mesAnterior)?.totalUsd : undefined;
+        return act !== undefined && ant !== undefined ? calcVariacionPct(act, ant) : resTodasPeriodo.variacionTotalPct;
+      })(),
       serieMensual: serieLamina2,
       distribucionTipos: filasTipo,
       total2025Usd: resTodas2025.sinDatos ? 0 : resTodas2025.totalMesUsd,
       ajuste2025Usd: resTodas2025.sinDatos ? 0 : resTodas2025.totalAjusteUsd,
-      totalGeneralAnioUsd: resTodasAnual.totalMesUsd,
+      totalGeneralAnioUsd: serieLamina2.reduce((acc, x) => acc + x.totalUsd, 0),
       ajustePorMes: ajustePorMesL2,
       ajusteTotalAnioUsd: ajusteTotalAnioL2,
     },
     lamina3: {
-      totalMesUsd: resExtPeriodo.totalMesUsd,
-      totalAnteriorUsd: resExtPeriodo.totalAnteriorUsd,
-      variacionPct: resExtPeriodo.variacionTotalPct,
+      totalMesUsd: serieLamina3.find((x) => x.mes === mesCorte)?.totalUsd ?? resExtPeriodo.totalGeneralUsd,
+      totalAnteriorUsd: mesAnterior
+        ? serieLamina3.find((x) => x.mes === mesAnterior)?.totalUsd ?? resExtPeriodo.totalAnteriorUsd
+        : resExtPeriodo.totalAnteriorUsd,
+      variacionPct: (() => {
+        const act = serieLamina3.find((x) => x.mes === mesCorte)?.totalUsd;
+        const ant = mesAnterior ? serieLamina3.find((x) => x.mes === mesAnterior)?.totalUsd : undefined;
+        return act !== undefined && ant !== undefined ? calcVariacionPct(act, ant) : resExtPeriodo.variacionTotalPct;
+      })(),
       numProyectosActivos: proyectosActivosDisponibles.length,
       serieMensual: serieLamina3,
       categoriasComparativas,
       top80Proyectos,
       total2025ExternosUsd: resExt2025.sinDatos ? 0 : resExt2025.totalMesUsd,
       ajuste2025ExternosUsd: resExt2025.sinDatos ? 0 : resExt2025.totalAjusteUsd,
-      totalAnioExternosUsd: resExtAnual.totalMesUsd,
+      totalAnioExternosUsd: serieLamina3.reduce((acc, x) => acc + x.totalUsd, 0),
+      ajustePorMes: ajustePorMesL3,
+      ajusteTotalAnioUsd: mesesTabla.reduce((acc, m) => acc + (ajustePorMesL3[m] || 0), 0),
     },
     lamina4: {
       umbralPct,
