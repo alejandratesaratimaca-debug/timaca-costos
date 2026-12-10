@@ -519,3 +519,9 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Tablas con más filas que el espacio de la lámina agregan una fila "Otros" / "Otras voces" en vez de cortar; las voces de gasto se reparten sobre el costo del mes de cada columna.
 - Tarjeta de acumulado CAPEX con normalizaciones (igual al total de la tabla). Sin "SIGMA" en los metadatos del archivo.
 - El total de cada grupo es su acumulado redondeado al cierre de cada mes (igual al Resumen CAPEX/OPEX); la diferencia con la suma de cuentas va a la cuenta más grande del mes.
+### 2026-12-10 — Subpestañas en Internos (Suite anterior) · Daniela
+- Qué cambió: se agregó una barra de subpestañas en `InternosDanielaSuiteView.tsx` (solo cuando se abre `SIP · Uso interno → Internos (Suite anterior)`) para navegar directamente entre **Resumen Ejecutivo**, **CAPEX**, **Mantto. Flota (Activos)**, **Control Grúas**, **Infraestructura** y **Gastos Admon**, conservando sus conciliaciones, gráficas y acceso a reclasificación.
+- Archivos: `src/components/daniela/InternosDanielaSuiteView.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: entrar en `SIP · Uso interno → Internos (Suite anterior)` y alternar entre todas las subpestañas (especialmente `Mantto. Flota (Activos)` y `Control Grúas`); verificar que `npm run build` compila sin errores.
+- Diferencias vs. línea base: ninguna en cifras (solo habilita navegación UI a módulos ya existentes).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`.
