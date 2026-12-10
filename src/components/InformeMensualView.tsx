@@ -1928,7 +1928,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                       }`}
                     >
                       <BarChart2 className="w-3.5 h-3.5" />
-                      <span>Curva Pareto 80/20</span>
+                      <span>Top 80 % Proyectos Externos</span>
                     </button>
                     <button
                       onClick={() => setSlide3Tab('tabla')}
@@ -1952,7 +1952,7 @@ export const InformeMensualView: React.FC<InformeMensualViewProps> = ({ onVolver
                         <div>
                           <h3 className="text-sm font-black text-[#0b2545] uppercase tracking-wider flex items-center gap-1.5">
                             <Target className="w-4 h-4 text-amber-500" />
-                            Ranking Pareto Top Proyectos ({activeMonth?.mesLabel})
+                            Top 80 % Proyectos Externos del mes ({activeMonth?.mesLabel})
                           </h3>
                           <p className="text-xs text-slate-500">
                             Regla 80/20: Concentración de inversión en los frentes operacionales más intensivos
