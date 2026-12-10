@@ -33,6 +33,8 @@ import {
   ResultadoCostosCentral,
   getCostos,
   getDetalleExplorador,
+  formatearEtiquetaPeriodo,
+  resolverMesesPeriodo,
 } from './costosCentralService';
 import { SemanaModProyecto, getSemanasModPorProyecto } from './modSemanasService';
 import {
@@ -565,12 +567,15 @@ export async function buildInformeExternosData(
   const umbralPct = params.umbralVariacionPct ?? 50;
   const umbralUsd = params.umbralVariacionUsd ?? 2000;
 
+  // Las tarjetas "Total {Mes}" / "Variación {Mes}" y las barras {Mes anterior} / {Mes} del informe
+  // mensual siempre son del mes de corte, aunque el período elegido sea acumulado o personalizado
+  // (el acumulado ya va en las tablas "Total {Año}").
   const basePeriodo: ParametrosCostos = {
     anio: params.anio,
-    tipoPeriodo: params.tipoPeriodo,
-    mes: params.mes,
-    mesDesde: params.mesDesde,
-    mesHasta: params.mesHasta,
+    tipoPeriodo: 'mes',
+    mes: mesCorte,
+    mesDesde: mesCorte,
+    mesHasta: mesCorte,
     clasificacion: 'todas',
     proyectos: [],
     incluirNormalizaciones: incluirNorm,
@@ -755,16 +760,8 @@ export async function buildInformeExternosData(
     const catObj = resExtPeriodo.porCategoria.find((c) => c.categoria === cat);
     const sActual = resExtAnual.serieMensual.find((x) => x.mes === mesCorte);
     const sPrev = mesAnterior ? resExtAnual.serieMensual.find((x) => x.mes === mesAnterior) : undefined;
-    const mesActualUsd =
-      params.tipoPeriodo === 'mes'
-        ? catObj?.totalConAjusteUsd ?? sActual?.porCategoria[cat] ?? 0
-        : catObj?.totalConAjusteUsd ?? 0;
-    const mesAnteriorUsd =
-      params.tipoPeriodo === 'mes'
-        ? catObj?.totalAnteriorUsd ?? (sPrev ? sPrev.porCategoria[cat] : 0)
-        : sPrev
-        ? sPrev.porCategoria[cat]
-        : 0;
+    const mesActualUsd = catObj?.totalConAjusteUsd ?? sActual?.porCategoria[cat] ?? 0;
+    const mesAnteriorUsd = catObj?.totalAnteriorUsd ?? (sPrev ? sPrev.porCategoria[cat] : 0);
     return {
       categoria: cat,
       mesActualUsd,
@@ -883,7 +880,10 @@ export async function buildInformeExternosData(
       const mAnt = ant?.totalUsd || 0;
       const diff = mAct - mAnt;
       const varPct = calcVariacionPct(mAct, mAnt);
-      if (varPct !== null && Math.abs(varPct) >= umbralPct && Math.abs(diff) >= umbralUsd) {
+      const vozNombre = String((act || ant)!.vozGasto || '').toLowerCase();
+      // Los ajustes de conciliación y normalización no son voces de gasto que expliquen una variación
+      const esAjuste = vozNombre.includes('ajuste') || vozNombre.includes('normalizaci');
+      if (!esAjuste && varPct !== null && Math.abs(varPct) >= umbralPct && Math.abs(diff) >= umbralUsd) {
         vocesVariacion.push({
           categoria: (act || ant)!.categoria,
           vozGasto: (act || ant)!.vozGasto,
@@ -1192,6 +1192,10 @@ export async function buildInformeExternosData(
     (acc, p) => acc + Math.max(0, p.porCategoria['Mano de Obra Directa'] || 0),
     0
   );
+  const totalIndMesProrrateo = resExtMesExacto.porProyecto.reduce(
+    (acc, p) => acc + (p.porCategoria['Costos Indirectos'] || 0),
+    0
+  );
   const prorrateoIndirectos: FilaIndirectoProrrateo[] = resExtMesExacto.porProyecto
     .filter(
       (p) =>
@@ -1205,7 +1209,8 @@ export async function buildInformeExternosData(
         cuentaAux: p.cuentaAux,
         nombreCorto: nombreCortoCuenta(p.cuentaAux, p.nombreCorto),
         baseModUsd: baseMod,
-        porcentaje: totalBaseModMes > 0 ? (baseMod / totalBaseModMes) * 100 : 0,
+        // % de prorrateo = parte de los Indirectos del mes que recibe el proyecto (cuadra con la columna Prorrateo)
+        porcentaje: totalIndMesProrrateo > 0 ? (ind / totalIndMesProrrateo) * 100 : 0,
         prorrateoUsd: ind,
       };
     })
@@ -1329,7 +1334,10 @@ export async function buildInformeExternosData(
     mesAnterior,
     mesNombre: mesInfo.nombre,
     mesAnteriorNombre: mesAntInfo ? mesAntInfo.nombre : null,
-    periodoLabel: resExtPeriodo.periodoLabel,
+    periodoLabel: (() => {
+      const pp: ParametrosCostos = { anio: params.anio, tipoPeriodo: params.tipoPeriodo, mes: params.mes, mesDesde: params.mesDesde, mesHasta: params.mesHasta, clasificacion: 'externos', proyectos: [] };
+      return formatearEtiquetaPeriodo(pp, resolverMesesPeriodo(pp));
+    })(),
     mesesTabla,
     estadoCierre,
     etiquetaEstado: resExtPeriodo.etiquetaEstado,
