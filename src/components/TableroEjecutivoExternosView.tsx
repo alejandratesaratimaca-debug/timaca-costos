@@ -154,7 +154,7 @@ export const TableroEjecutivoExternosView: React.FC<TableroEjecutivoExternosView
         const resultadosCat = await Promise.all(
           CATEGORIAS_OFICIALES.map((cat) =>
             getDetalleExplorador({
-              parametros: basePeriodo,
+              filtros: basePeriodo,
               categoria: cat,
               agruparPor: 'voz_gasto',
               incluirAjustes: Boolean(filtros.incluirAjustesPosteriores),

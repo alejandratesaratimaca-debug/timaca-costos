@@ -193,6 +193,14 @@ export const PanelAlertasSigma: React.FC<PanelAlertasSigmaProps> = ({
     const cargarCierres = async () => {
       setCargandoCierres(true);
       setErrorCierres(null);
+      if (!supabase) {
+        if (!cancelado) {
+          setCierresMes(null);
+          setErrorCierres('Cliente Supabase no configurado.');
+          setCargandoCierres(false);
+        }
+        return;
+      }
       try {
         const { data, error } = await supabase
           .from('costos_cierres_mes')
