@@ -1190,7 +1190,7 @@ export async function generateInformeExternosPPTX(
       { text: 'Evol.', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'center' } },
     ];
 
-    const acumRows = model.lamina6.top10VocesAcumuladas.map((v, idx) => {
+    const acumRows: pptxgen.TableRow[] = model.lamina6.top10VocesAcumuladas.map((v, idx) => {
       const bg = idx % 2 === 1 ? COLOR_CARD_BG : COLOR_WHITE;
       return [
         { text: v.vozGasto, options: { fill: { color: bg }, align: 'left' } },
@@ -1637,7 +1637,7 @@ export async function generateInformeExternosPPTX(
       { text: 'Prorrateo', options: { bold: true, color: COLOR_WHITE, fill: { color: COLOR_NAVY }, align: 'right' } },
     ];
 
-    const proRows = model.laminaIndirectos.prorrateo.slice(0, 7).map((p, idx) => {
+    const proRows: pptxgen.TableRow[] = model.laminaIndirectos.prorrateo.slice(0, 7).map((p, idx) => {
       const bg = idx % 2 === 1 ? COLOR_CARD_BG : COLOR_WHITE;
       return [
         { text: `${p.cuentaAux} (${p.nombreCorto})`, options: { fill: { color: bg }, align: 'left' } },

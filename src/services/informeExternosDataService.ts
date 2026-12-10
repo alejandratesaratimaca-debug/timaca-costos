@@ -22,12 +22,13 @@ import {
   FiltrosGlobalesState,
   MESES_SIGMA,
   NOMBRES_CORTOS_CUENTAS,
+  esMesSinDatosExternos,
   getEstadoCierreMes,
 } from '../context/FiltrosGlobalesContext';
 import {
   CATEGORIAS_OFICIALES,
   CategoriaOficial,
-  ExploradorNodoNivel1,
+  ExploradorRegistroFuente,
   ParametrosCostos,
   ResultadoCostosCentral,
   getCostos,
@@ -42,6 +43,26 @@ import {
 } from './horasMaquinaService';
 import { calcularUsoPresupuesto, getPresupuestoPorCuenta } from '../data/presupuestosOficiales';
 import { formatLocaleVE } from '../utils/formato';
+
+/** Categorías que se consultan cuando el informe necesita todas las voces de gasto. */
+const CATEGORIAS_INFORME: CategoriaOficial[] = [...CATEGORIAS_OFICIALES];
+
+/**
+ * Consulta el Explorador del servicio central una vez por categoría y junta los registros
+ * planos (cada registro trae cuenta, proyecto, categoría, voz de gasto, mes y monto).
+ */
+async function explorarRegistros(
+  filtros: ParametrosCostos,
+  categorias: CategoriaOficial[],
+  incluirAjustes: boolean
+): Promise<{ registrosFuentePlanos: ExploradorRegistroFuente[] }> {
+  const resultados = await Promise.all(
+    categorias.map((categoria) =>
+      getDetalleExplorador({ filtros, categoria, agruparPor: 'voz_gasto', incluirAjustes })
+    )
+  );
+  return { registrosFuentePlanos: resultados.flatMap((r) => r.registrosFuentePlanos || []) };
+}
 
 export type TipoInformePeriodo = 'mes' | 'acumulado' | 'personalizado';
 
@@ -476,7 +497,7 @@ async function obtenerFechaCorteTexto(anio: number, mesCorte: number): Promise<s
   return fallback;
 }
 
-function agruparVocesDesdeExplorador(nodos: ExploradorNodoNivel1[]): Map<string, {
+function agruparVocesDesdeExplorador(registros: ExploradorRegistroFuente[]): Map<string, {
   categoria: CategoriaOficial;
   vozGasto: string;
   totalUsd: number;
@@ -496,10 +517,10 @@ function agruparVocesDesdeExplorador(nodos: ExploradorNodoNivel1[]): Map<string,
     }
   >();
 
-  for (const nodo of nodos) {
-    for (const vozNode of nodo.hijos || []) {
-      const voz = vozNode.label || 'Sin voz de gasto';
-      for (const item of vozNode.hijos || []) {
+  for (const item of registros) {
+    {
+      const voz = item.vozGasto || 'Sin voz de gasto';
+      {
         const cat = item.categoria || 'Materiales Directos';
         const key = `${cat}::${voz}`;
         let entry = mapa.get(key);
@@ -618,66 +639,13 @@ export async function buildInformeExternosData(
     getCostos({ ...base2025, clasificacion: 'opex-flota' }),
     getCostos({ ...base2025, clasificacion: 'opex-infra' }),
     getCostos({ ...base2025, clasificacion: 'admon' }),
-    getDetalleExplorador({
-      anio: params.anio,
-      mes: mesCorte,
-      mesDesde: mesCorte,
-      mesHasta: mesCorte,
-      tipoPeriodo: 'mes',
-      clasificacion: 'externos',
-      proyectos: [],
-      nivel: 'proyecto',
-      incluirNormalizaciones: incluirNorm,
-    }),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesCorte, mesHasta: mesCorte, tipoPeriodo: 'mes', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, CATEGORIAS_INFORME, incluirNorm),
     mesAnterior
-      ? getDetalleExplorador({
-          anio: params.anio,
-          mes: mesAnterior,
-          mesDesde: mesAnterior,
-          mesHasta: mesAnterior,
-          tipoPeriodo: 'mes',
-          clasificacion: 'externos',
-          proyectos: [],
-          nivel: 'proyecto',
-          incluirNormalizaciones: incluirNorm,
-        })
+      ? explorarRegistros({ anio: params.anio, mes: mesAnterior, mesDesde: mesAnterior, mesHasta: mesAnterior, tipoPeriodo: 'mes', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, CATEGORIAS_INFORME, incluirNorm)
       : Promise.resolve(null),
-    getDetalleExplorador({
-      anio: params.anio,
-      mes: mesCorte,
-      mesDesde: mesesTabla[0],
-      mesHasta: mesCorte,
-      tipoPeriodo: 'personalizado',
-      clasificacion: 'externos',
-      proyectos: [],
-      categoria: 'Materiales Directos',
-      nivel: 'proyecto',
-      incluirNormalizaciones: incluirNorm,
-    }),
-    getDetalleExplorador({
-      anio: params.anio,
-      mes: mesCorte,
-      mesDesde: mesesTabla[0],
-      mesHasta: mesCorte,
-      tipoPeriodo: 'personalizado',
-      clasificacion: 'externos',
-      proyectos: [],
-      categoria: 'Servicios Directos',
-      nivel: 'proyecto',
-      incluirNormalizaciones: incluirNorm,
-    }),
-    getDetalleExplorador({
-      anio: params.anio,
-      mes: mesCorte,
-      mesDesde: mesesTabla[0],
-      mesHasta: mesCorte,
-      tipoPeriodo: 'personalizado',
-      clasificacion: 'externos',
-      proyectos: [],
-      categoria: 'Costos Indirectos',
-      nivel: 'proyecto',
-      incluirNormalizaciones: incluirNorm,
-    }),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesesTabla[0], mesHasta: mesCorte, tipoPeriodo: 'personalizado', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, ['Materiales Directos'], incluirNorm),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesesTabla[0], mesHasta: mesCorte, tipoPeriodo: 'personalizado', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, ['Servicios Directos'], incluirNorm),
+    explorarRegistros({ anio: params.anio, mes: mesCorte, mesDesde: mesesTabla[0], mesHasta: mesCorte, tipoPeriodo: 'personalizado', clasificacion: 'externos', proyectos: [], incluirNormalizaciones: incluirNorm }, ['Costos Indirectos'], incluirNorm),
     obtenerFechaCorteTexto(params.anio, mesCorte),
     cargarComentariosInforme(params.anio, mesCorte, 'externos'),
     ...aniosHistorico.map((a) =>
@@ -712,7 +680,7 @@ export async function buildInformeExternosData(
   // ---- Lámina 2: Distribución Total TIMACA (mismo cálculo para línea y tabla · §10.6) ----
   const serieLamina2 = mesesTabla.map((m) => {
     const s = resTodasAnual.serieMensual.find((x) => x.mes === m);
-    const total = s ? s.totalGeneralUsd : 0;
+    const total = s ? s.totalMesUsd : 0;
     return {
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
@@ -778,7 +746,7 @@ export async function buildInformeExternosData(
     return {
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
-      totalUsd: s ? s.totalGeneralUsd : 0,
+      totalUsd: s ? s.totalMesUsd : 0,
       sinDatos: s ? s.sinDatos : true,
     };
   });
@@ -903,8 +871,8 @@ export async function buildInformeExternosData(
     proyectosVariacion.sort((a, b) => Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd));
   }
 
-  const vocesActualMap = agruparVocesDesdeExplorador(expExtMesActual.nodos);
-  const vocesAntMap = expExtMesAnterior ? agruparVocesDesdeExplorador(expExtMesAnterior.nodos) : new Map();
+  const vocesActualMap = agruparVocesDesdeExplorador(expExtMesActual.registrosFuentePlanos);
+  const vocesAntMap = expExtMesAnterior ? agruparVocesDesdeExplorador(expExtMesAnterior.registrosFuentePlanos) : new Map();
   const vocesVariacion: FilaVariacionVozGasto[] = [];
   if (mesAnterior) {
     const todasClaves = new Set([...vocesActualMap.keys(), ...vocesAntMap.keys()]);
@@ -979,7 +947,7 @@ export async function buildInformeExternosData(
     .sort((a, b) => b.totalMesUsd + b.ajusteMesUsd - (a.totalMesUsd + a.ajusteMesUsd));
 
   // ---- Lámina 6: Top Materiales Directos ----
-  const matVocesMap = agruparVocesDesdeExplorador(expExtAnualMat.nodos);
+  const matVocesMap = agruparVocesDesdeExplorador(expExtAnualMat.registrosFuentePlanos);
   const matPorCuenta = new Map<string, { cuentaAux: string; nombreCorto: string; totalUsd: number }>();
   for (const v of matVocesMap.values()) {
     for (const [cta, info] of v.porCuenta.entries()) {
@@ -1048,7 +1016,7 @@ export async function buildInformeExternosData(
       ? params.proyectosDetallados.filter((c) => proyectosActivosDisponibles.some((p) => p.cuentaAux === c))
       : proyectosActivosDisponibles.slice(0, 1).map((p) => p.cuentaAux);
 
-  const servVocesMap = agruparVocesDesdeExplorador(expExtAnualServ.nodos);
+  const servVocesMap = agruparVocesDesdeExplorador(expExtAnualServ.registrosFuentePlanos);
 
   const proyectosDetallados: ProyectoDetalladoInforme[] = await Promise.all(
     seleccionados.map(async (cuentaAux) => {
@@ -1083,7 +1051,7 @@ export async function buildInformeExternosData(
         return {
           mes: m,
           mesCorto: getMesInfo(m).corto.toLowerCase(),
-          totalUsd: s ? s.totalGeneralUsd : 0,
+          totalUsd: s ? s.totalMesUsd : 0,
         };
       });
 
@@ -1124,18 +1092,13 @@ export async function buildInformeExternosData(
 
       // Servicios Directos de este proyecto
       const servFilas: ServicioDirectoProyectoFila[] = [];
-      for (const nodo of expExtAnualServ.nodos) {
-        for (const vozNode of nodo.hijos || []) {
-          const itemsProy = (vozNode.hijos || []).filter((it) => it.cuentaAux === cuentaAux);
-          if (itemsProy.length === 0) continue;
-          const porMes: Record<number, number> = {};
-          let tot = 0;
-          for (const it of itemsProy) {
-            porMes[it.mes] = (porMes[it.mes] || 0) + it.totalUsd;
-            tot += it.totalUsd;
-          }
-          servFilas.push({ vozGasto: vozNode.label || 'Servicios', porMes, totalUsd: tot });
-        }
+      for (const it of expExtAnualServ.registrosFuentePlanos) {
+        if (it.cuentaAux !== cuentaAux) continue;
+        servFilas.push({
+          vozGasto: it.vozGasto || 'Servicios',
+          porMes: { [it.mes]: it.totalUsd },
+          totalUsd: it.totalUsd,
+        });
       }
       // Consolidar por vozGasto
       const servConsolidado = new Map<string, ServicioDirectoProyectoFila>();
@@ -1164,7 +1127,7 @@ export async function buildInformeExternosData(
         let totalUsd = 0;
         for (const m of mesesTabla) {
           const dMes = hmResp.distribucionMensual.find((d) => d.mes === m);
-          const val = dMes ? dMes.porTipo[tipo] || 0 : 0;
+          const val = dMes ? dMes.porTipoUsd[tipo] || 0 : 0;
           porMes[m] = val;
           totalUsd += val;
         }
@@ -1188,7 +1151,7 @@ export async function buildInformeExternosData(
         cuentaAux,
         nombre,
         nombreCorto,
-        totalGeneralAnioUsd: resProyAnual.totalGeneralUsd,
+        totalGeneralAnioUsd: resProyAnual.totalMesUsd,
         totalMesUsd: totalMesProy,
         totalAnteriorUsd: totalAntProy,
         variacionPct: calcVariacionPct(totalMesProy, totalAntProy),
@@ -1216,7 +1179,7 @@ export async function buildInformeExternosData(
   );
 
   // ---- Lámina Final: Costos Indirectos ----
-  const indVocesMap = agruparVocesDesdeExplorador(expExtAnualInd.nodos);
+  const indVocesMap = agruparVocesDesdeExplorador(expExtAnualInd.registrosFuentePlanos);
   const rubrosIndirectos: FilaIndirectoRubro[] = Array.from(indVocesMap.values())
     .map((v) => {
       const porMes: Record<number, number> = {};
@@ -1376,19 +1339,19 @@ export async function buildInformeExternosData(
     requiereSesionSupabase,
     advertencias,
     lamina2: {
-      totalMesUsd: resTodasPeriodo.totalGeneralUsd,
+      totalMesUsd: resTodasPeriodo.totalMesUsd,
       totalAnteriorUsd: resTodasPeriodo.totalAnteriorUsd,
       variacionPct: resTodasPeriodo.variacionTotalPct,
       serieMensual: serieLamina2,
       distribucionTipos: filasTipo,
       total2025Usd: resTodas2025.sinDatos ? 0 : resTodas2025.totalMesUsd,
       ajuste2025Usd: resTodas2025.sinDatos ? 0 : resTodas2025.totalAjusteUsd,
-      totalGeneralAnioUsd: resTodasAnual.totalGeneralUsd,
+      totalGeneralAnioUsd: resTodasAnual.totalMesUsd,
       ajustePorMes: ajustePorMesL2,
       ajusteTotalAnioUsd: ajusteTotalAnioL2,
     },
     lamina3: {
-      totalMesUsd: resExtPeriodo.totalGeneralUsd,
+      totalMesUsd: resExtPeriodo.totalMesUsd,
       totalAnteriorUsd: resExtPeriodo.totalAnteriorUsd,
       variacionPct: resExtPeriodo.variacionTotalPct,
       numProyectosActivos: proyectosActivosDisponibles.length,
@@ -1397,7 +1360,7 @@ export async function buildInformeExternosData(
       top80Proyectos,
       total2025ExternosUsd: resExt2025.sinDatos ? 0 : resExt2025.totalMesUsd,
       ajuste2025ExternosUsd: resExt2025.sinDatos ? 0 : resExt2025.totalAjusteUsd,
-      totalAnioExternosUsd: resExtAnual.totalGeneralUsd,
+      totalAnioExternosUsd: resExtAnual.totalMesUsd,
     },
     lamina4: {
       umbralPct,
@@ -1409,7 +1372,7 @@ export async function buildInformeExternosData(
       filas: filasDespacho,
       totalMesNormalUsd: resExtMesExacto.totalMesUsd,
       totalMesAjusteUsd: resExtMesExacto.totalAjusteUsd,
-      totalMesConsolidadoUsd: resExtMesExacto.totalGeneralUsd,
+      totalMesConsolidadoUsd: resExtMesExacto.totalMesUsd,
       totalAcumuladoDesde2024Usd: filasDespacho.reduce((acc, f) => acc + f.acumuladoDesde2024Usd, 0),
       totalPresupuestoUsd: filasDespacho.reduce((acc, f) => acc + (f.presupuestoUsd || 0), 0),
     },
