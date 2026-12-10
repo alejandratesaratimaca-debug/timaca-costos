@@ -238,3 +238,28 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: SIP · Uso interno → Internos (Suite anterior) → recorrer sus pestañas; SIP · Uso interno → Tarifas ECO · MDO y HM; variaciones en Resumen CAPEX/OPEX.
 - Diferencias vs. línea base: ninguna en cifras.
 - Pendientes: integrar `internosModFlotaService.ts` al servicio central después de la Etapa 2B; fuente de MOD de Flota desde julio 2026.
+
+## 2026-12-09 · Etapa 2B · Jessica
+- Qué cambió:
+  - **Migración aditiva (sin ejecutar aún):** `supabase/migrations/20261209_sigma_preliminar_drive.sql` con `sigma_preliminar_cargas`, `sigma_preliminar_archivos`, `sigma_preliminar_items`, `sigma_preliminar_mod` (agregada, sin datos personales) y `sigma_preliminar_alertas`, con RLS solo `authenticated` y sin escritura desde cliente.
+  - **Sincronización incremental Drive + SIP (`api/_preliminarSyncHelper.js`, `api/_driveCostosHelper.js`, `api/[...route].js`):** procesa cualquier mes desde julio 2026 en adelante por archivo (`drive_file_id` + `fecha_modificacion`) y en lotes (`maxFiles`) para respetar el timeout de Vercel. Aplica la **Regla Fija** (ignora registros ≤ junio 2026 dejando alerta informativa; nunca toca `sigma_oficial_*`), excluye y alerta fechas inválidas (como año `2029`), filas sin fecha o sin cuenta auxiliar, prorratea Indirectos sobre MOD pagada (D18) y reporta meses/zonas o SIP en vivo faltantes.
+  - **Apps Script y UI:** `scripts/apps-script/sync_drive_sigma.gs` (trigger cada 10 minutos con `DRIVE_SYNC_SECRET`) y `src/components/ImportacionesSincronizacionView.tsx` conectado en `src/App.tsx` (`SIP · Uso interno → Importaciones y Sincronización`) con botón **"Sincronizar ahora"**, aviso claro cuando se entra con respaldo local sin sesión de Supabase, listado de archivos y panel de alertas.
+  - **Servicio central y filtros dinámicos (D23):** `src/context/FiltrosGlobalesContext.tsx` hace `esMesSinDatosExternos` dinámico según los meses cargados en `sigma_preliminar_*`. `src/services/costosCentralService.ts` mantiene 2024–junio 2026 exclusivamente en `sigma_oficial_*`; desde julio 2026 en adelante lee MOD, Horas Máquina y Costos Indirectos desde `sigma_preliminar_*`, y conserva **D22** en Materiales Directos y Servicios Directos hasta calibrar el SIP en vivo con junio.
+  - **Calibración y prueba:** `scripts/calibracion/calibrar_sip_junio.mjs` (sin cifras; salida en `datos_fuente/calibracion_junio_sip.md`) y `scripts/calibracion/verificar_regla_fija.mjs`.
+- Archivos: `supabase/migrations/20261209_sigma_preliminar_drive.sql`, `api/_driveCostosHelper.js`, `api/_preliminarSyncHelper.js`, `api/[...route].js`, `scripts/apps-script/sync_drive_sigma.gs`, `scripts/calibracion/calibrar_sip_junio.mjs`, `scripts/calibracion/verificar_regla_fija.mjs`, `src/services/costosCentralService.ts`, `src/context/FiltrosGlobalesContext.tsx`, `src/components/ImportacionesSincronizacionView.tsx`, `src/App.tsx`, `docs/sigma/DECISIONES.md`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: ejecutar `node scripts/calibracion/verificar_regla_fija.mjs` y `npm run build`; aplicar la migración `20261209_sigma_preliminar_drive.sql` en Supabase, configurar `DRIVE_SYNC_SECRET` y `SUPABASE_SERVICE_ROLE_KEY` en Vercel y probar `SIP · Uso interno → Importaciones y Sincronización`.
+- Diferencias vs. línea base: en `costos_sip_live_batches` solo existe el lote `2026-diciembre` (faltan junio–noviembre). El cruce por registro de junio contra `unificada_junio.json` mostró 4.820 coincidencias en Materiales y 0 en Servicios (reportado en `datos_fuente/calibracion_junio_sip.md`), por lo que Materiales y Servicios conservan D22 hasta sincronizar junio–noviembre en SIP en vivo.
+- Pendientes: ejecutar la migración SQL en Supabase; configurar variables en Vercel y Apps Script; sincronizar SIP en vivo para junio–noviembre y re-ejecutar `calibrar_sip_junio.mjs` para migrar Materiales y Servicios.
+
+## 2026-12-09 · Etapa 2B (revisión y prueba) · Jessica (con Claude)
+- Qué cambió en la prueba del Preview:
+  - Botón "Sincronizar ahora": avanzaba siempre sobre los mismos 12 archivos. Ahora avanza por partes (offset), procesa 6 archivos en paralelo y usa una firma "fechaISO|hash" (el Apps Script compara la fecha; el botón, el contenido).
+  - Candado: una sola sincronización a la vez, para no duplicar filas.
+  - MOD: la semana se asigna por "Fecha Hasta" (como el Master); sin columna de fecha de pago. Filas con trabajador y monto pero sin fecha toman la fecha y semana de su hoja, con aviso.
+  - Indirectos: no cargaba ningún mes por una variable inexistente; ya prorratea julio a octubre sobre la MOD pagada (D18).
+  - Consultas paginadas (más de 1000 filas): desaparecen los faltantes falsos de HM.
+  - SIP en vivo: se ignoran registros ≤ junio 2026.
+  - Se corrigió en Drive el archivo "2026 - Briquetas Refractario sem 40 a 43" (5 fechas con año 2029).
+  - D25: HM de Briquetas, PMH y Macagua/Tocoma en 0 hasta que se suministren.
+- Resultado: 110 archivos, 0 errores. Avisos reales: SIP en vivo jul–nov sin sincronizar (requiere el túnel), MOD de Boca Grande e Indirectos de noviembre sin subir, fechas vacías en Briquetas sem 46–47.
+- Pendientes: instalar el Apps Script (cada 10 minutos); sincronizar SIP en vivo jun–nov y calibrar Materiales y Servicios contra junio.

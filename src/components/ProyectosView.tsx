@@ -63,7 +63,10 @@ export const ProyectosView: React.FC<ProyectosViewProps> = ({
   initialMesNum,
   initialCategoria,
 }) => {
-  const { filtros, setMes, setTipoPeriodo } = useFiltrosGlobales();
+  const { filtros, setFiltro } = useFiltrosGlobales();
+  // El contexto de filtros expone setFiltro; estos atajos evitan llamar funciones inexistentes.
+  const setMes = (m: number) => setFiltro('mes', m);
+  const setTipoPeriodo = (t: typeof filtros.tipoPeriodo) => setFiltro('tipoPeriodo', t);
   const { abrirExplorador } = useExploradorDetalle();
 
   // Selector "5 Rubros / Compras SIP" (§7.2)
