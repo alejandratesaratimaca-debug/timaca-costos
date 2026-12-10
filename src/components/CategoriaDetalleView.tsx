@@ -1,6 +1,6 @@
 import { formatLocaleVE } from '../utils/formato';
 import { useFiltrosGlobales } from '../context/FiltrosGlobalesContext';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useCostos } from '../context/CostosContext';
 import { 
   TABLA_PPT_DISTRIBUCION_2026, 

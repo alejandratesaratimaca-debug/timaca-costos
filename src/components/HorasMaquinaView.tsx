@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { useFiltrosGlobales } from '../context/FiltrosGlobalesContext';
 import { useExploradorDetalle } from '../context/ExploradorDetalleContext';
-import { filtrosGlobalesAParametros } from '../services/costosCentralService';
 import {
   RegistroHM,
   ResultadoHorasMaquina,
@@ -247,7 +246,6 @@ export const HorasMaquinaView: React.FC = () => {
   const handleAbrirExploradorGeneral = () => {
     if (!data) return;
     abrirExplorador({
-      filtros: filtrosGlobalesAParametros(filtros),
       categoria: 'Horas Máquina',
       agruparPor: 'proyecto',
       tituloOrigen: `Horas Máquina · ${data.periodoLabel}`,
@@ -435,8 +433,24 @@ export const HorasMaquinaView: React.FC = () => {
     busqueda.trim().length > 0 ||
     soloDiferencias;
 
+  // Avisos de lectura del servicio (la nota de conciliación ya se muestra en su propio panel)
+  const avisosLectura = data.advertencias.filter(
+    (a) => a && a !== data.conciliacion?.notaGeneral
+  );
+
   return (
     <div className="space-y-5">
+      {avisosLectura.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <ul className="text-xs text-amber-900 space-y-1">
+            {avisosLectura.map((a, i) => (
+              <li key={i}>{a}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Encabezado y controles de filtro propios de HM (§7.5) */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

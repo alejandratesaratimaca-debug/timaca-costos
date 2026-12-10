@@ -543,6 +543,8 @@ interface OficialAnioCache {
   cargaId: string | null;
   items: any[];
   modHm: any[];
+  /** Motivo por el que el Master Oficial no se pudo leer completo (no se guarda en caché si hay error) */
+  errorMensaje: string | null;
 }
 
 interface PreliminarAnioCache {
@@ -594,7 +596,7 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
 
   const sb = supabase;
   if (!sb) {
-    return { cargaId: null, items: [], modHm: [] };
+    return { cargaId: null, items: [], modHm: [], errorMensaje: 'Cliente Supabase no inicializado.' };
   }
 
   const { data: cargas, error: errCarga } = await sb
@@ -605,7 +607,14 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
     .limit(1);
 
   if (errCarga || !cargas || cargas.length === 0) {
-    const empty: OficialAnioCache = { cargaId: null, items: [], modHm: [] };
+    const empty: OficialAnioCache = {
+      cargaId: null,
+      items: [],
+      modHm: [],
+      errorMensaje: errCarga
+        ? String(errCarga.message || 'No se pudo consultar sigma_oficial_cargas')
+        : 'No hay una carga activa del Master Oficial en sigma_oficial_cargas.',
+    };
     return empty;
   }
 
@@ -625,6 +634,7 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
         .eq('anio', anio)
         .lte('mes', maxMesOficial)
         .eq('categoria', 'Horas Máquina')
+        .order('id', { ascending: true })
         .range(from, to)
     ),
     fetchPaginated((from, to) =>
@@ -635,16 +645,22 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
         .eq('anio', anio)
         .lte('mes', maxMesOficial)
         .eq('categoria', 'Horas Máquina')
+        .order('id', { ascending: true })
         .range(from, to)
     ),
   ]);
 
+  const errorLectura = resItems.error || resModHm.error;
   const entry: OficialAnioCache = {
     cargaId,
     items: resItems.rows,
     modHm: resModHm.rows,
+    errorMensaje: errorLectura
+      ? String(errorLectura.message || errorLectura.details || 'Error al leer el Master Oficial')
+      : null,
   };
-  cacheOficialPorAnio.set(anio, entry);
+  // Solo se guarda en caché una lectura completa; si falló, se reintenta en la próxima consulta
+  if (!errorLectura) cacheOficialPorAnio.set(anio, entry);
   return entry;
 }
 
@@ -669,6 +685,7 @@ async function cargarPreliminarHMAnio(anio: number): Promise<PreliminarAnioCache
       .eq('anio', anio)
       .gte('mes', 7)
       .eq('categoria', 'Horas Máquina')
+      .order('id', { ascending: true })
       .range(from, to)
   );
 
@@ -896,6 +913,13 @@ export async function getHorasMaquinaData(
   if (!preliminar.tablaDisponible && anio >= 2026 && mesesConsultados.some((m) => m >= 7)) {
     advertencias.push(
       'No se pudo leer sigma_preliminar_items desde Supabase (pendiente de carga o migración de Etapa 2B). Los meses desde julio sin registros se muestran como "Pendiente de carga".'
+    );
+  }
+
+  const consultaMesesOficiales = anio < 2026 || mesesConsultados.some((m) => m <= 6);
+  if (oficial.errorMensaje && consultaMesesOficiales) {
+    advertencias.push(
+      `No se pudo leer completo el Master Oficial de Horas Máquina desde Supabase (${oficial.errorMensaje}). Las cifras de los meses cerrados pueden estar incompletas; vuelve a cargar la página.`
     );
   }
 
