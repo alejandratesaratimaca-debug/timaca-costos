@@ -449,3 +449,11 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: en el Preview, botón "Ver como Gerencia" en la barra superior; desaparece SIP · Uso interno y ?tab=unificada-sip lleva a Resumen TIMACA; "Volver a mi rol" lo restaura.
 - Diferencias vs. línea base: ninguna en cifras.
 - Pendientes: validación final en el Preview con la lista de esta etapa, cuando termine la carga del SIP en vivo jul–nov.
+
+## 2026-12-10 · Calibración SIP en vivo contra junio (D23) · Jessica (con Claude)
+- Qué cambió: se sincronizó junio 2026 del SIP en vivo (4 partes) y se comparó Materiales y Servicios Directos de Proyectos Externos contra el Master congelado de junio, cuenta por cuenta. Resultado: NO calibra. El SIP no trae las imputaciones que el Master agrega a mano (por ejemplo la importación de la Caldera TTE-C-0694 y las importaciones de Línea 2 PMH), y además asigna el mes por fecha de despacho, mientras el Master lo asigna por mes de imputación (hay cuentas con más gasto en el SIP que en el Master el mismo mes).
+- Decisión que se mantiene (D23): Materiales y Servicios de julio en adelante siguen saliendo del Tablero (D22). El SIP en vivo queda cargado como referencia en `sigma_preliminar_items` y `costos_sip_live_batches`, sin cambiar las cifras oficiales.
+- Ese mismo día se pasó `reestructuracion-sigma` a producción (PR #17 hacia `main`, aprobado por Jessica).
+- Archivos: docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: ninguna en las cifras que se muestran.
+- Pendientes: si se quiere usar el SIP para Materiales y Servicios, hace falta una regla para sumar las imputaciones manuales del Master (importaciones) y decidir si el mes va por fecha de despacho o por mes de imputación.
