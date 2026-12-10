@@ -197,3 +197,18 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: SIP · Uso interno → Matriz anterior (lámina e impresión).
 - Diferencias vs. línea base: ninguna; es la misma vista de antes.
 - Pendientes: presupuestos faltantes de 32 cuentas con gasto en 2026 (4 no existen en `presupuestosOficiales.ts` y 28 están en 0). Los define Jessica.
+
+## 2026-12-09 · Etapa 7 · Jessica
+- Qué cambió:
+  - **Bloque 1 · Migración aditiva y servicio (`supabase/migrations/20261209_sigma_precios_sip_bitacora.sql`, `src/services/preciosSipService.ts`):**
+    - Se creó la migración aditiva (solo archivo, sin ejecutar) con `sigma_precios_sip_bitacora` (bitácora inmutable: RLS solo `SELECT` e `INSERT` para `authenticated`, sin `UPDATE`/`DELETE`, sin `anon`, con restricción `aplica_desde >= '2026-07-01'` por P2/D19) y `sigma_tasas_bcv` (tras verificar que `compras.json` incluye 1 registro en `BSS` sin monto USD).
+    - Se implementó `preciosSipService.ts` exigiendo sesión activa de Supabase para toda escritura (sin respaldo local para escribir), lectura de bitácora y tasas BCV.
+    - Se registró en `PLAN.md → Solicitudes` la integración futura de `sigma_precios_sip_bitacora` en `costosCentralService.ts` para después de la Etapa 2B.
+  - **Bloque 2 · Auditoría de Precios SIP contra última OC (`src/components/CatalogoPreciosView.tsx`, §9.1):**
+    - Conserva todas las funciones previas (segmentación Materiales/Servicios/Todos, búsqueda, familias, ordenamiento, historial de OCs y exportación completa) e incorpora: tolerancia configurable (D5, 1 % por defecto), desempate por N° de OC mayor, conversión con `sigma_tasas_bcv` e indicador `"Falta tasa BCV"` cuando falta la tasa, columnas de Dif. USD / Dif. % / Estado (`✔ Actualizado`, `⚠ Desactualizado`, `✖ Sin OC registrada`, `Falta tasa BCV`) / Cant. despachada / Impacto USD, KPIs en formato venezolano (`formatLocaleVE`), filtros por estado, voz de gasto, proveedor y fechas de OC, orden predeterminado por impacto descendente, exportación **"Lista de precios a corregir en el SIP"**, botón **"Sincronizar con última OC"** (individual y masivo con confirmación y `aplica_desde >= 2026-07-01`), reversión como nueva fila en bitácora, visor de bitácora e importador Excel de tasas BCV.
+  - **Bloque 3 · Correcciones (`src/components/MasterUnificadoSipView.tsx`, §9.2):**
+    - Sin tocar `MasterSipCore.tsx`, se agregó en `unificada-correcciones` el aviso visible de la regla P2/D19 (vigencia desde julio 2026+, sin recalcular meses cerrados 2024–junio 2026) y un panel desplegable/exportable de la **Bitácora de Correcciones** (`costos_correcciones`).
+- Archivos: `supabase/migrations/20261209_sigma_precios_sip_bitacora.sql`, `src/services/preciosSipService.ts`, `src/components/CatalogoPreciosView.tsx`, `src/components/MasterUnificadoSipView.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: revisar y aplicar `supabase/migrations/20261209_sigma_precios_sip_bitacora.sql` en Supabase; iniciar sesión con Supabase Auth en el Preview de Vercel de `etapa-7-precios-sip-correcciones`; abrir `SIP · Uso interno → Catálogo de Precios SIP` (probar tolerancia, filtros, exportación "Lista de precios a corregir en el SIP", importación Excel de tasas BCV y sincronización con confirmación) y `SIP · Uso interno → Correcciones` (verificar aviso P2/D19 y Bitácora de Correcciones).
+- Diferencias vs. línea base: ninguna (0 modificaciones a `costosCentralService.ts`, `sigma_oficial_*`, `src/data/` ni meses cerrados 2024–junio 2026).
+- Pendientes: revisión y ejecución de `supabase/migrations/20261209_sigma_precios_sip_bitacora.sql` por Jessica; cargar Excel de tasas BCV para las fechas en Bs sin monto USD; revisar y fusionar el PR hacia `reestructuracion-sigma`.
