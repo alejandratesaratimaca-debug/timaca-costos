@@ -16,7 +16,7 @@ Estados posibles: Pendiente · En curso – {nombre} · En revisión · Cerrada.
 | 5A | Mano de Obra (MOD) | 2 | | Pendiente | | |
 | 5B | Horas Máquina | 2 | | Pendiente | | |
 | 5C | Costos Indirectos | 5A | | Pendiente | | |
-| 6 | Proyectos Internos | 2 | Daniela | En curso – Daniela | etapa-6-proyectos-internos | src/components/internos/*, src/services/internosModFlotaService.ts, src/App.tsx (solo bloque Proyectos Internos y acceso en SIP · Uso interno a la suite anterior), src/components/Sidebar.tsx (solo acceso en SIP · Uso interno), docs/sigma/DECISIONES.md, docs/sigma/PLAN.md, docs/sigma/BITACORA.md |
+| 6 | Proyectos Internos | 2 | Daniela | En revisión | etapa-6-proyectos-internos | src/components/internos/*, src/services/internosModFlotaService.ts, src/App.tsx (solo bloque Proyectos Internos y acceso en SIP · Uso interno a la suite anterior), src/components/Sidebar.tsx (solo acceso en SIP · Uso interno), docs/sigma/DECISIONES.md, docs/sigma/PLAN.md, docs/sigma/BITACORA.md |
 | 7 | SIP · Uso interno: Precios SIP y Correcciones | 2 | | Pendiente | | |
 | 8 | Informe PPT Proyectos Externos | 3, 4, 5A, 5B, 5C | | Pendiente | | |
 | 9 | Informe PPT Proyectos Internos y generación conjunta | 6, 8 | | Pendiente | | |
