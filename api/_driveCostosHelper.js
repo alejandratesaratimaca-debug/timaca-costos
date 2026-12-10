@@ -9,13 +9,13 @@ export const DRIVE_FOLDERS = {
   mod: '1CCrPLAcikcdvS-0mwbSJyJQBBdP0HH8l',
 };
 
-const MESES_ES = [
+export const MESES_ES = [
   '',
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
 ];
 
-const SUBFOLDER_CUENTA_HINT = {
+export const SUBFOLDER_CUENTA_HINT = {
   pellas: 'TTE-C-0706',
   boca_grande: 'TTE-C-0680',
   'boca grande': 'TTE-C-0680',
@@ -157,7 +157,7 @@ function decodeHtmlEntities(str) {
 /**
  * Lists entries inside a public Google Drive folder via embeddedfolderview.
  */
-async function listDriveFolder(folderId) {
+export async function listDriveFolder(folderId) {
   const url = `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folderId)}`;
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TIMACA-SIGMA/1.0)' },
@@ -191,7 +191,7 @@ async function listDriveFolder(folderId) {
 /**
  * Recursively collects all spreadsheet/Excel files inside a Drive folder.
  */
-async function collectDriveFiles(folderId, pathPrefix = '', depth = 0) {
+export async function collectDriveFiles(folderId, pathPrefix = '', depth = 0) {
   if (depth > 3) return [];
   const entries = await listDriveFolder(folderId);
   const subResults = await Promise.all(entries.map(async (entry) => {
@@ -207,7 +207,7 @@ async function collectDriveFiles(folderId, pathPrefix = '', depth = 0) {
   return subResults.flat();
 }
 
-async function downloadDriveWorkbook(file) {
+export async function downloadDriveBuffer(file) {
   const url = file.isSheet
     ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(file.id)}/export?format=xlsx`
     : `https://drive.google.com/uc?export=download&id=${encodeURIComponent(file.id)}`;
@@ -219,10 +219,17 @@ async function downloadDriveWorkbook(file) {
     throw new Error(`No se pudo descargar ${file.name} (HTTP ${res.status})`);
   }
   const buf = Buffer.from(await res.arrayBuffer());
-  return XLSX.read(buf, { type: 'buffer' });
+  const etag = res.headers.get('etag') || '';
+  const lastModified = res.headers.get('last-modified') || '';
+  return { buf, etag, lastModified, wb: XLSX.read(buf, { type: 'buffer' }) };
 }
 
-function parseExcelDate(val) {
+async function downloadDriveWorkbook(file) {
+  const { wb } = await downloadDriveBuffer(file);
+  return wb;
+}
+
+export function parseExcelDate(val) {
   if (val === null || val === undefined || val === '') return null;
   if (typeof val === 'number' && Number.isFinite(val) && val > 20000 && val < 80000) {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.round(val) * 86400000);
@@ -255,7 +262,7 @@ function parseExcelDate(val) {
   return null;
 }
 
-function toNum(v) {
+export function toNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   if (v === null || v === undefined || v === '') return 0;
   const cleaned = String(v).replace(/[^0-9.,-]/g, '').replace(',', '.');
@@ -263,7 +270,7 @@ function toNum(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function inferCuentaFromFolder(folderPath) {
+export function inferCuentaFromFolder(folderPath) {
   const lower = String(folderPath || '').toLowerCase();
   for (const [key, cuenta] of Object.entries(SUBFOLDER_CUENTA_HINT)) {
     if (lower.includes(key)) return cuenta;
@@ -447,7 +454,7 @@ function parseModWorkbook(wb, file) {
   return { registrosMod, sabanaRows };
 }
 
-const HM_TARIFAS_HORA = {
+export const HM_TARIFAS_HORA = {
   CA04: 27.90,
   CA09: 36.20,
   CA14: 34.10,

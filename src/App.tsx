@@ -7,7 +7,9 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
 import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
+import type { DanielaSubTab } from './components/daniela/InternosDanielaSuiteView';
 import { ExploradorDetalle } from './components/ExploradorDetalle';
+import { limpiarCacheCostosCentral } from './services/costosCentralService';
 import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -39,8 +41,12 @@ import {
 } from './services/costosCloudSync';
 
 // Lazy loaded views for ultra-fast bundle load and isolated memory consumption
+const ImportacionesSincronizacionView = lazy(() => import('./components/ImportacionesSincronizacionView').then(m => ({ default: m.ImportacionesSincronizacionView })));
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
+const ResumenTimacaView = lazy(() => import('./components/ResumenTimacaView').then(m => ({ default: m.ResumenTimacaView })));
+const TableroEjecutivoExternosView = lazy(() => import('./components/TableroEjecutivoExternosView').then(m => ({ default: m.TableroEjecutivoExternosView })));
 const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
+const InternosHubView = lazy(() => import('./components/internos/InternosHubView').then(m => ({ default: m.InternosHubView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
@@ -53,6 +59,7 @@ const ManoObraDiariaView = lazy(() => import('./components/ManoObraDiariaView').
 const UsuariosView = lazy(() => import('./components/UsuariosView').then(m => ({ default: m.UsuariosView })));
 const MasterUnificadoSipView = lazy(() => import('./components/MasterUnificadoSipView').then(m => ({ default: m.MasterUnificadoSipView })));
 const CatalogoPreciosView = lazy(() => import('./components/CatalogoPreciosView').then(m => ({ default: m.CatalogoPreciosView })));
+const CatalogoPreciosAnteriorView = lazy(() => import('./components/CatalogoPreciosAnteriorView').then(m => ({ default: m.CatalogoPreciosAnteriorView })));
 const HerramientasModuleView = lazy(() => import('./components/herramientas/HerramientasModuleView').then(m => ({ default: m.HerramientasModuleView })));
 const CertificadosModuleView = lazy(() => import('./components/certificados/CertificadosModuleView').then(m => ({ default: m.CertificadosModuleView })));
 const SIPPmhModuleView = lazy(() => import('./components/sip-pmh/SIPPmhModuleView').then(m => ({ default: m.SIPPmhModuleView })));
@@ -359,6 +366,7 @@ function AppContent() {
 
   const [selectedProyectoParaDetalle, setSelectedProyectoParaDetalle] = useState<string>('TTE-C-0706');
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [suiteAnteriorSubTab, setSuiteAnteriorSubTab] = useState<DanielaSubTab>('resumen');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [salidaToEdit, setSalidaToEdit] = useState<SalidaCosto | null>(null);
 
@@ -648,26 +656,28 @@ function AppContent() {
             />
           ) : activeTab === 'catalogo-precios' ? (
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
+          ) : activeTab === 'catalogo-precios-anterior' ? (
+            <CatalogoPreciosAnteriorView currentUser={currentUser} onVolver={() => setActiveTab('catalogo-precios')} />
           ) : esInternos ? (
           <>
-            {activeTab !== 'usuarios' && (
+            {activeTab !== 'usuarios' &&
+            (activeTab === 'internos-suite-anterior' ||
+              activeTab === 'internos-mod' ||
+              activeTab === 'internos-mdo-tabla' ||
+              activeTab === 'internos-ppt' ||
+              activeTab === 'informe') ? (
               <InternosDanielaSuiteView
                 activeSubTab={
-                  activeTab === 'internos-capex' ? 'capex' :
-                  activeTab === 'internos-activos' || activeTab === 'internos-flota' ? 'activos' :
-                  activeTab === 'internos-gruas' ? 'gruas' :
-                  activeTab === 'internos-infra' ? 'infra' :
-                  activeTab === 'internos-admon' ? 'admon' :
                   activeTab === 'internos-mod' ? 'horas_hombre' :
                   activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' :
                   activeTab === 'internos-ppt' || activeTab === 'informe' ? 'presentacion' :
-                  'resumen'
+                  suiteAnteriorSubTab
                 }
                 onSelectSubTab={(newSubTab) => {
+                  // La suite anterior navega dentro de sí misma: sus secciones (CAPEX, Flota, Grúas,
+                  // Infraestructura, Administración) se conservan en SIP · Uso interno (§1.1).
                   if (newSubTab === 'cuentas_auxiliares') {
                     setActiveTab('cuentas-auxiliares');
-                  } else if (newSubTab === 'resumen') {
-                    setActiveTab('internos-dashboard');
                   } else if (newSubTab === 'presentacion') {
                     setActiveTab('internos-ppt');
                   } else if (newSubTab === 'horas_hombre') {
@@ -675,13 +685,21 @@ function AppContent() {
                   } else if (newSubTab === 'mdo_tabla') {
                     setActiveTab('internos-mdo-tabla');
                   } else {
-                    setActiveTab(`internos-${newSubTab}`);
+                    setSuiteAnteriorSubTab(newSubTab);
+                    setActiveTab('internos-suite-anterior');
                   }
                 }}
                 currentUser={currentUser}
                 onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
-            )}
+            ) : activeTab !== 'usuarios' ? (
+              <InternosHubView
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                currentUser={currentUser}
+                onDrillDownToMaster={() => setActiveTab('unificada-sip')}
+              />
+            ) : null}
 
             {activeTab === 'usuarios' && (
               <UsuariosView
@@ -694,8 +712,23 @@ function AppContent() {
         ) : (
           /* ================= SECCIÓN PROYECTOS EXTERNOS (5 MÓDULOS CONSOLIDADOS) ================= */
           <>
-            {/* 1. MÓDULO TABLERO EJECUTIVO / RESUMEN TIMACA (Resumen, Meses, Semanas) */}
-            {(activeTab === 'dashboard' || activeTab === 'resumen-timaca') && (
+            {/* 0. PANTALLA PRINCIPAL: RESUMEN TIMACA (§6 + Panel de Alertas §4.8) */}
+            {activeTab === 'resumen-timaca' && (
+              <ResumenTimacaView
+                onAbrirProyectosTimaca={() => {
+                  setProyectosSubTab('matriz');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onAbrirProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+              />
+            )}
+
+            {/* 1. MÓDULO TABLERO EJECUTIVO DE PROYECTOS EXTERNOS (§7.1 + Meses, Semanas) */}
+            {activeTab === 'dashboard' && (
               <div className="space-y-4">
                 <div className="bg-white border border-slate-200/90 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -708,7 +741,7 @@ function AppContent() {
                       }`}
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
-                      <span>Resumen General</span>
+                      <span>Tablero Ejecutivo</span>
                     </button>
                     <button
                       onClick={() => setDashboardSubTab('meses')}
@@ -735,37 +768,20 @@ function AppContent() {
                   </div>
                   <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-mono pr-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Consolidado Obras 2026</span>
+                    <span>Proyectos Externos · SIGMA</span>
                   </div>
                 </div>
 
                 {dashboardSubTab === 'resumen' && (
-                  <DashboardView
-                    onGoToProyectos={() => {
-                      setProyectosSubTab('cuentas');
-                      setActiveTab('proyectos');
-                    }}
-                    onGoToSemanas={() => setDashboardSubTab('semanas')}
-                    onGoToMeses={() => setDashboardSubTab('meses')}
-                    onGoToInforme={() => {
-                      setInformeSubTab('ppt');
-                      setActiveTab('informe');
-                    }}
-                    onOpenImport={() => setIsImportOpen(true)}
-                    onGoToManoObra={() => setActiveTab('mano-obra')}
-                    onGoToCategoria={(cat) => {
-                      setSelectedCategoriaParaDetalle(cat);
-                      setProyectosSubTab('categorias');
-                      setActiveTab('proyectos');
-                    }}
-                    onOpenProyectosMatriz={() => {
+                  <TableroEjecutivoExternosView
+                    onAbrirProyectosTimaca={() => {
                       setProyectosSubTab('matriz');
-                      setActiveTab('proyectos');
+                      setActiveTab('proyectos-timaca');
                     }}
-                    onSelectProyecto={(cuentaAux) => {
+                    onAbrirProyecto={(cuentaAux) => {
                       setSelectedProyectoParaDetalle(cuentaAux);
                       setProyectosSubTab('cuentas');
-                      setActiveTab('proyectos');
+                      setActiveTab('proyectos-timaca');
                     }}
                     currentUser={currentUser}
                   />
@@ -975,6 +991,44 @@ function AppContent() {
               />
             )}
 
+            {activeTab === 'tablero-anterior' && (
+              <DashboardView
+                onGoToProyectos={() => {
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onGoToSemanas={() => {
+                  setDashboardSubTab('semanas');
+                  setActiveTab('dashboard');
+                }}
+                onGoToMeses={() => {
+                  setDashboardSubTab('meses');
+                  setActiveTab('dashboard');
+                }}
+                onGoToInforme={() => {
+                  setInformeSubTab('ppt');
+                  setActiveTab('informe');
+                }}
+                onOpenImport={() => setIsImportOpen(true)}
+                onGoToManoObra={() => setActiveTab('mano-obra')}
+                onGoToCategoria={(cat) => {
+                  setSelectedCategoriaParaDetalle(cat);
+                  setProyectosSubTab('categorias');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onOpenProyectosMatriz={() => {
+                  setProyectosSubTab('matriz');
+                  setActiveTab('proyectos-timaca');
+                }}
+                onSelectProyecto={(cuentaAux) => {
+                  setSelectedProyectoParaDetalle(cuentaAux);
+                  setProyectosSubTab('cuentas');
+                  setActiveTab('proyectos-timaca');
+                }}
+                currentUser={currentUser}
+              />
+            )}
+
             {activeTab === 'matriz-anterior' && (
               <MatrizProyectosAnteriorView
                 initialPeriodo="octubre"
@@ -1002,54 +1056,14 @@ function AppContent() {
             )}
 
             {activeTab === 'importar' && (
-              <div className="bg-white rounded-2xl p-6 sm:p-8 border border-neutral-200 shadow-xs max-w-3xl mx-auto space-y-6">
-                <div className="border-b border-neutral-100 pb-4 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setActiveTab('dashboard')}
-                      className="flex items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors text-xs shadow-2xs shrink-0 self-center"
-                      title="Volver al Resumen General"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Volver</span>
-                    </button>
-                    <div>
-                      <h2 className="text-xl font-bold text-neutral-900 tracking-tight">
-                        Gestión y Actualización de Archivos
-                      </h2>
-                      <p className="text-xs text-neutral-500 mt-1">
-                        Conexión y sincronización de datos desde tu carpeta local en la computadora
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 text-xs space-y-2">
-                  <span className="font-bold text-neutral-800 block">Ruta de origen en tu equipo:</span>
-                  <code className="block bg-neutral-900 text-amber-300 p-2.5 rounded-lg font-mono text-[11px] select-all overflow-x-auto">
-                    C:\Users\alejandratesara\Desktop\Alejandra T\Costos Alejandra\Modelo_Estrella_Costos_TIMACA
-                  </code>
-                  <p className="text-neutral-600 leading-relaxed pt-1">
-                    Para actualizar esta aplicación con los archivos de esa carpeta, puedes pulsar el botón a continuación para abrir el selector o arrastrar tus hojas de cálculo directamente. La aplicación calculará automáticamente las semanas, meses, proyectos y cuentas auxiliares.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                  {currentUser.permisos.canImportFiles ? (
-                    <button
-                      onClick={() => setIsImportOpen(true)}
-                      className="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2"
-                    >
-                      <FolderCheck className="w-4 h-4" />
-                      <span>Abrir Asistente de Importación Excel</span>
-                    </button>
-                  ) : (
-                    <div className="flex-1 p-3 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 text-xs font-medium text-center">
-                      Solo la Administradora (Alejandra Tesara) tiene autorización para importar nuevos archivos y recalcular la base de datos.
-                    </div>
-                  )}
-                </div>
-              </div>
+              <ImportacionesSincronizacionView
+                currentUser={currentUser}
+                onBack={() => setActiveTab('dashboard')}
+                onOpenImportModal={() => setIsImportOpen(true)}
+                onSyncCompleted={() => {
+                  limpiarCacheCostosCentral();
+                }}
+              />
             )}
           </>
         )

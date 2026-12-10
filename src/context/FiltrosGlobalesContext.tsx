@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { supabase } from '../lib/supabaseClient';
 import { setMostrarDecimalesGlobal } from '../utils/formato';
 
 export type TipoPeriodo = 'mes' | 'acumulado' | 'personalizado';
@@ -73,12 +74,35 @@ export function getEstadoCierreMes(anio: number, mes: number): EstadoCierreMes {
 }
 
 /**
- * Regla §4.4 y LINEA_BASE.md §7:
- * En Externos, noviembre y diciembre 2026 no tienen tabla oficial cargada aún -> "Pendiente de carga".
+ * Conjunto dinámico de meses (>= jul 2026) con datos preliminares cargados en Supabase.
+ * Julio–octubre 2026 mantienen además D22 temporal en Materiales/Servicios mientras se calibra SIP en vivo.
+ */
+const mesesConDatosPreliminaresExternos = new Set<string>([
+  '2026-07',
+  '2026-08',
+  '2026-09',
+  '2026-10',
+]);
+
+export function registrarMesesPreliminaresExternos(keys: string[]): void {
+  for (const k of keys) {
+    if (/^\d{4}-\d{2}$/.test(k)) {
+      mesesConDatosPreliminaresExternos.add(k);
+    }
+  }
+}
+
+/**
+ * Regla §4.4 y D23:
+ * - 2024 a junio 2026: siempre tienen datos oficiales en `sigma_oficial_*`.
+ * - Julio 2026 en adelante: depende dinámicamente de si existen datos cargados en Supabase
+ *   (`sigma_preliminar_*` o D22 temporal en jul–oct), sin lista fija de meses en código.
  */
 export function esMesSinDatosExternos(anio: number, mes: number): boolean {
-  if (anio === 2026 && mes >= 11) return true;
-  return false;
+  if (anio < 2026) return false;
+  if (anio === 2026 && mes <= 6) return false;
+  const key = `${anio}-${String(mes).padStart(2, '0')}`;
+  return !mesesConDatosPreliminaresExternos.has(key);
 }
 
 export interface FiltrosGlobalesState {
@@ -297,6 +321,49 @@ export const FiltrosGlobalesProvider: React.FC<{ children: React.ReactNode }> = 
       ...DEFAULT_FILTROS_GLOBALES,
       mostrarDecimales: prev.mostrarDecimales,
     }));
+  }, []);
+
+  const [, setVersionMesesDisponibles] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    async function cargarMesesDisponibles() {
+      if (!supabase) return;
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        if (!sess?.session?.access_token) return;
+        const [modRes, itemsRes] = await Promise.all([
+          supabase
+            .from('sigma_preliminar_mod')
+            .select('anio, mes')
+            .eq('clasificacion', 'Externo')
+            .gte('anio', 2026)
+            .limit(500),
+          supabase
+            .from('sigma_preliminar_items')
+            .select('anio, mes')
+            .eq('clasificacion', 'Externo')
+            .gte('anio', 2026)
+            .limit(500),
+        ]);
+        const nuevos: string[] = [];
+        for (const r of [...(modRes.data || []), ...(itemsRes.data || [])]) {
+          if (r.anio && r.mes) {
+            nuevos.push(`${r.anio}-${String(r.mes).padStart(2, '0')}`);
+          }
+        }
+        if (active && nuevos.length > 0) {
+          registrarMesesPreliminaresExternos(nuevos);
+          setVersionMesesDisponibles((v) => v + 1);
+        }
+      } catch {
+        // Silencioso: mantiene el estado actual si las tablas aún no existen
+      }
+    }
+    void cargarMesesDisponibles();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const mesInfo = MESES_SIGMA.find((m) => m.num === filtros.mes) || MESES_SIGMA[9];
