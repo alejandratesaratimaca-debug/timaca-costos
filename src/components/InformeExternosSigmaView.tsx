@@ -517,7 +517,7 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
                     setVistaPreviaTab('internos');
                   }}
                 />
-                <span>Proyectos Internos (9 láminas)</span>
+                <span>Proyectos Internos (11 láminas)</span>
               </label>
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
                 <input
@@ -670,7 +670,7 @@ export const InformeExternosSigmaView: React.FC<InformeExternosSigmaViewProps> =
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            Vista previa: Proyectos Internos (9 láminas)
+            Vista previa: Proyectos Internos (11 láminas)
           </button>
         </div>
       )}

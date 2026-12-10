@@ -524,4 +524,18 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: `src/components/daniela/InternosDanielaSuiteView.tsx`, `docs/sigma/BITACORA.md`.
 - Cómo probar: entrar en `SIP · Uso interno → Internos (Suite anterior)` y alternar entre todas las subpestañas (especialmente `Mantto. Flota (Activos)` y `Control Grúas`); verificar que `npm run build` compila sin errores.
 - Diferencias vs. línea base: ninguna en cifras (solo habilita navegación UI a módulos ya existentes).
+### 2026-12-10 — Informe PPT de Internos conectado a Suite Interna, Lámina Admon, MOD ECO y doble clic · Daniela
+- Qué cambió:
+  1. `informeInternosDataService.ts`: conectado a `danielaApi` (`fetchResumenEjecutivo`, `fetchCapex`, `fetchManttoActivos`, `fetchManttoGruas`, `fetchManttoInfra`, `fetchAdmon`, `fetchHorasHombre`), conservando el estado SIGMA (`Cerrado` / `Preliminar (uso interno)`), fecha de corte y comentarios editables en Supabase.
+  2. `exportInformeInternosSigmaPPTX.ts`: reactivada la Lámina 8 (MOD / ECO), agregada la Lámina 11 (`Gastos de Administración`, sin "(OPEX)"), y ajustadas las tablas/gráficas de las láminas 3, 7, 9 y 10 (`autoPage: false`, límites de filas y `colW` explícitos) para evitar superposiciones.
+  3. `InformeInternosPreview.tsx`: habilitadas las 11 láminas en vista previa (incluyendo MOD / ECO y Gastos de Administración) y conectado `onDoubleClick` en las tablas hacia `ExploradorDetalle`.
+- Archivos: `src/services/informeInternosDataService.ts`, `src/utils/exportInformeInternosSigmaPPTX.ts`, `src/components/InformeInternosPreview.tsx`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir `Informes de Gestión (PPT) → Informe Internos (PPT)`, revisar las 11 láminas (incluida `Gastos de Administración` y `MOD`), hacer doble clic en filas de tablas para abrir el Explorador, y descargar el `.pptx` verificando que nada se superponga.
+- Diferencias vs. línea base: toma los datos vivos/conciliados de la suite interna (`danielaApi`).
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`.
+
+### 2026-12-10 — Fusión de PR #19 y PR #18 (Suite anterior e Informe Internos)
+- Qué se hizo: se fusionaron los dos PR de Alejandra sobre la versión actual de main. En el Informe Internos se tomó la versión del PR #18 (datos de la suite interna) y, de main, el agrupado "Otros" para que las tablas recortadas sigan sumando el total (máximo 8 filas). Se corrigieron dos errores del PR: columnas de la matriz de voces (usaba `c.key` inexistente) y la variación de la lámina de Administración.
+- Archivos: src/services/informeInternosDataService.ts, src/utils/exportInformeInternosSigmaPPTX.ts, src/components/InformeInternosPreview.tsx, src/components/InformeExternosSigmaView.tsx, src/components/daniela/InternosDanielaSuiteView.tsx, docs/sigma/DECISIONES.md (D32).
+- Diferencias vs. línea base: el Informe Internos pasa a 11 láminas con cifras de la suite interna.
+- Pendientes: ninguno.

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * SIGMA · Servicio de Datos para Informe PPT de Proyectos Internos (Etapa 9)
  *
  * Fuente única (solo lectura, idéntica a Etapa 6):
@@ -46,14 +46,27 @@ import {
   esCuentaGrua,
 } from '../components/internos/internosUtils';
 import {
-  CanonMapa,
   ComentarioLamimaMap,
   TipoInformePeriodo,
-  construirCanonEnteros,
-  redondearUsd,
-  repartirEntero,
 } from './informeExternosDataService';
 import { formatLocaleVE, INFORMACION_NO_DISPONIBLE } from '../utils/formato';
+import {
+  fetchAdmon,
+  fetchCapex,
+  fetchHorasHombre,
+  fetchManttoActivos,
+  fetchManttoGruas,
+  fetchManttoInfra,
+  fetchResumenEjecutivo,
+} from './danielaApi';
+import type { ResumenEjecutivoData } from '../components/daniela/ResumenEjecutivo';
+import type { CapexModuleData } from '../components/daniela/CapexModule';
+import type { ManttoActivosData } from '../components/daniela/ManttoActivosModule';
+import type { ManttoGruasData } from '../components/daniela/ManttoGruasModule';
+import type { ManttoInfraData } from '../components/daniela/ManttoInfraModule';
+import type { AdmonModuleData } from '../components/daniela/AdmonModule';
+import type { HorasHombreData } from '../components/daniela/HorasHombreModule';
+import type { ParetoVocesMatrix } from '../components/daniela/TopVocesParetoTable';
 
 const STORAGE_KEY_COMENTARIOS = 'sigma_informes_comentarios_fallback_v1';
 
@@ -153,6 +166,18 @@ export interface FilaCuentaInfra {
   nombre: string;
   nombreCorto: string;
   ajuste2025: number;
+  porMes: Record<number, number>;
+  totalAnio: number;
+  montoMes: number;
+  montoMesAnt: number | null;
+  diferenciaUsd: number;
+  variacionPct: number | null;
+}
+
+export interface FilaCuentaAdmon {
+  cuentaAux: string;
+  nombre: string;
+  nombreCorto: string;
   porMes: Record<number, number>;
   totalAnio: number;
   montoMes: number;
@@ -318,6 +343,28 @@ export interface InformeInternosDataModel {
     top5Gruas: Array<{ label: string; montoUsd: number }>;
     detalleVariaciones: FilaEquipoFlota[];
     textoSubieronBajaronDefault: string;
+  };
+
+  // Lámina 11: Gastos de Administración
+  lamina11: {
+    totalMesUsd: number;
+    totalMesAntUsd: number | null;
+    variacionPct: number | null;
+    acumuladoAnioUsd: number;
+    materialesMesUsd: number;
+    serviciosMesUsd: number;
+    cuentaMayorGasto: FilaCuentaAdmon | null;
+    cuentaMayorVariacion: FilaCuentaAdmon | null;
+    serieEvolutivo: Array<{
+      mes: number;
+      mesCorto: string;
+      montoUsd: number;
+      materialesUsd: number;
+      serviciosUsd: number;
+    }>;
+    cuentas: FilaCuentaAdmon[];
+    totalPorMes: Record<number, number>;
+    totalAnio: number;
   };
 
   comentariosDefault: ComentarioLamimaMap;
@@ -547,6 +594,333 @@ async function getModFlotaCompleto(
   };
 }
 
+const MES_KEYS_DANIELA = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+] as const;
+
+function mesKeyFromNum(m: number): string {
+  return MES_KEYS_DANIELA[m - 1] || 'enero';
+}
+
+function mapMesesRecord(
+  mesesObj: Record<string, number> | undefined,
+  mesesColumnas: number[]
+): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!mesesObj) return out;
+  for (const m of mesesColumnas) {
+    out[m] = Number(mesesObj[mesKeyFromNum(m)] || 0);
+  }
+  return out;
+}
+
+function mapParetoCapex(
+  pareto: ParetoVocesMatrix | undefined,
+  fallbackCols: Array<{ cuentaAux: string; nombreCorto: string }>
+) {
+  if (!pareto || !Array.isArray(pareto.sections) || pareto.sections.length === 0) {
+    return {
+      proyectosColumnas: fallbackCols,
+      filasMateriales: [] as MatrizVozProyectoRow[],
+      subtotalMaterialesPorProyecto: {} as Record<string, number>,
+      subtotalMaterialesOtros: 0,
+      subtotalMaterialesTotal: 0,
+      filasServicios: [] as MatrizVozProyectoRow[],
+      subtotalServiciosPorProyecto: {} as Record<string, number>,
+      subtotalServiciosOtros: 0,
+      subtotalServiciosTotal: 0,
+      totalGeneralPorProyecto: {} as Record<string, number>,
+      totalGeneralOtros: 0,
+      totalGeneral: 0,
+      topVocesBarras: [] as Array<{ vozGasto: string; totalUsd: number }>,
+      detalleVocesDefault: INFORMACION_NO_DISPONIBLE,
+    };
+  }
+
+  const nonOtrosCols = (pareto.columns || []).filter((c) => !c.isOtros).slice(0, 4);
+  const proyectosColumnas =
+    nonOtrosCols.length > 0
+      ? nonOtrosCols.map((c) => ({
+          cuentaAux: c.key,
+          nombreCorto: c.label || c.key,
+        }))
+      : fallbackCols;
+  const otrosCols = (pareto.columns || []).filter(
+    (c) => c.isOtros || !proyectosColumnas.some((pc) => pc.cuentaAux === c.key)
+  );
+
+  const mapSection = (
+    secKey: 'materiales' | 'servicios',
+    categoria: CategoriaOficial
+  ): {
+    filas: MatrizVozProyectoRow[];
+    porProy: Record<string, number>;
+    otros: number;
+    total: number;
+  } => {
+    const sec = pareto.sections.find((s) => s.key === secKey);
+    const porProy: Record<string, number> = {};
+    proyectosColumnas.forEach((c) => {
+      porProy[c.cuentaAux] = 0;
+    });
+    if (!sec) return { filas: [], porProy, otros: 0, total: 0 };
+
+    const filas: MatrizVozProyectoRow[] = (sec.rows || []).slice(0, 8).map((r) => {
+      const porProyecto: Record<string, number> = {};
+      proyectosColumnas.forEach((c) => {
+        porProyecto[c.cuentaAux] = Number(r.values?.[c.cuentaAux] || 0);
+      });
+      const otrosUsd = otrosCols.reduce((s, oc) => s + Number(r.values?.[oc.key] || 0), 0);
+      return {
+        categoria,
+        vozGasto: r.voz,
+        porProyecto,
+        otrosUsd,
+        totalUsd: Number(r.totalUsd || 0),
+        itemsDetalle: [],
+      };
+    });
+
+    proyectosColumnas.forEach((c) => {
+      porProy[c.cuentaAux] = Number(
+        sec.subtotals?.[c.cuentaAux] ?? filas.reduce((s, f) => s + (f.porProyecto[c.cuentaAux] || 0), 0)
+      );
+    });
+    const otros = otrosCols.reduce(
+      (s, oc) => s + Number(sec.subtotals?.[oc.key] || 0),
+      0
+    );
+    const total = Number(sec.totalUsd ?? filas.reduce((s, f) => s + f.totalUsd, 0));
+    return { filas, porProy, otros, total };
+  };
+
+  const mat = mapSection('materiales', 'Materiales Directos');
+  const serv = mapSection('servicios', 'Servicios Directos');
+  const totalGeneralPorProyecto: Record<string, number> = {};
+  proyectosColumnas.forEach((c) => {
+    totalGeneralPorProyecto[c.cuentaAux] =
+      (mat.porProy[c.cuentaAux] || 0) + (serv.porProy[c.cuentaAux] || 0);
+  });
+
+  const todasVoces = [...mat.filas, ...serv.filas].sort((a, b) => b.totalUsd - a.totalUsd);
+  const detalleVocesDefault =
+    todasVoces.length > 0
+      ? todasVoces
+          .slice(0, 4)
+          .map((v) => `${v.vozGasto.toUpperCase()}: $ ${fmtVE(v.totalUsd / 1000, 1)}k.`)
+          .join('\n')
+      : INFORMACION_NO_DISPONIBLE;
+
+  return {
+    proyectosColumnas,
+    filasMateriales: mat.filas,
+    subtotalMaterialesPorProyecto: mat.porProy,
+    subtotalMaterialesOtros: mat.otros,
+    subtotalMaterialesTotal: mat.total,
+    filasServicios: serv.filas,
+    subtotalServiciosPorProyecto: serv.porProy,
+    subtotalServiciosOtros: serv.otros,
+    subtotalServiciosTotal: serv.total,
+    totalGeneralPorProyecto,
+    totalGeneralOtros: mat.otros + serv.otros,
+    totalGeneral: mat.total + serv.total,
+    topVocesBarras: todasVoces.slice(0, 8).map((v) => ({
+      vozGasto: v.vozGasto,
+      totalUsd: v.totalUsd,
+    })),
+    detalleVocesDefault,
+  };
+}
+
+function mapParetoFlota(pareto: ParetoVocesMatrix | undefined) {
+  const emptySub = () => {
+    const out = {} as Record<GrupoEquipoPlantilla, number>;
+    GRUPOS_EQUIPO_PLANTILLA.forEach((g) => {
+      out[g] = 0;
+    });
+    return out;
+  };
+
+  if (!pareto || !Array.isArray(pareto.sections) || pareto.sections.length === 0) {
+    return {
+      grupos: GRUPOS_EQUIPO_PLANTILLA,
+      filasMateriales: [] as MatrizVozGrupoFlotaRow[],
+      subtotalMateriales: emptySub(),
+      totalMateriales: 0,
+      filasServicios: [] as MatrizVozGrupoFlotaRow[],
+      subtotalServicios: emptySub(),
+      totalServicios: 0,
+      filasMod: [] as MatrizVozGrupoFlotaRow[],
+      subtotalMod: emptySub(),
+      totalMod: 0,
+      totalDirectosPorGrupo: emptySub(),
+      totalCostosDirectos: 0,
+      distribucionTorta: [
+        { label: 'Materiales Directos', montoUsd: 0, porcentaje: 0 },
+        { label: 'Servicios Directos', montoUsd: 0, porcentaje: 0 },
+        { label: 'Mano de Obra Directa', montoUsd: 0, porcentaje: 0 },
+      ],
+      detalleVocesDefault: INFORMACION_NO_DISPONIBLE,
+    };
+  }
+
+  const mapColToGrupo = (colKey: string, colLabel: string): GrupoEquipoPlantilla =>
+    clasificarTipoEquipoPlantilla(colLabel || colKey, colLabel || colKey, colKey);
+
+  const mapSec = (
+    secKey: 'materiales' | 'servicios' | 'mdo',
+    categoria: 'Materiales Directos' | 'Servicios Directos' | 'Mano de Obra Directa'
+  ) => {
+    const sec = pareto.sections.find((s) => s.key === secKey);
+    const subtotal = emptySub();
+    if (!sec) return { filas: [] as MatrizVozGrupoFlotaRow[], subtotal, total: 0 };
+
+    const filas: MatrizVozGrupoFlotaRow[] = (sec.rows || []).slice(0, 8).map((r) => {
+      const porGrupo = emptySub();
+      for (const col of pareto.columns || []) {
+        const g = mapColToGrupo(col.key, col.label || col.fullLabel || col.key);
+        porGrupo[g] += Number(r.values?.[col.key] || 0);
+      }
+      return {
+        categoria,
+        vozGasto: r.voz,
+        porGrupo,
+        totalUsd: Number(r.totalUsd || 0),
+        itemsDetalle: [],
+      };
+    });
+
+    for (const col of pareto.columns || []) {
+      const g = mapColToGrupo(col.key, col.label || col.fullLabel || col.key);
+      subtotal[g] += Number(sec.subtotals?.[col.key] || 0);
+    }
+    const total = Number(sec.totalUsd ?? filas.reduce((s, f) => s + f.totalUsd, 0));
+    return { filas, subtotal, total };
+  };
+
+  const mat = mapSec('materiales', 'Materiales Directos');
+  const serv = mapSec('servicios', 'Servicios Directos');
+  const mod = mapSec('mdo', 'Mano de Obra Directa');
+
+  const totalDirectosPorGrupo = emptySub();
+  GRUPOS_EQUIPO_PLANTILLA.forEach((g) => {
+    totalDirectosPorGrupo[g] = (mat.subtotal[g] || 0) + (serv.subtotal[g] || 0) + (mod.subtotal[g] || 0);
+  });
+  const totalCostosDirectos = mat.total + serv.total + mod.total;
+  const todasVoces = [...mat.filas, ...serv.filas, ...mod.filas].sort((a, b) => b.totalUsd - a.totalUsd);
+  const detalleVocesDefault =
+    todasVoces.length > 0
+      ? todasVoces
+          .slice(0, 4)
+          .map((v) => `${v.vozGasto.toUpperCase()}: $ ${fmtVE(v.totalUsd / 1000, 1)}k.`)
+          .join('\n')
+      : INFORMACION_NO_DISPONIBLE;
+
+  return {
+    grupos: GRUPOS_EQUIPO_PLANTILLA,
+    filasMateriales: mat.filas,
+    subtotalMateriales: mat.subtotal,
+    totalMateriales: mat.total,
+    filasServicios: serv.filas,
+    subtotalServicios: serv.subtotal,
+    totalServicios: serv.total,
+    filasMod: mod.filas,
+    subtotalMod: mod.subtotal,
+    totalMod: mod.total,
+    totalDirectosPorGrupo,
+    totalCostosDirectos,
+    distribucionTorta: [
+      {
+        label: 'Materiales Directos',
+        montoUsd: mat.total,
+        porcentaje: totalCostosDirectos > 0 ? (mat.total / totalCostosDirectos) * 100 : 0,
+      },
+      {
+        label: 'Servicios Directos',
+        montoUsd: serv.total,
+        porcentaje: totalCostosDirectos > 0 ? (serv.total / totalCostosDirectos) * 100 : 0,
+      },
+      {
+        label: 'Mano de Obra Directa',
+        montoUsd: mod.total,
+        porcentaje: totalCostosDirectos > 0 ? (mod.total / totalCostosDirectos) * 100 : 0,
+      },
+    ],
+    detalleVocesDefault,
+  };
+}
+
+function mapHorasHombreToModFlota(hhData: HorasHombreData | null): ModFlotaResultado {
+  if (!hhData || !hhData.hasData) {
+    return {
+      disponible: false,
+      requiereSesion: false,
+      nota: 'Sin registros de MOD / Horas Hombre ECO para el período seleccionado.',
+      totalTrabajadores: 0,
+      totalHoras: 0,
+      totalCostoUsd: 0,
+      porGrupo: [],
+      porSemana: [],
+    };
+  }
+
+  const grupoMap = new Map<GrupoEquipoPlantilla, { trabajadores: number; horas: number; costoUsd: number }>();
+  GRUPOS_EQUIPO_PLANTILLA.forEach((g) => {
+    grupoMap.set(g, { trabajadores: 0, horas: 0, costoUsd: 0 });
+  });
+
+  for (const sec of hhData.secciones || []) {
+    for (const cat of sec.categorias || []) {
+      const grupo = clasificarTipoEquipoPlantilla(cat.categoria, cat.grupo, '');
+      const entry = grupoMap.get(grupo)!;
+      entry.trabajadores += Number(cat.trabajadoresCount || 0);
+      entry.horas += Number(cat.hh || 0);
+      entry.costoUsd += Number(cat.costoUsd || 0);
+    }
+  }
+
+  const porGrupo: ModFlotaPorGrupo[] = GRUPOS_EQUIPO_PLANTILLA.map((grupo) => {
+    const g = grupoMap.get(grupo)!;
+    return {
+      grupo,
+      trabajadores: g.trabajadores,
+      horas: g.horas,
+      costoUsd: g.costoUsd,
+      tarifaPromedio: g.horas > 0 ? g.costoUsd / g.horas : 0,
+    };
+  }).filter((g) => g.horas > 0 || g.costoUsd > 0 || g.trabajadores > 0);
+
+  const porSemana: ModFlotaSemana[] = (hhData.semanas || []).map((s, idx) => ({
+    semana: s.semana || idx + 1,
+    etiqueta: s.label || `Sem ${s.semana || idx + 1}`,
+    horas: Number(s.hh || 0),
+    costoUsd: Number(s.costoUsd || 0),
+    trabajadores: Number(s.trabajadoresCount || 0),
+  }));
+
+  return {
+    disponible: true,
+    requiereSesion: false,
+    nota: hhData.maxFecha ? `Corte ECO: ${hhData.maxFecha}` : null,
+    totalTrabajadores: Number(hhData.kpis?.trabajadoresTotal || 0),
+    totalHoras: Number(hhData.kpis?.hhTotal || 0),
+    totalCostoUsd: Number(hhData.kpis?.costoTotalMod || 0),
+    porGrupo,
+    porSemana,
+  };
+}
+
 export async function buildInformeInternosData(
   params: InformeInternosParams
 ): Promise<InformeInternosDataModel> {
@@ -558,10 +932,12 @@ export async function buildInformeInternosData(
       : params.mes;
   const mesDesde = tipoPeriodo === 'personalizado' ? Math.min(params.mesDesde, params.mesHasta) : 1;
   const mesHasta = mesCorte;
-  const incluirNormalizaciones = params.incluirNormalizaciones ?? true;
 
   const mesInfo = getMesInfo(mesCorte);
   const mesAntInfo = mesCorte > 1 ? getMesInfo(mesCorte - 1) : null;
+  const mesKey = mesKeyFromNum(mesCorte);
+  const mesAntKey = mesCorte > 1 ? mesKeyFromNum(mesCorte - 1) : null;
+
   const etiquetaPeriodo =
     tipoPeriodo === 'mes'
       ? `${mesInfo.nombre} ${anio}`
@@ -570,202 +946,119 @@ export async function buildInformeInternosData(
       : `${getMesInfo(mesDesde).corto}–${mesInfo.corto} ${anio}`;
 
   const mesesColumnas = Array.from({ length: mesCorte }, (_, i) => i + 1);
-  const mesesConsultados =
-    tipoPeriodo === 'mes'
-      ? [mesCorte]
-      : Array.from({ length: Math.max(1, mesHasta - mesDesde + 1) }, (_, i) => mesDesde + i);
+  const anoStr = String(anio);
 
-  // Tarjetas "Total {Mes}" y comparaciones contra el mes anterior: siempre el mes de corte
-  // (el acumulado va en las tablas "Total {Año}"), igual que el informe de Externos.
-  const basePeriodo = (clasificacion: 'internos-capex' | 'opex-flota' | 'opex-infra'): ParametrosCostos => ({
-    anio,
-    tipoPeriodo: 'mes',
-    mes: mesCorte,
-    mesDesde: mesCorte,
-    mesHasta: mesCorte,
-    clasificacion,
-    proyectos: [],
-    incluirNormalizaciones,
-  });
-
-  const baseAnio = (clasificacion: 'internos-capex' | 'opex-flota' | 'opex-infra'): ParametrosCostos => ({
-    anio,
-    tipoPeriodo: 'personalizado',
-    mes: mesCorte,
-    mesDesde: 1,
-    mesHasta: mesCorte,
-    clasificacion,
-    proyectos: [],
-    incluirNormalizaciones: true,
-  });
-
-  const base2025 = (clasificacion: 'internos-capex' | 'opex-flota' | 'opex-infra'): ParametrosCostos => ({
-    anio: anio - 1,
-    tipoPeriodo: 'acumulado',
-    mes: 12,
-    mesDesde: 1,
-    mesHasta: 12,
-    clasificacion,
-    proyectos: [],
-    incluirNormalizaciones: true,
-  });
-
-  // Consultas en paralelo (idénticas a Etapa 6)
   const [
-    capexPer,
-    flotaPer,
-    infraPer,
-    capexAnio,
-    flotaAnio,
-    infraAnio,
-    capex2025,
-    flota2025,
-    infra2025,
-    regCapexPer,
-    regFlotaPer,
-    modFlota,
+    resumenRes,
+    capexRes,
+    flotaRes,
+    gruasRes,
+    infraRes,
+    admonRes,
+    hhRes,
     fechaCorteTexto,
     comentariosGuardados,
   ] = await Promise.all([
-    getCostos(basePeriodo('internos-capex')),
-    getCostos(basePeriodo('opex-flota')),
-    getCostos(basePeriodo('opex-infra')),
-    getCostos(baseAnio('internos-capex')),
-    getCostos(baseAnio('opex-flota')),
-    getCostos(baseAnio('opex-infra')),
-    getCostos(base2025('internos-capex')),
-    getCostos(base2025('opex-flota')),
-    getCostos(base2025('opex-infra')),
-    explorarRegistrosInternos(
-      basePeriodo('internos-capex'),
-      ['Materiales Directos', 'Servicios Directos'],
-      false
-    ),
-    explorarRegistrosInternos(
-      basePeriodo('opex-flota'),
-      ['Materiales Directos', 'Servicios Directos', 'Mano de Obra Directa'],
-      false
-    ),
-    getModFlotaCompleto(anio, mesesConsultados),
+    fetchResumenEjecutivo(anoStr, mesKey).catch(() => null),
+    fetchCapex(anoStr, mesKey).catch(() => null),
+    fetchManttoActivos(anoStr, mesKey).catch(() => null),
+    fetchManttoGruas(anoStr, mesKey).catch(() => null),
+    fetchManttoInfra(anoStr, mesKey).catch(() => null),
+    fetchAdmon(anoStr, mesKey).catch(() => null),
+    fetchHorasHombre(anoStr, mesKey).catch(() => null),
     obtenerFechaCorteTexto(anio, mesCorte),
     cargarComentariosInternos(anio, mesCorte),
   ]);
 
-  const requiereSesionSupabase =
-    capexPer.requiereSesionSupabase ||
-    flotaPer.requiereSesionSupabase ||
-    infraPer.requiereSesionSupabase ||
-    modFlota.requiereSesion;
+  const resumenData = resumenRes as ResumenEjecutivoData | null;
+  const capexData = capexRes as CapexModuleData | null;
+  const flotaData = flotaRes as ManttoActivosData | null;
+  const gruasData = gruasRes as ManttoGruasData | null;
+  const infraData = infraRes as ManttoInfraData | null;
+  const admonData = admonRes as AdmonModuleData | null;
+  const hhData = hhRes as HorasHombreData | null;
 
-  // Montos enteros únicos por cuenta · mes (los mismos del Excel de costos y de cualquier informe posterior):
-  // mes = acumulado redondeado al cierre del mes − acumulado redondeado al cierre del mes anterior.
-  // El total del grupo (CAPEX, Flota, Infraestructura) también es su acumulado redondeado al cierre de cada mes; la
-  // diferencia de redondeo entre el grupo y la suma de sus cuentas (1 a 3 USD) va a la cuenta más grande de ese mes.
-  const canonGrupo = (res: ResultadoCostosCentral): CanonMapa => {
-    const c = construirCanonEnteros(res.porProyecto, mesesColumnas);
-    let cum = 0;
-    let prev = 0;
-    for (const m of mesesColumnas) {
-      cum += res.porProyecto.reduce((a, p) => a + (p.porMes[m] || 0), 0);
-      const T = redondearUsd(cum);
-      const V = T - prev;
-      prev = T;
-      const filas = Array.from(c.values()).map((pm) => pm[m]).filter(Boolean);
-      const d = V - filas.reduce((a, f) => a + f.total, 0);
-      if (d !== 0 && filas.length > 0) {
-        const f = filas.reduce((a, x) => (Math.abs(x.total) > Math.abs(a.total) ? x : a), filas[0]);
-        f.total += d;
-        const cats = Object.keys(f.porCat) as CategoriaOficial[];
-        let kMax: CategoriaOficial = cats[0];
-        for (const k of cats) if (Math.abs(f.porCat[k]) > Math.abs(f.porCat[kMax])) kMax = k;
-        if (Math.abs(f.ajuste) > Math.abs(f.porCat[kMax])) f.ajuste += d;
-        else f.porCat[kMax] += d;
-      }
-    }
-    return c;
-  };
-  const canonCapex = canonGrupo(capexAnio);
-  const canonFlota = canonGrupo(flotaAnio);
-  const canonInfra = canonGrupo(infraAnio);
-  const r0 = redondearUsd;
-  const cTot = (c: CanonMapa, cta: string, m: number) => c.get(cta)?.[m]?.total || 0;
-  const cAj = (c: CanonMapa, cta: string, m: number) => c.get(cta)?.[m]?.ajuste || 0;
-  const cPorMes = (c: CanonMapa, cta: string): Record<number, number> => {
-    const o: Record<number, number> = {};
-    for (const m of mesesColumnas) o[m] = cTot(c, cta, m);
-    return o;
-  };
-  const cAnio = (c: CanonMapa, cta: string) => mesesColumnas.reduce((a, m) => a + cTot(c, cta, m), 0);
-  const cAnioSinAj = (c: CanonMapa, cta: string) =>
-    mesesColumnas.reduce((a, m) => a + cTot(c, cta, m) - cAj(c, cta, m), 0);
-  try {
-    (globalThis as unknown as { __informeCuadreInternos?: unknown }).__informeCuadreInternos = {
-      anio,
-      mesCorte,
-      capex: Object.fromEntries(canonCapex.entries()),
-      flota: Object.fromEntries(canonFlota.entries()),
-      infra: Object.fromEntries(canonInfra.entries()),
-    };
-  } catch {
-    /* sin efecto */
-  }
+  const estadoCierre = getEstadoCierreMes(anio, mesCorte);
+  const esPreliminar = estadoCierre !== 'cerrado';
 
-  const estadoCierre = capexPer.estadoCierre;
+  // ==================== LÁMINA 2: RESUMEN EJECUTIVO ====================
+  const mesResumenRow = resumenData?.meses?.find((m) => m.mes === mesKey);
+  const prevMesResumenRow = mesAntKey
+    ? resumenData?.meses?.find((m) => m.mes === mesAntKey)
+    : undefined;
+
+  const capexMes = Number(
+    resumenData?.kpis?.totalCapex?.valor ??
+      capexData?.resumenCapex?.totalCapexMes?.valor ??
+      0
+  );
+  const capexAnt =
+    resumenData?.kpis?.totalCapex?.prevValor ??
+    (prevMesResumenRow ? prevMesResumenRow.totalCapex : null);
+
+  const flotaMes = Number(
+    resumenData?.kpis?.flotaOpex?.valor ?? flotaData?.kpis?.totalMes?.valor ?? 0
+  );
+  const flotaAnt =
+    resumenData?.kpis?.flotaOpex?.prevValor ??
+    flotaData?.kpis?.totalMes?.prevValor ??
+    (prevMesResumenRow ? prevMesResumenRow.flotaOpex : null);
+
+  const infraMes = Number(
+    mesResumenRow?.infraOpex ?? infraData?.kpis?.totalMes?.valor ?? 0
+  );
+  const infraAnt =
+    infraData?.kpis?.totalMes?.prevValor ??
+    (prevMesResumenRow ? prevMesResumenRow.infraOpex : null);
+
+  const totalOpex = Number(
+    resumenData?.kpis?.totalOpex?.valor ?? flotaMes + infraMes
+  );
+  const opexAnt =
+    resumenData?.kpis?.totalOpex?.prevValor ??
+    (flotaAnt !== null || infraAnt !== null ? (flotaAnt || 0) + (infraAnt || 0) : null);
+
+  const totalMes = Number(
+    resumenData?.kpis?.totalMes?.valor ?? capexMes + totalOpex
+  );
+  const totalMesAnt =
+    resumenData?.kpis?.totalMes?.prevValor ??
+    (capexAnt !== null || opexAnt !== null ? (capexAnt || 0) + (opexAnt || 0) : null);
+
   const sinDatos =
     esMesSinDatosExternos(anio, mesCorte) &&
-    Math.abs(capexPer.totalGeneralUsd + flotaPer.totalGeneralUsd + infraPer.totalGeneralUsd) < 0.01;
-  const esPreliminar = estadoCierre !== 'cerrado';
-  const etiquetaEstado = sinDatos ? 'Pendiente de carga' : capexPer.etiquetaEstado;
+    Math.abs(totalMes + Number(admonData?.kpis?.totalMes?.valor || 0)) < 0.01;
+  const etiquetaEstado = sinDatos
+    ? 'Pendiente de carga'
+    : estadoCierre === 'cerrado'
+    ? 'Cerrado'
+    : 'Preliminar (uso interno)';
 
-  // ==================== LÁMINA 2: RESUMEN EJECUTIVO (D24) ====================
-  const mkPorMesC = (c: CanonMapa): Record<number, number> => {
-    const out: Record<number, number> = {};
-    for (const m of mesesColumnas) {
-      let t = 0;
-      for (const pm of c.values()) t += pm[m]?.total || 0;
-      out[m] = t;
-    }
-    return out;
-  };
-  const capexPorMesMap = mkPorMesC(canonCapex);
-  const flotaPorMesMap = mkPorMesC(canonFlota);
-  const infraPorMesMap = mkPorMesC(canonInfra);
-  const capexMes = capexPorMesMap[mesCorte] || 0;
-  const flotaMes = flotaPorMesMap[mesCorte] || 0;
-  const infraMes = infraPorMesMap[mesCorte] || 0;
-  const totalOpex = flotaMes + infraMes;
-  const totalMes = capexMes + totalOpex;
-
-  const antDe = (map: Record<number, number>, res: ResultadoCostosCentral) =>
-    mesCorte > 1 ? map[mesCorte - 1] || 0 : res.totalAnteriorUsd !== null && res.totalAnteriorUsd !== undefined ? r0(res.totalAnteriorUsd) : null;
-  const capexAnt = antDe(capexPorMesMap, capexPer);
-  const flotaAnt = antDe(flotaPorMesMap, flotaPer);
-  const infraAnt = antDe(infraPorMesMap, infraPer);
-  const opexAnt =
-    flotaAnt !== null || infraAnt !== null ? (flotaAnt || 0) + (infraAnt || 0) : null;
-  const totalMesAnt =
-    capexAnt !== null || opexAnt !== null ? (capexAnt || 0) + (opexAnt || 0) : null;
-
-  const serieEvolutivo = mesesColumnas.map((m) => {
-    const c = capexPorMesMap[m] || 0;
-    const f = flotaPorMesMap[m] || 0;
-    const i = infraPorMesMap[m] || 0;
-    return {
-      mes: m,
-      mesCorto: getMesInfo(m).corto.toLowerCase(),
-      capex: c,
-      flota: f,
-      infra: i,
-    };
-  });
-
+  const capexPorMesMap: Record<number, number> = {};
+  const flotaPorMesMap: Record<number, number> = {};
+  const infraPorMesMap: Record<number, number> = {};
   const totalPorMesResumen: Record<number, number> = {};
+
   for (const m of mesesColumnas) {
-    totalPorMesResumen[m] = (capexPorMesMap[m] || 0) + (flotaPorMesMap[m] || 0) + (infraPorMesMap[m] || 0);
+    const k = mesKeyFromNum(m);
+    const row = resumenData?.meses?.find((r) => r.mes === k);
+    capexPorMesMap[m] = Number(row?.totalCapex || 0);
+    flotaPorMesMap[m] = Number(row?.flotaOpex || 0);
+    infraPorMesMap[m] = Number(row?.infraOpex || 0);
+    totalPorMesResumen[m] =
+      capexPorMesMap[m] + flotaPorMesMap[m] + infraPorMesMap[m];
   }
 
   const sumMeses = (map: Record<number, number>) =>
     mesesColumnas.reduce((s, m) => s + (map[m] || 0), 0);
+
+  const serieEvolutivo = mesesColumnas.map((m) => ({
+    mes: m,
+    mesCorto: getMesInfo(m).corto.toLowerCase(),
+    capex: capexPorMesMap[m] || 0,
+    flota: flotaPorMesMap[m] || 0,
+    infra: infraPorMesMap[m] || 0,
+  }));
 
   const lamina2 = {
     capexMes,
@@ -830,428 +1123,215 @@ export async function buildInformeInternosData(
   };
 
   // ==================== LÁMINA 3 y 4: CAPEX ====================
-  const mesAntNum = mesCorte > 1 ? mesCorte - 1 : null;
-  const mapCapexPer = new Map(capexPer.porProyecto.map((p) => [p.cuentaAux, p]));
-  const mapCapexAnio = new Map(capexAnio.porProyecto.map((p) => [p.cuentaAux, p]));
-  const mapCapex25 = new Map(capex2025.porProyecto.map((p) => [p.cuentaAux, p]));
-  const cuentasCapex = new Set<string>([...mapCapexPer.keys(), ...mapCapexAnio.keys()]);
-
-  const proyectosCapex: FilaCapexProyecto[] = Array.from(cuentasCapex)
-    .map((cta) => {
-      const pPer = mapCapexPer.get(cta);
-      const pAnio = mapCapexAnio.get(cta);
-      const p25 = mapCapex25.get(cta);
-      const ref = pPer || pAnio!;
-      const montoMes = cTot(canonCapex, cta, mesCorte);
-      const montoMesAnt = mesAntNum ? cTot(canonCapex, cta, mesAntNum) : null;
-      const diferenciaUsd = montoMesAnt !== null ? montoMes - montoMesAnt : 0;
+  const capexProyRows = capexData?.proyectosInternos?.tablaProyectos || [];
+  const proyectosCapex: FilaCapexProyecto[] = capexProyRows
+    .map((p) => {
+      const porMes = mapMesesRecord(p.meses, mesesColumnas);
+      const montoMes = Number(p.currUsd || 0);
+      const montoMesAnt = mesAntKey ? Number(p.prevUsd ?? porMes[mesCorte - 1] ?? 0) : null;
       return {
-        cuentaAux: cta,
-        nombre: ref.nombre,
-        nombreCorto: nombreCortoCuenta(cta, ref.nombre),
-        monto2025: r0(p25?.totalMesUsd),
-        ajuste2025: r0(p25?.ajusteUsd),
-        porMes: cPorMes(canonCapex, cta),
-        totalAnioSinAjuste: cAnioSinAj(canonCapex, cta),
-        totalAnioConAjuste: cAnio(canonCapex, cta),
+        cuentaAux: p.cuenta_aux,
+        nombre: p.descripcion,
+        nombreCorto: nombreCortoCuenta(p.cuenta_aux, p.descripcion),
+        monto2025: Number(p.anioAnterior || 0),
+        ajuste2025: 0,
+        porMes,
+        totalAnioSinAjuste: Number(p.acumHastaMes || 0),
+        totalAnioConAjuste: Number(p.acumHastaMes || 0),
         montoMes,
         montoMesAnt,
-        diferenciaUsd,
-        variacionPct: calcVariacionPct(montoMes, montoMesAnt),
+        diferenciaUsd: Number(p.diff ?? (montoMesAnt !== null ? montoMes - montoMesAnt : 0)),
+        variacionPct: p.pct ?? calcVariacionPct(montoMes, montoMesAnt),
       };
     })
     .sort((a, b) => b.montoMes - a.montoMes || b.totalAnioConAjuste - a.totalAnioConAjuste);
 
+  const capexProyPorMes: Record<number, number> = {};
+  for (const m of mesesColumnas) {
+    const k = mesKeyFromNum(m);
+    capexProyPorMes[m] = Number(
+      capexData?.proyectosInternos?.totalesMeses?.[k] ??
+        proyectosCapex.reduce((s, p) => s + (p.porMes[m] || 0), 0)
+    );
+  }
+
+  const capexProyMes = Number(
+    capexData?.proyectosInternos?.kpis?.totalMes?.valor ?? capexMes
+  );
+  const capexProyMesAnt =
+    capexData?.proyectosInternos?.kpis?.totalMes?.prevValor ?? capexAnt;
+
   const lamina3 = {
-    totalMesUsd: capexMes,
-    totalMesAntUsd: capexAnt,
-    variacionPct: calcVariacionPct(capexMes, capexAnt),
-    acumuladoSinAjusteUsd: proyectosCapex.reduce((s, p) => s + p.totalAnioSinAjuste, 0),
+    totalMesUsd: capexProyMes,
+    totalMesAntUsd: capexProyMesAnt,
+    variacionPct:
+      capexData?.proyectosInternos?.kpis?.totalMes?.pct ??
+      calcVariacionPct(capexProyMes, capexProyMesAnt),
+    acumuladoSinAjusteUsd: Number(
+      capexData?.proyectosInternos?.kpis?.acumuladoAnual?.valor ??
+        sumMeses(capexProyPorMes)
+    ),
     mayorProyecto: proyectosCapex[0] || null,
     serieEvolutivo: mesesColumnas.map((m) => ({
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
-      montoUsd: capexPorMesMap[m] || 0,
+      montoUsd: capexProyPorMes[m] || 0,
     })),
     proyectos: proyectosCapex,
     total2025: proyectosCapex.reduce((s, p) => s + p.monto2025, 0),
-    totalAjuste2025: proyectosCapex.reduce((s, p) => s + p.ajuste2025, 0),
-    totalPorMes: capexPorMesMap,
+    totalAjuste2025: 0,
+    totalPorMes: capexProyPorMes,
     totalAnioConAjuste: proyectosCapex.reduce((s, p) => s + p.totalAnioConAjuste, 0),
   };
-
-  // Voces de gasto CAPEX por cuenta para prellenar tarjetas de Lámina 4
-  const vocesCapexPorCuenta = new Map<string, Map<string, number>>();
-  for (const r of regCapexPer) {
-    if (!vocesCapexPorCuenta.has(r.cuentaAux)) {
-      vocesCapexPorCuenta.set(r.cuentaAux, new Map());
-    }
-    const m = vocesCapexPorCuenta.get(r.cuentaAux)!;
-    const voz = r.vozGasto || 'Sin voz de gasto';
-    m.set(voz, (m.get(voz) || 0) + (Number(r.totalUsd) || 0));
-  }
 
   const proyectosPorVariacion = [...proyectosCapex]
     .filter((p) => Math.abs(p.montoMes) > 0.01 || Math.abs(p.montoMesAnt || 0) > 0.01)
     .sort((a, b) => Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd));
 
-  const tarjetasCapex: TarjetaVariacionCapex[] = proyectosPorVariacion.slice(0, 4).map((p) => {
-    const mapVoces = vocesCapexPorCuenta.get(p.cuentaAux);
-    let vocesDefault = INFORMACION_NO_DISPONIBLE;
-    if (mapVoces && mapVoces.size > 0) {
-      const top = Array.from(mapVoces.entries())
-        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-        .slice(0, 3)
-        .map(([v, usd]) => `${v} ($ ${fmtVE(usd)})`);
-      vocesDefault = top.join(' · ');
-    }
-    return {
-      cuentaAux: p.cuentaAux,
-      nombreCorto: p.nombreCorto,
-      montoMesUsd: p.montoMes,
-      variacionPct: p.variacionPct,
-      claveComentario: `lamina-4-var-${p.cuentaAux}`,
-      vocesDefault,
-    };
-  });
+  const tarjetasCapex: TarjetaVariacionCapex[] = proyectosPorVariacion.slice(0, 4).map((p) => ({
+    cuentaAux: p.cuentaAux,
+    nombreCorto: p.nombreCorto,
+    montoMesUsd: p.montoMes,
+    variacionPct: p.variacionPct,
+    claveComentario: `lamina-4-var-${p.cuentaAux}`,
+    vocesDefault:
+      p.variacionPct !== null
+        ? `${p.variacionPct >= 0 ? 'Incremento' : 'Reducción'} de $ ${fmtVE(Math.abs(p.diferenciaUsd))} vs ${mesAntInfo?.nombre || 'mes anterior'}`
+        : `Gasto del mes: $ ${fmtVE(p.montoMes)}`,
+  }));
 
   const lamina4 = {
-    barras: proyectosPorVariacion.slice(0, 8),
+    barras: proyectosPorVariacion.slice(0, 6),
     tarjetas: tarjetasCapex,
   };
 
   // ==================== LÁMINA 5: VOCES DE GASTO CAPEX ====================
-  const topProyectosCapexCols = proyectosCapex
+  const fallbackCapexCols = proyectosCapex
     .filter((p) => p.montoMes > 0)
     .slice(0, 4)
     .map((p) => ({ cuentaAux: p.cuentaAux, nombreCorto: p.nombreCorto }));
-  const topColKeys = new Set(topProyectosCapexCols.map((c) => c.cuentaAux));
+  const lamina5 = mapParetoCapex(capexData?.proyectosInternos?.paretoVoces, fallbackCapexCols);
 
-  const buildCapexMatriz = (categoria: CategoriaOficial): MatrizVozProyectoRow[] => {
-    const mapa = new Map<string, MatrizVozProyectoRow>();
-    for (const r of regCapexPer) {
-      if (r.categoria !== categoria) continue;
-      const voz = r.vozGasto || 'Sin voz de gasto';
-      if (!mapa.has(voz)) {
-        const porProyecto: Record<string, number> = {};
-        topProyectosCapexCols.forEach((c) => {
-          porProyecto[c.cuentaAux] = 0;
-        });
-        mapa.set(voz, {
-          categoria,
-          vozGasto: voz,
-          porProyecto,
-          otrosUsd: 0,
-          totalUsd: 0,
-          itemsDetalle: [],
-        });
-      }
-      const entry = mapa.get(voz)!;
-      const monto = Number(r.totalUsd) || 0;
-      if (topColKeys.has(r.cuentaAux)) {
-        entry.porProyecto[r.cuentaAux] = (entry.porProyecto[r.cuentaAux] || 0) + monto;
-      } else {
-        entry.otrosUsd += monto;
-      }
-      entry.totalUsd += monto;
-      entry.itemsDetalle.push({
-        descripcion: r.descripcion || voz,
-        cuentaAux: r.cuentaAux,
-        nombreCorto: nombreCortoCuenta(r.cuentaAux, r.proyectoNombre),
-        totalUsd: monto,
-      });
-    }
-    return Array.from(mapa.values())
-      .map((row) => ({
-        ...row,
-        itemsDetalle: row.itemsDetalle.sort((a, b) => Math.abs(b.totalUsd) - Math.abs(a.totalUsd)).slice(0, 3),
-      }))
-      .sort((a, b) => b.totalUsd - a.totalUsd)
-      .slice(0, 8);
-  };
-
-  const filasMatCapex = buildCapexMatriz('Materiales Directos');
-  const filasServCapex = buildCapexMatriz('Servicios Directos');
-
-  const sumColsCapex = (filas: MatrizVozProyectoRow[]) => {
-    const porProy: Record<string, number> = {};
-    topProyectosCapexCols.forEach((c) => {
-      porProy[c.cuentaAux] = filas.reduce((s, f) => s + (f.porProyecto[c.cuentaAux] || 0), 0);
-    });
-    const otros = filas.reduce((s, f) => s + f.otrosUsd, 0);
-    const total = filas.reduce((s, f) => s + f.totalUsd, 0);
-    return { porProy, otros, total };
-  };
-
-  const subMatCapex = sumColsCapex(filasMatCapex);
-  const subServCapex = sumColsCapex(filasServCapex);
-  const totalGenPorProyCapex: Record<string, number> = {};
-  topProyectosCapexCols.forEach((c) => {
-    totalGenPorProyCapex[c.cuentaAux] =
-      (subMatCapex.porProy[c.cuentaAux] || 0) + (subServCapex.porProy[c.cuentaAux] || 0);
-  });
-
-  const todasVocesCapex = [...filasMatCapex, ...filasServCapex].sort((a, b) => b.totalUsd - a.totalUsd);
-  const detalleVocesCapexDefault =
-    todasVocesCapex.length > 0
-      ? todasVocesCapex
-          .slice(0, 4)
-          .map((v) => {
-            const topItem = v.itemsDetalle[0];
-            const kUsd = fmtVE(v.totalUsd / 1000, 1);
-            return topItem
-              ? `${v.vozGasto.toUpperCase()}: ${topItem.nombreCorto} ($ ${kUsd}k) – ${topItem.descripcion}.`
-              : `${v.vozGasto.toUpperCase()}: $ ${kUsd}k.`;
-          })
-          .join('\n')
-      : INFORMACION_NO_DISPONIBLE;
-
-  const lamina5 = {
-    proyectosColumnas: topProyectosCapexCols,
-    filasMateriales: filasMatCapex,
-    subtotalMaterialesPorProyecto: subMatCapex.porProy,
-    subtotalMaterialesOtros: subMatCapex.otros,
-    subtotalMaterialesTotal: subMatCapex.total,
-    filasServicios: filasServCapex,
-    subtotalServiciosPorProyecto: subServCapex.porProy,
-    subtotalServiciosOtros: subServCapex.otros,
-    subtotalServiciosTotal: subServCapex.total,
-    totalGeneralPorProyecto: totalGenPorProyCapex,
-    totalGeneralOtros: subMatCapex.otros + subServCapex.otros,
-    totalGeneral: subMatCapex.total + subServCapex.total,
-    topVocesBarras: todasVocesCapex.slice(0, 8).map((v) => ({
-      vozGasto: v.vozGasto,
-      totalUsd: v.totalUsd,
-    })),
-    detalleVocesDefault: detalleVocesCapexDefault,
-  };
-
-  // ==================== LÁMINA 6 y 10: FLOTA y GRÚAS ====================
-  const mapFlotaPer = new Map(flotaPer.porProyecto.map((p) => [p.cuentaAux, p]));
-  const mapFlotaAnio = new Map(flotaAnio.porProyecto.map((p) => [p.cuentaAux, p]));
-  const mapFlota25 = new Map(flota2025.porProyecto.map((p) => [p.cuentaAux, p]));
-  const cuentasFlota = new Set<string>([...mapFlotaPer.keys(), ...mapFlotaAnio.keys()]);
-
-  const equiposFlota: FilaEquipoFlota[] = Array.from(cuentasFlota)
-    .map((cta) => {
-      const pPer = mapFlotaPer.get(cta);
-      const pAnio = mapFlotaAnio.get(cta);
-      const p25 = mapFlota25.get(cta);
-      const ref = pPer || pAnio!;
-      const montoMes = cTot(canonFlota, cta, mesCorte);
-      const montoMesAnt = mesAntNum ? cTot(canonFlota, cta, mesAntNum) : null;
-      const porMes = cPorMes(canonFlota, cta);
-      return {
-        cuentaAux: cta,
-        nombre: ref.nombre,
-        nombreCorto: nombreCortoCuenta(cta, ref.nombre),
-        grupo: clasificarTipoEquipoPlantilla(null, ref.nombre, cta),
-        esGrua: esCuentaGrua(cta, ref.nombre),
-        ajuste2025: r0(p25?.ajusteUsd),
-        porMes,
-        totalAnio: cAnio(canonFlota, cta),
-        montoMes,
-        montoMesAnt,
-        diferenciaUsd: montoMesAnt !== null ? montoMes - montoMesAnt : 0,
-        variacionPct: calcVariacionPct(montoMes, montoMesAnt),
-        miniSerie: mesesColumnas.map((m) => porMes[m] || 0),
-      };
-    })
-    .sort((a, b) => b.montoMes - a.montoMes || b.totalAnio - a.totalAnio);
-
+  // ==================== LÁMINA 6: MANTTO. FLOTA ====================
   const porGrupoFlota: FilaGrupoFlota[] = GRUPOS_EQUIPO_PLANTILLA.map((grupo) => {
-    const items = equiposFlota.filter((e) => e.grupo === grupo);
-    const porMes: Record<number, number> = {};
-    for (const m of mesesColumnas) {
-      porMes[m] = items.reduce((s, it) => s + (it.porMes[m] || 0), 0);
-    }
+    const cat = flotaData?.tablaCategorias?.find(
+      (c) => clasificarTipoEquipoPlantilla(c.categoria, c.categoria, '') === grupo
+    );
+    const porMes = mapMesesRecord(cat?.meses, mesesColumnas);
     return {
       grupo,
-      ajuste2025: items.reduce((s, it) => s + it.ajuste2025, 0),
+      ajuste2025: 0,
       porMes,
-      totalAnio: items.reduce((s, it) => s + it.totalAnio, 0),
-      montoMes: items.reduce((s, it) => s + it.montoMes, 0),
+      totalAnio: Number(cat?.acumHastaMes || sumMeses(porMes)),
+      montoMes: Number(cat?.currUsd || 0),
     };
   });
 
-  const gruas = equiposFlota.filter((e) => e.esGrua);
-  const otrosEquipos = equiposFlota.filter((e) => !e.esGrua);
+  const top10Equipos: FilaEquipoFlota[] = (flotaData?.top10EquiposGasto || [])
+    .slice(0, 10)
+    .map((eq) => ({
+      cuentaAux: eq.cuenta_aux,
+      nombre: eq.descripcion,
+      nombreCorto: eq.shortDesc || nombreCortoCuenta(eq.cuenta_aux, eq.descripcion),
+      grupo: clasificarTipoEquipoPlantilla(eq.tipo_equipo, eq.descripcion, eq.cuenta_aux),
+      esGrua: esCuentaGrua(eq.cuenta_aux, eq.descripcion),
+      ajuste2025: 0,
+      porMes: {},
+      totalAnio: Number(eq.currUsd || 0),
+      montoMes: Number(eq.currUsd || 0),
+      montoMesAnt: eq.prevUsd ?? null,
+      diferenciaUsd: Number(eq.diff || 0),
+      variacionPct: eq.pct ?? null,
+      miniSerie: [],
+    }));
 
-  const serieGruasVsOtros = mesesColumnas.map((m) => ({
-    mes: m,
-    mesCorto: getMesInfo(m).corto.toLowerCase(),
-    gruasUsd: gruas.reduce((s, g) => s + (g.porMes[m] || 0), 0),
-    otrosUsd: otrosEquipos.reduce((s, o) => s + (o.porMes[m] || 0), 0),
-  }));
+  const flotaPorMesSuite: Record<number, number> = {};
+  for (const m of mesesColumnas) {
+    const k = mesKeyFromNum(m);
+    const ev = flotaData?.evolutivo?.find((e) => e.mes === k);
+    flotaPorMesSuite[m] = Number(ev?.totalOpex ?? flotaPorMesMap[m] ?? 0);
+  }
+
+  const serieGruasVsOtros = mesesColumnas.map((m) => {
+    const k = mesKeyFromNum(m);
+    const ev = flotaData?.evolutivo?.find((e) => e.mes === k);
+    return {
+      mes: m,
+      mesCorto: getMesInfo(m).corto.toLowerCase(),
+      gruasUsd: Number(ev?.gruasOpex || 0),
+      otrosUsd: Number(ev?.otrosEquiposOpex || 0),
+    };
+  });
 
   const equipoMayorVar =
-    [...equiposFlota].sort((a, b) => Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd))[0] || null;
+    [...(flotaData?.top10EquiposVariacion || [])]
+      .slice(0, 1)
+      .map((eq) => ({
+        cuentaAux: eq.cuenta_aux,
+        nombre: eq.descripcion,
+        nombreCorto: eq.shortDesc || nombreCortoCuenta(eq.cuenta_aux, eq.descripcion),
+        grupo: clasificarTipoEquipoPlantilla(eq.tipo_equipo, eq.descripcion, eq.cuenta_aux),
+        esGrua: esCuentaGrua(eq.cuenta_aux, eq.descripcion),
+        ajuste2025: 0,
+        porMes: {},
+        totalAnio: Number(eq.currUsd || 0),
+        montoMes: Number(eq.currUsd || 0),
+        montoMesAnt: eq.prevUsd ?? null,
+        diferenciaUsd: Number(eq.diff || 0),
+        variacionPct: eq.pct ?? null,
+        miniSerie: [],
+      }))[0] || top10Equipos[0] || null;
 
   const lamina6 = {
     totalMesUsd: flotaMes,
     totalMesAntUsd: flotaAnt,
-    variacionPct: calcVariacionPct(flotaMes, flotaAnt),
-    acumuladoAnioUsd: porGrupoFlota.reduce((s, g) => s + g.totalAnio, 0),
+    variacionPct: flotaData?.kpis?.totalMes?.pct ?? calcVariacionPct(flotaMes, flotaAnt),
+    acumuladoAnioUsd: Number(flotaData?.kpis?.acumuladoAnual?.valor ?? sumMeses(flotaPorMesSuite)),
     equipoMayorVar,
     serieEvolutivoTotal: mesesColumnas.map((m) => ({
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
-      montoUsd: flotaPorMesMap[m] || 0,
+      montoUsd: flotaPorMesSuite[m] || 0,
     })),
     serieGruasVsOtros,
     porGrupo: porGrupoFlota,
-    totalAjuste2025: porGrupoFlota.reduce((s, g) => s + g.ajuste2025, 0),
-    totalPorMes: flotaPorMesMap,
+    totalAjuste2025: 0,
+    totalPorMes: flotaPorMesSuite,
     totalAnio: porGrupoFlota.reduce((s, g) => s + g.totalAnio, 0),
-    top10Equipos: equiposFlota.filter((e) => Math.abs(e.montoMes) > 0.01).slice(0, 10),
+    top10Equipos,
   };
 
   // ==================== LÁMINA 7: VOCES DE GASTO FLOTA ====================
-  const grupoPorCuenta = new Map(equiposFlota.map((e) => [e.cuentaAux, e.grupo] as const));
-  const buildFlotaMatriz = (
-    categoria: 'Materiales Directos' | 'Servicios Directos' | 'Mano de Obra Directa'
-  ): {
-    filas: MatrizVozGrupoFlotaRow[];
-    subtotal: Record<GrupoEquipoPlantilla, number>;
-    total: number;
-  } => {
-    const mapa = new Map<string, MatrizVozGrupoFlotaRow>();
-    const subtotal = {} as Record<GrupoEquipoPlantilla, number>;
-    GRUPOS_EQUIPO_PLANTILLA.forEach((g) => {
-      subtotal[g] = 0;
-    });
-    let total = 0;
+  const lamina7 = mapParetoFlota(flotaData?.paretoVoces);
 
-    for (const r of regFlotaPer) {
-      if (r.categoria !== categoria) continue;
-      const grupo = grupoPorCuenta.get(r.cuentaAux) ?? clasificarTipoEquipoPlantilla(null, r.proyectoNombre, r.cuentaAux);
-      const monto = Number(r.totalUsd) || 0;
-      subtotal[grupo] += monto;
-      total += monto;
-
-      const voz = r.vozGasto || 'Sin voz de gasto';
-      if (!mapa.has(voz)) {
-        const porGrupo = {} as Record<GrupoEquipoPlantilla, number>;
-        GRUPOS_EQUIPO_PLANTILLA.forEach((g) => {
-          porGrupo[g] = 0;
-        });
-        mapa.set(voz, {
-          categoria,
-          vozGasto: voz,
-          porGrupo,
-          totalUsd: 0,
-          itemsDetalle: [],
-        });
-      }
-      const entry = mapa.get(voz)!;
-      entry.porGrupo[grupo] += monto;
-      entry.totalUsd += monto;
-      entry.itemsDetalle.push({
-        descripcion: r.descripcion || voz,
-        cuentaAux: r.cuentaAux,
-        nombreCorto: nombreCortoCuenta(r.cuentaAux, r.proyectoNombre),
-        totalUsd: monto,
-      });
-    }
-
-    const filas = Array.from(mapa.values())
-      .map((row) => ({
-        ...row,
-        itemsDetalle: row.itemsDetalle.sort((a, b) => Math.abs(b.totalUsd) - Math.abs(a.totalUsd)).slice(0, 2),
-      }))
-      .sort((a, b) => b.totalUsd - a.totalUsd)
-      .slice(0, 6);
-
-    return { filas, subtotal, total };
-  };
-
-  const matFlota = buildFlotaMatriz('Materiales Directos');
-  const servFlota = buildFlotaMatriz('Servicios Directos');
-  const modMatrizFlota = buildFlotaMatriz('Mano de Obra Directa');
-
-  const totalDirectosPorGrupo = {} as Record<GrupoEquipoPlantilla, number>;
-  GRUPOS_EQUIPO_PLANTILLA.forEach((g) => {
-    totalDirectosPorGrupo[g] =
-      (matFlota.subtotal[g] || 0) + (servFlota.subtotal[g] || 0) + (modMatrizFlota.subtotal[g] || 0);
-  });
-  const totalCostosDirectosFlota = matFlota.total + servFlota.total + modMatrizFlota.total;
-
-  const todasVocesFlota = [...matFlota.filas, ...servFlota.filas].sort((a, b) => b.totalUsd - a.totalUsd);
-  const detalleVocesFlotaDefault =
-    todasVocesFlota.length > 0
-      ? todasVocesFlota
-          .slice(0, 4)
-          .map((v) => {
-            const topItem = v.itemsDetalle[0];
-            const kUsd = fmtVE(v.totalUsd / 1000, 1);
-            return topItem
-              ? `${v.vozGasto.toUpperCase()}: ${topItem.nombreCorto} ($ ${kUsd}k) – ${topItem.descripcion}.`
-              : `${v.vozGasto.toUpperCase()}: $ ${kUsd}k.`;
-          })
-          .join('\n')
-      : INFORMACION_NO_DISPONIBLE;
-
-  const lamina7 = {
-    grupos: GRUPOS_EQUIPO_PLANTILLA,
-    filasMateriales: matFlota.filas,
-    subtotalMateriales: matFlota.subtotal,
-    totalMateriales: matFlota.total,
-    filasServicios: servFlota.filas,
-    subtotalServicios: servFlota.subtotal,
-    totalServicios: servFlota.total,
-    filasMod: modMatrizFlota.filas,
-    subtotalMod: modMatrizFlota.subtotal,
-    totalMod: modMatrizFlota.total,
-    totalDirectosPorGrupo,
-    totalCostosDirectos: totalCostosDirectosFlota,
-    distribucionTorta: [
-      {
-        label: 'Materiales Directos',
-        montoUsd: matFlota.total,
-        porcentaje: totalCostosDirectosFlota > 0 ? (matFlota.total / totalCostosDirectosFlota) * 100 : 0,
-      },
-      {
-        label: 'Servicios Directos',
-        montoUsd: servFlota.total,
-        porcentaje: totalCostosDirectosFlota > 0 ? (servFlota.total / totalCostosDirectosFlota) * 100 : 0,
-      },
-      {
-        label: 'Mano de Obra Directa',
-        montoUsd: modMatrizFlota.total,
-        porcentaje: totalCostosDirectosFlota > 0 ? (modMatrizFlota.total / totalCostosDirectosFlota) * 100 : 0,
-      },
-    ],
-    detalleVocesDefault: detalleVocesFlotaDefault,
-  };
+  // ==================== LÁMINA 8: MOD / ECO ====================
+  const lamina8 = mapHorasHombreToModFlota(hhData);
 
   // ==================== LÁMINA 9: INFRAESTRUCTURA ====================
-  const mapInfraPer = new Map(infraPer.porProyecto.map((p) => [p.cuentaAux, p]));
-  const mapInfraAnio = new Map(infraAnio.porProyecto.map((p) => [p.cuentaAux, p]));
-  const mapInfra25 = new Map(infra2025.porProyecto.map((p) => [p.cuentaAux, p]));
-  const cuentasInfraKeys = new Set<string>([...mapInfraPer.keys(), ...mapInfraAnio.keys()]);
-
-  const cuentasInfra: FilaCuentaInfra[] = Array.from(cuentasInfraKeys)
-    .map((cta) => {
-      const pPer = mapInfraPer.get(cta);
-      const pAnio = mapInfraAnio.get(cta);
-      const p25 = mapInfra25.get(cta);
-      const ref = pPer || pAnio!;
-      const montoMes = cTot(canonInfra, cta, mesCorte);
-      const montoMesAnt = mesAntNum ? cTot(canonInfra, cta, mesAntNum) : null;
+  const cuentasInfra: FilaCuentaInfra[] = (infraData?.tablaCuentas || [])
+    .map((c) => {
+      const porMes = mapMesesRecord(c.meses, mesesColumnas);
       return {
-        cuentaAux: cta,
-        nombre: ref.nombre,
-        nombreCorto: nombreCortoCuenta(cta, ref.nombre),
-        ajuste2025: r0(p25?.ajusteUsd),
-        porMes: cPorMes(canonInfra, cta),
-        totalAnio: cAnio(canonInfra, cta),
-        montoMes,
-        montoMesAnt,
-        diferenciaUsd: montoMesAnt !== null ? montoMes - montoMesAnt : 0,
-        variacionPct: calcVariacionPct(montoMes, montoMesAnt),
+        cuentaAux: c.cuenta_aux,
+        nombre: c.descripcion,
+        nombreCorto: nombreCortoCuenta(c.cuenta_aux, c.descripcion),
+        ajuste2025: 0,
+        porMes,
+        totalAnio: Number(c.acumHastaMes || sumMeses(porMes)),
+        montoMes: Number(c.currUsd || 0),
+        montoMesAnt: c.prevUsd ?? null,
+        diferenciaUsd: Number(c.diff || 0),
+        variacionPct: c.pct ?? null,
       };
     })
     .sort((a, b) => b.montoMes - a.montoMes || b.totalAnio - a.totalAnio);
+
+  const infraPorMesSuite: Record<number, number> = {};
+  for (const m of mesesColumnas) {
+    const k = mesKeyFromNum(m);
+    const ev = infraData?.evolutivo?.find((e) => e.mes === k);
+    infraPorMesSuite[m] = Number(ev?.totalOpex ?? infraPorMesMap[m] ?? 0);
+  }
 
   const mayorIncrementoInfra =
     [...cuentasInfra].sort((a, b) => b.diferenciaUsd - a.diferenciaUsd)[0] || null;
@@ -1259,41 +1339,58 @@ export async function buildInformeInternosData(
   const lamina9 = {
     totalMesUsd: infraMes,
     totalMesAntUsd: infraAnt,
-    variacionPct: calcVariacionPct(infraMes, infraAnt),
-    acumuladoAnioUsd: cuentasInfra.reduce((s, c) => s + c.totalAnio, 0),
+    variacionPct: infraData?.kpis?.totalMes?.pct ?? calcVariacionPct(infraMes, infraAnt),
+    acumuladoAnioUsd: Number(infraData?.kpis?.acumuladoAnual?.valor ?? sumMeses(infraPorMesSuite)),
     mayorIncremento: mayorIncrementoInfra,
     serieEvolutivo: mesesColumnas.map((m) => ({
       mes: m,
       mesCorto: getMesInfo(m).corto.toLowerCase(),
-      montoUsd: infraPorMesMap[m] || 0,
+      montoUsd: infraPorMesSuite[m] || 0,
     })),
     barrasVariacion: [...cuentasInfra]
       .filter((c) => Math.abs(c.montoMes) > 0.01 || Math.abs(c.montoMesAnt || 0) > 0.01)
-      .slice(0, 8),
+      .slice(0, 7),
     cuentas: cuentasInfra,
-    totalAjuste2025: cuentasInfra.reduce((s, c) => s + c.ajuste2025, 0),
-    totalPorMes: infraPorMesMap,
+    totalAjuste2025: 0,
+    totalPorMes: infraPorMesSuite,
     totalAnio: cuentasInfra.reduce((s, c) => s + c.totalAnio, 0),
   };
 
   // ==================== LÁMINA 10: MANTTO. GRÚAS ====================
-  const totalGruasMes = gruas.reduce((s, g) => s + g.montoMes, 0);
-  const totalGruasAnt =
-    mesAntNum !== null ? gruas.reduce((s, g) => s + (g.porMes[mesAntNum] || 0), 0) : null;
-  const totalGruasAnio = gruas.reduce((s, g) => s + g.totalAnio, 0);
-  const gruasActivas = gruas.filter((g) => Math.abs(g.montoMes) > 0.01).length;
+  const gruasRows: FilaEquipoFlota[] = (gruasData?.todasLasGruas || []).map((g) => {
+    const porMes = mapMesesRecord(g.meses, mesesColumnas);
+    return {
+      cuentaAux: g.cuenta_aux,
+      nombre: g.descripcion,
+      nombreCorto: g.shortDesc || nombreCortoCuenta(g.cuenta_aux, g.descripcion),
+      grupo: 'Grúas',
+      esGrua: true,
+      ajuste2025: 0,
+      porMes,
+      totalAnio: sumMeses(porMes),
+      montoMes: Number(g.currUsd || 0),
+      montoMesAnt: g.prevUsd ?? null,
+      diferenciaUsd: Number(g.diff || 0),
+      variacionPct: g.pct ?? null,
+      miniSerie: mesesColumnas.map((m) => porMes[m] || 0),
+    };
+  });
 
-  const gruasOrdenadas = [...gruas].sort((a, b) => b.montoMes - a.montoMes);
-  const top5GruasList = gruasOrdenadas.slice(0, 5).map((g) => ({
-    label: g.nombreCorto,
-    montoUsd: g.montoMes,
+  const totalGruasMes = Number(
+    gruasData?.kpis?.totalMes?.valor ?? gruasRows.reduce((s, g) => s + g.montoMes, 0)
+  );
+  const totalGruasAnt = gruasData?.kpis?.totalMes?.prevValor ?? null;
+
+  const top5GruasList = (gruasData?.top5Gasto || []).slice(0, 5).map((g) => ({
+    label: g.shortDesc || nombreCortoCuenta(g.cuenta_aux, g.descripcion),
+    montoUsd: Number(g.usd || 0),
   }));
-  const otrasGruasSum = gruasOrdenadas.slice(5).reduce((s, g) => s + g.montoMes, 0);
-  if (otrasGruasSum > 0.01) {
-    top5GruasList.push({ label: 'Otras grúas', montoUsd: otrasGruasSum });
+  const top5Sum = top5GruasList.reduce((s, g) => s + g.montoUsd, 0);
+  if (totalGruasMes - top5Sum > 0.01) {
+    top5GruasList.push({ label: 'Otras grúas', montoUsd: totalGruasMes - top5Sum });
   }
 
-  const gruasVariacion = [...gruas]
+  const gruasVariacion = [...gruasRows]
     .filter((g) => Math.abs(g.montoMes) > 0.01 || Math.abs(g.montoMesAnt || 0) > 0.01)
     .sort((a, b) => Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd))
     .slice(0, 8);
@@ -1314,121 +1411,108 @@ export async function buildInformeInternosData(
         }.`
       : INFORMACION_NO_DISPONIBLE;
 
+  const gruaMayor =
+    gruasData?.kpis?.gruaMayorGasto
+      ? gruasRows.find((g) => g.cuentaAux === gruasData.kpis.gruaMayorGasto!.cuenta_aux) || {
+          cuentaAux: gruasData.kpis.gruaMayorGasto.cuenta_aux,
+          nombre: gruasData.kpis.gruaMayorGasto.descripcion,
+          nombreCorto: gruasData.kpis.gruaMayorGasto.shortDesc,
+          grupo: 'Grúas' as const,
+          esGrua: true,
+          ajuste2025: 0,
+          porMes: {},
+          totalAnio: gruasData.kpis.gruaMayorGasto.usd,
+          montoMes: gruasData.kpis.gruaMayorGasto.usd,
+          montoMesAnt: null,
+          diferenciaUsd: 0,
+          variacionPct: null,
+          miniSerie: [],
+        }
+      : [...gruasRows].sort((a, b) => b.montoMes - a.montoMes)[0] || null;
+
   const lamina10 = {
     totalMesUsd: totalGruasMes,
     totalMesAntUsd: totalGruasAnt,
-    variacionPct: calcVariacionPct(totalGruasMes, totalGruasAnt),
-    acumuladoAnioUsd: totalGruasAnio,
-    gruaMayorGasto: gruasOrdenadas[0] || null,
-    gruasActivas,
-    serieEvolutivo: serieGruasVsOtros.map((s) => ({
-      mes: s.mes,
-      mesCorto: s.mesCorto,
-      montoUsd: s.gruasUsd,
-    })),
+    variacionPct: gruasData?.kpis?.totalMes?.pct ?? calcVariacionPct(totalGruasMes, totalGruasAnt),
+    acumuladoAnioUsd: Number(
+      gruasData?.kpis?.totalAcumulado?.valor ?? gruasRows.reduce((s, g) => s + g.totalAnio, 0)
+    ),
+    gruaMayorGasto: gruaMayor,
+    gruasActivas: Number(
+      gruasData?.kpis?.gruasActivas ?? gruasRows.filter((g) => Math.abs(g.montoMes) > 0.01).length
+    ),
+    serieEvolutivo: mesesColumnas.map((m) => {
+      const k = mesKeyFromNum(m);
+      const ev = gruasData?.evolutivo?.find((e) => e.mes === k);
+      return {
+        mes: m,
+        mesCorto: getMesInfo(m).corto.toLowerCase(),
+        montoUsd: Number(ev?.totalOpex || 0),
+      };
+    }),
     top5Gruas: top5GruasList,
     detalleVariaciones: gruasVariacion,
     textoSubieronBajaronDefault,
   };
 
-  // ==================== CUADRE DE VOCES (sin diferencias) ====================
-  // Cada columna (proyecto / tipo de equipo) suma exactamente su costo del mes por categoría; lo que no entra en el
-  // top de voces va en "Otras voces".
-  const catMes = (c: CanonMapa, ctas: string[], cat: CategoriaOficial) =>
-    ctas.reduce((a, cta) => a + (c.get(cta)?.[mesCorte]?.porCat[cat] || 0), 0);
-  {
-    const cols = lamina5.proyectosColumnas.map((c) => c.cuentaAux);
-    const otrasCtas = Array.from(canonCapex.keys()).filter((k) => !cols.includes(k));
-    const ajustar = (cat: CategoriaOficial, filas: MatrizVozProyectoRow[]) => {
-      const exactoCol = (cta: string | null) =>
-        regCapexPer
-          .filter((r) => r.categoria === cat && (cta === null ? !cols.includes(r.cuentaAux) : r.cuentaAux === cta))
-          .reduce((a, r) => a + (Number(r.totalUsd) || 0), 0);
-      const otras: MatrizVozProyectoRow = { categoria: cat, vozGasto: 'Otras voces', porProyecto: {}, otrosUsd: 0, totalUsd: 0, itemsDetalle: [] };
-      const todas = [...filas, otras];
-      for (const cta of cols) {
-        otras.porProyecto[cta] = exactoCol(cta) - filas.reduce((a, f) => a + (f.porProyecto[cta] || 0), 0);
-        const { valores, sinRepartir } = repartirEntero(catMes(canonCapex, [cta], cat), todas.map((f) => f.porProyecto[cta] || 0));
-        todas.forEach((f, i) => (f.porProyecto[cta] = valores[i]));
-        otras.porProyecto[cta] += sinRepartir;
-      }
-      otras.otrosUsd = exactoCol(null) - filas.reduce((a, f) => a + f.otrosUsd, 0);
-      const ro = repartirEntero(catMes(canonCapex, otrasCtas, cat), todas.map((f) => f.otrosUsd));
-      todas.forEach((f, i) => (f.otrosUsd = ro.valores[i]));
-      otras.otrosUsd += ro.sinRepartir;
-      for (const f of todas) f.totalUsd = cols.reduce((a, c) => a + (f.porProyecto[c] || 0), 0) + f.otrosUsd;
-      return todas.filter((f) => f !== otras || Math.abs(f.totalUsd) > 0 || cols.some((c) => f.porProyecto[c]));
-    };
-    lamina5.filasMateriales = ajustar('Materiales Directos', lamina5.filasMateriales);
-    lamina5.filasServicios = ajustar('Servicios Directos', lamina5.filasServicios);
-    const sub = (filas: MatrizVozProyectoRow[]) => {
-      const porProy: Record<string, number> = {};
-      cols.forEach((c) => (porProy[c] = filas.reduce((a, f) => a + (f.porProyecto[c] || 0), 0)));
-      return { porProy, otros: filas.reduce((a, f) => a + f.otrosUsd, 0), total: filas.reduce((a, f) => a + f.totalUsd, 0) };
-    };
-    const sm = sub(lamina5.filasMateriales);
-    const ss = sub(lamina5.filasServicios);
-    lamina5.subtotalMaterialesPorProyecto = sm.porProy;
-    lamina5.subtotalMaterialesOtros = sm.otros;
-    lamina5.subtotalMaterialesTotal = sm.total;
-    lamina5.subtotalServiciosPorProyecto = ss.porProy;
-    lamina5.subtotalServiciosOtros = ss.otros;
-    lamina5.subtotalServiciosTotal = ss.total;
-    cols.forEach((c) => (lamina5.totalGeneralPorProyecto[c] = (sm.porProy[c] || 0) + (ss.porProy[c] || 0)));
-    lamina5.totalGeneralOtros = sm.otros + ss.otros;
-    lamina5.totalGeneral = sm.total + ss.total;
-    lamina5.topVocesBarras = [...lamina5.filasMateriales, ...lamina5.filasServicios]
-      .filter((v) => v.vozGasto !== 'Otras voces')
-      .sort((a, b) => b.totalUsd - a.totalUsd)
-      .slice(0, 8)
-      .map((v) => ({ vozGasto: v.vozGasto, totalUsd: v.totalUsd }));
-  }
-  {
-    const ctasGrupo = (g: GrupoEquipoPlantilla) => equiposFlota.filter((e) => e.grupo === g).map((e) => e.cuentaAux);
-    const ajustarF = (
-      cat: 'Materiales Directos' | 'Servicios Directos' | 'Mano de Obra Directa',
-      filas: MatrizVozGrupoFlotaRow[]
-    ) => {
-      const otras: MatrizVozGrupoFlotaRow = { categoria: cat, vozGasto: 'Otras voces', porGrupo: {} as Record<GrupoEquipoPlantilla, number>, totalUsd: 0, itemsDetalle: [] };
-      const todas = [...filas, otras];
-      for (const g of GRUPOS_EQUIPO_PLANTILLA) {
-        const exacto = regFlotaPer
-          .filter((r) => r.categoria === cat && (grupoPorCuenta.get(r.cuentaAux) ?? clasificarTipoEquipoPlantilla(null, r.proyectoNombre, r.cuentaAux)) === g)
-          .reduce((a, r) => a + (Number(r.totalUsd) || 0), 0);
-        otras.porGrupo[g] = exacto - filas.reduce((a, f) => a + (f.porGrupo[g] || 0), 0);
-        const { valores, sinRepartir } = repartirEntero(catMes(canonFlota, ctasGrupo(g), cat), todas.map((f) => f.porGrupo[g] || 0));
-        todas.forEach((f, i) => (f.porGrupo[g] = valores[i]));
-        otras.porGrupo[g] += sinRepartir;
-      }
-      for (const f of todas) f.totalUsd = GRUPOS_EQUIPO_PLANTILLA.reduce((a, g) => a + (f.porGrupo[g] || 0), 0);
-      const out = todas.filter((f) => f !== otras || GRUPOS_EQUIPO_PLANTILLA.some((g) => f.porGrupo[g]));
-      const subtotal = {} as Record<GrupoEquipoPlantilla, number>;
-      GRUPOS_EQUIPO_PLANTILLA.forEach((g) => (subtotal[g] = out.reduce((a, f) => a + (f.porGrupo[g] || 0), 0)));
-      return { filas: out, subtotal, total: out.reduce((a, f) => a + f.totalUsd, 0) };
-    };
-    const fm = ajustarF('Materiales Directos', lamina7.filasMateriales);
-    const fs = ajustarF('Servicios Directos', lamina7.filasServicios);
-    const fd = ajustarF('Mano de Obra Directa', lamina7.filasMod);
-    lamina7.filasMateriales = fm.filas;
-    lamina7.subtotalMateriales = fm.subtotal;
-    lamina7.totalMateriales = fm.total;
-    lamina7.filasServicios = fs.filas;
-    lamina7.subtotalServicios = fs.subtotal;
-    lamina7.totalServicios = fs.total;
-    lamina7.filasMod = fd.filas;
-    lamina7.subtotalMod = fd.subtotal;
-    lamina7.totalMod = fd.total;
-    GRUPOS_EQUIPO_PLANTILLA.forEach((g) => (lamina7.totalDirectosPorGrupo[g] = fm.subtotal[g] + fs.subtotal[g] + fd.subtotal[g]));
-    lamina7.totalCostosDirectos = fm.total + fs.total + fd.total;
-    const tcd = lamina7.totalCostosDirectos;
-    lamina7.distribucionTorta = [
-      { label: 'Materiales Directos', montoUsd: fm.total, porcentaje: tcd > 0 ? (fm.total / tcd) * 100 : 0 },
-      { label: 'Servicios Directos', montoUsd: fs.total, porcentaje: tcd > 0 ? (fs.total / tcd) * 100 : 0 },
-      { label: 'Mano de Obra Directa', montoUsd: fd.total, porcentaje: tcd > 0 ? (fd.total / tcd) * 100 : 0 },
-    ];
+  // ==================== LÁMINA 11: GASTOS DE ADMINISTRACIÓN ====================
+  const cuentasAdmon: FilaCuentaAdmon[] = (admonData?.tablaCuentas || [])
+    .map((c) => {
+      const porMes = mapMesesRecord(c.meses, mesesColumnas);
+      return {
+        cuentaAux: c.cuenta_aux,
+        nombre: c.descripcion,
+        nombreCorto: nombreCortoCuenta(c.cuenta_aux, c.descripcion),
+        porMes,
+        totalAnio: Number(c.acumHastaMes || sumMeses(porMes)),
+        montoMes: Number(c.currUsd || 0),
+        montoMesAnt: c.prevUsd ?? null,
+        diferenciaUsd: Number(c.diff || 0),
+        variacionPct: c.pct ?? null,
+      };
+    })
+    .sort((a, b) => b.montoMes - a.montoMes || b.totalAnio - a.totalAnio);
+
+  const admonPorMes: Record<number, number> = {};
+  for (const m of mesesColumnas) {
+    const k = mesKeyFromNum(m);
+    const ev = admonData?.evolutivo?.find((e) => e.mes === k);
+    admonPorMes[m] = Number(ev?.total ?? admonData?.totalesMeses?.[k] ?? 0);
   }
 
-  // ==================== COMENTARIOS DEFAULT VERIFICABLES ====================
+  const admonMes = Number(admonData?.kpis?.totalMes?.valor || 0);
+  const admonAnt = admonData?.kpis?.totalMes?.prevValor ?? null;
+  const cuentaMayorGastoAdmon = cuentasAdmon[0] || null;
+  const cuentaMayorVarAdmon =
+    [...cuentasAdmon].sort((a, b) => Math.abs(b.diferenciaUsd) - Math.abs(a.diferenciaUsd))[0] ||
+    null;
+
+  const lamina11 = {
+    totalMesUsd: admonMes,
+    totalMesAntUsd: admonAnt,
+    variacionPct: admonData?.kpis?.totalMes?.pct ?? calcVariacionPct(admonMes, admonAnt),
+    acumuladoAnioUsd: Number(admonData?.kpis?.acumuladoAnual?.valor ?? sumMeses(admonPorMes)),
+    materialesMesUsd: Number(admonData?.kpis?.totalMes?.materiales || 0),
+    serviciosMesUsd: Number(admonData?.kpis?.totalMes?.servicios || 0),
+    cuentaMayorGasto: cuentaMayorGastoAdmon,
+    cuentaMayorVariacion: cuentaMayorVarAdmon,
+    serieEvolutivo: mesesColumnas.map((m) => {
+      const k = mesKeyFromNum(m);
+      const ev = admonData?.evolutivo?.find((e) => e.mes === k);
+      return {
+        mes: m,
+        mesCorto: getMesInfo(m).corto.toLowerCase(),
+        montoUsd: Number(ev?.total || 0),
+        materialesUsd: Number(ev?.materiales || 0),
+        serviciosUsd: Number(ev?.servicios || 0),
+      };
+    }),
+    cuentas: cuentasAdmon,
+    totalPorMes: admonPorMes,
+    totalAnio: cuentasAdmon.reduce((s, c) => s + c.totalAnio, 0),
+  };
+
+  // ==================== COMENTARIOS DEFAULT ====================
   const mayorVarCapex = proyectosPorVariacion[0];
   const notaLamina3Default = mayorVarCapex
     ? `${mayorVarCapex.nombreCorto} (${mayorVarCapex.cuentaAux}): $ ${fmtVE(
@@ -1445,8 +1529,8 @@ export async function buildInformeInternosData(
 
   const comentariosDefault: ComentarioLamimaMap = {
     'lamina-3-capex-nota': notaLamina3Default,
-    'lamina-5-detalle-voces': detalleVocesCapexDefault,
-    'lamina-7-detalle-voces': detalleVocesFlotaDefault,
+    'lamina-5-detalle-voces': lamina5.detalleVocesDefault,
+    'lamina-7-detalle-voces': lamina7.detalleVocesDefault,
     'lamina-10-gruas-variacion': textoSubieronBajaronDefault,
   };
   for (const t of tarjetasCapex) {
@@ -1467,7 +1551,7 @@ export async function buildInformeInternosData(
     esPreliminar,
     sinDatos,
     fechaCorteTexto,
-    requiereSesionSupabase,
+    requiereSesionSupabase: false,
     mesesColumnas,
     lamina2,
     lamina3,
@@ -1475,9 +1559,10 @@ export async function buildInformeInternosData(
     lamina5,
     lamina6,
     lamina7,
-    lamina8: modFlota,
+    lamina8,
     lamina9,
     lamina10,
+    lamina11,
     comentariosDefault,
     comentariosGuardados,
   };
