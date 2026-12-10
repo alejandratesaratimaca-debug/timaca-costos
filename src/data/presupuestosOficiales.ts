@@ -624,22 +624,22 @@ export const PRESUPUESTOS_OFICIALES_TIMACA: PresupuestoProyecto[] = [
     "proyecto": "Suministo e Instalación del Shipploader SL5000 para el muelle de FMO (VISCO ORINOCO)",
     "area": "",
     "oc": "002362/2025",
-    "materiales": 0,
+    "materiales": 1982486,
     "horasMaquina": 0,
     "manoDeObra": 0,
-    "serviciosDirectos": 0,
-    "totalPresupuesto": 0
+    "serviciosDirectos": 100000,
+    "totalPresupuesto": 2082486
   },
   {
     "cuentaAuxiliar": "TTE-C-0696",
     "proyecto": "Reparación de Reductor OPCO de Planta de Briquetas FMO (VISCO ORINOCO)",
     "area": "",
     "oc": "4823-2026",
-    "materiales": 0,
-    "horasMaquina": 0,
-    "manoDeObra": 0,
-    "serviciosDirectos": 0,
-    "totalPresupuesto": 0
+    "materiales": 1695.5,
+    "horasMaquina": 1281.77,
+    "manoDeObra": 1335,
+    "serviciosDirectos": 38019,
+    "totalPresupuesto": 42331.27
   },
   {
     "cuentaAuxiliar": "TTE-C-0697",
@@ -855,11 +855,11 @@ export const PRESUPUESTOS_OFICIALES_TIMACA: PresupuestoProyecto[] = [
     "proyecto": "Servicio de limpieza superficial mediante chorro abrasivo (Sand Blasting)",
     "area": "",
     "oc": "4500023408",
-    "materiales": 0,
-    "horasMaquina": 0,
-    "manoDeObra": 0,
+    "materiales": 241.5,
+    "horasMaquina": 129.78,
+    "manoDeObra": 100,
     "serviciosDirectos": 0,
-    "totalPresupuesto": 0
+    "totalPresupuesto": 471.28
   }
 ];
 

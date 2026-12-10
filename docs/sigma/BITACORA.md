@@ -475,3 +475,9 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/utils/exportInformeExternosSigmaPPTX.ts, src/context/FiltrosGlobalesContext.tsx, src/services/informeExternosDataService.ts, src/services/informeInternosDataService.ts.
 - Diferencias vs. línea base: ninguna en cifras; solo presentación.
 - Pendientes: ninguno.
+
+### 2026-12-10 — Presupuestos nuevos (Shiploader, reductor OPCO, Sand Blasting) · Jessica (con Claude)
+- Qué se hizo: se cargaron en `presupuestosOficiales.ts` los presupuestos de TTE-C-0695, TTE-C-0696 y TTE-C-0716 según la lista de presupuestos recibida el 10/12 (las otras 22 cuentas con presupuesto de esa lista ya coincidían). Publicado directo en producción por decisión de Jessica.
+- Archivos: src/data/presupuestosOficiales.ts, docs/sigma/BITACORA.md.
+- Diferencias vs. línea base: el presupuesto total de Proyectos Externos y el % de consumo total cambian; los acumulados no cambian.
+- Pendientes: revisión al centavo del Informe Externos de noviembre (diferencias reportadas a Jessica).
