@@ -442,3 +442,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: iniciar sesión en el Preview de Vercel de `etapa-10-roles-validacion` con un usuario `Administrador` (o con `canViewAsGerencia`); pulsar **Ver como Gerencia** en la barra superior y verificar que desaparece `SIP · Uso interno`, desaparece `"Nueva salida"` y `"Subir Nómina Semanal (.xlsx)"`, los comentarios de Informes PPT quedan en solo lectura (con descarga `.pptx` habilitada) y `?tab=unificada-sip` redirige a Resumen TIMACA; pulsar **Volver a mi rol** y confirmar que todas las funciones reaparecen sin cambios. Ejecutar la lista de validación de ene–nov 2026 en el Preview.
 - Diferencias vs. línea base: ninguna (no se modificó `costosCentralService.ts`, ni `src/lib/auth.ts`, ni tablas `sigma_oficial_*` / `sigma_preliminar_*`).
 - Pendientes: completar la carga del SIP en vivo (jul–nov) en curso antes de fusionar el PR de `etapa-10-roles-validacion` hacia `reestructuracion-sigma` (nunca `main`), y realizar la recorrida visual final ene–nov 2026 en el Preview.
+
+## 2026-12-09 · Etapa 10 (revisión) · Jessica (con Claude)
+- Qué cambió: PR #15 fusionado en `reestructuracion-sigma` (conflicto solo en BITACORA.md, se conservaron ambos lados). Sin correcciones de código: `tsc` sin errores nuevos y `npm run build` en verde. Rol Gerencia y "Ver como Gerencia" por rol Administrador o permiso, sin tocar auth.ts (se conserva la clave local de respaldo).
+- Archivos: docs/sigma/PLAN.md, docs/sigma/BITACORA.md.
+- Cómo probar: en el Preview, botón "Ver como Gerencia" en la barra superior; desaparece SIP · Uso interno y ?tab=unificada-sip lleva a Resumen TIMACA; "Volver a mi rol" lo restaura.
+- Diferencias vs. línea base: ninguna en cifras.
+- Pendientes: validación final en el Preview con la lista de esta etapa, cuando termine la carga del SIP en vivo jul–nov.
