@@ -559,6 +559,7 @@ export function limpiarCacheHorasMaquina(): void {
 }
 
 async function verificarSesionSupabase(): Promise<boolean> {
+  if (!supabase) return false;
   try {
     const { data } = await supabase.auth.getSession();
     return Boolean(data?.session?.access_token);
@@ -590,7 +591,12 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
   const cached = cacheOficialPorAnio.get(anio);
   if (cached) return cached;
 
-  const { data: cargas, error: errCarga } = await supabase
+  const sb = supabase;
+  if (!sb) {
+    return { cargaId: null, items: [], modHm: [] };
+  }
+
+  const { data: cargas, error: errCarga } = await sb
     .from('sigma_oficial_cargas')
     .select('id')
     .eq('estado', 'activa')
@@ -609,7 +615,7 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
 
   const [resItems, resModHm] = await Promise.all([
     fetchPaginated((from, to) =>
-      supabase
+      sb
         .from('sigma_oficial_items')
         .select(
           'id, anio, mes, clasificacion, categoria, cuenta_aux, cuenta_descripcion, cuenta_zona, area, actividad, fecha, semana, vale, codigo, descripcion, cantidad, tiempo_total, equipo, posesion, tarifa, tipo_equipo, cuenta_tipo_equipo, total_usd, es_ajuste, tipo_linea, origen'
@@ -621,7 +627,7 @@ async function cargarOficialHMAnio(anio: number): Promise<OficialAnioCache> {
         .range(from, to)
     ),
     fetchPaginated((from, to) =>
-      supabase
+      sb
         .from('sigma_oficial_mod_hm')
         .select('id, anio, mes, semana, clasificacion, cuenta_aux, tipo_equipo, horas, total_usd, registros')
         .eq('carga_id', cargaId)
@@ -650,8 +656,13 @@ async function cargarPreliminarHMAnio(anio: number): Promise<PreliminarAnioCache
   const cached = cachePreliminarPorAnio.get(anio);
   if (cached) return cached;
 
+  const sb = supabase;
+  if (!sb) {
+    return { items: [], tablaDisponible: false, errorMensaje: 'Cliente Supabase no inicializado.' };
+  }
+
   const res = await fetchPaginated((from, to) =>
-    supabase
+    sb
       .from('sigma_preliminar_items')
       .select('*')
       .eq('anio', anio)
