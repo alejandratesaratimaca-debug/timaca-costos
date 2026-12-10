@@ -8,21 +8,21 @@ import {
 } from 'lucide-react';
 import { InternosResumenView } from './InternosResumenView';
 import { InternosCapexView } from './InternosCapexView';
-import { InternosDanielaSuiteView } from '../daniela/InternosDanielaSuiteView';
+import { InternosFlotaView } from './InternosFlotaView';
+import { InternosInfraView } from './InternosInfraView';
+import { InternosAdmonView } from './InternosAdmonView';
 import { UsuarioSistema } from '../../types/usuarios';
 
 interface InternosHubViewProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  currentUser: UsuarioSistema;
+  currentUser?: UsuarioSistema;
   onDrillDownToMaster?: () => void;
 }
 
 export const InternosHubView: React.FC<InternosHubViewProps> = ({
   activeTab,
   setActiveTab,
-  currentUser,
-  onDrillDownToMaster,
 }) => {
   const tabs = [
     { id: 'internos-dashboard', label: 'Resumen CAPEX / OPEX', icon: PieChart },
@@ -62,28 +62,14 @@ export const InternosHubView: React.FC<InternosHubViewProps> = ({
         <InternosResumenView />
       ) : activeTab === 'internos-capex' ? (
         <InternosCapexView />
+      ) : activeTab === 'internos-gruas' ? (
+        <InternosFlotaView initialSection="gruas" />
+      ) : activeTab === 'internos-infra' ? (
+        <InternosInfraView />
+      ) : activeTab === 'internos-admon' ? (
+        <InternosAdmonView />
       ) : (
-        <InternosDanielaSuiteView
-          activeSubTab={
-            activeTab === 'internos-gruas'
-              ? 'gruas'
-              : activeTab === 'internos-infra'
-              ? 'infra'
-              : activeTab === 'internos-admon'
-              ? 'admon'
-              : 'activos'
-          }
-          onSelectSubTab={(sub) => {
-            if (sub === 'resumen') setActiveTab('internos-dashboard');
-            else if (sub === 'presentacion') setActiveTab('internos-ppt');
-            else if (sub === 'horas_hombre') setActiveTab('internos-mod');
-            else if (sub === 'mdo_tabla') setActiveTab('internos-mdo-tabla');
-            else if (sub === 'cuentas_auxiliares') setActiveTab('cuentas-auxiliares');
-            else setActiveTab(`internos-${sub}`);
-          }}
-          currentUser={currentUser}
-          onDrillDownToMaster={onDrillDownToMaster}
-        />
+        <InternosFlotaView initialSection="general" />
       )}
     </div>
   );
