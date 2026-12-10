@@ -1742,6 +1742,51 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
     }
   }
 
+  // Ajuste de cierre oficial (D22): en julio–octubre 2026 el total oficial de Materiales y Servicios
+  // de Externos es el cierre del Tablero, que se consolidó aparte y no sale igual de sumar los vales del SIP.
+  // Se agrega una línea por mes con la diferencia, para que el detalle sume el total oficial y quede a la vista.
+  if (
+    filtros.anio === 2026 &&
+    (categoria === 'Materiales Directos' || categoria === 'Servicios Directos') &&
+    (filtros.clasificacion === 'externos' || filtros.clasificacion === 'todas')
+  ) {
+    for (const mes of mesesPrelim) {
+      if (mes < 7 || mes > 10) continue;
+      const sMesOrigen = resumenOrigen.serieMensual.find((x) => x.mes === mes);
+      if (!sMesOrigen || sMesOrigen.sinDatos) continue;
+      const oficialMes = Number(sMesOrigen.porCategoria[categoria] || 0);
+      const detalleMes = registros
+        .filter((r) => r.mes === mes && r.tipoLinea !== 'Ajuste')
+        .reduce((acc, r) => acc + (Number(r.totalUsd) || 0), 0);
+      const dif = round2(oficialMes - detalleMes);
+      if (Math.abs(dif) < 1) continue;
+      const info = MESES_SIGMA.find((x) => x.num === mes);
+      registros.push({
+        id: `AJ-CIERRE-${mes}-${categoria}`,
+        fecha: `2026-${String(mes).padStart(2, '0')}-${String(new Date(Date.UTC(2026, mes, 0)).getUTCDate()).padStart(2, '0')}`,
+        mes,
+        documento: 'CIERRE OFICIAL',
+        pedido: null,
+        cuentaAux: proyectosEfectivos.length === 1 ? proyectosEfectivos[0] : 'AJUSTE-CIERRE',
+        proyectoNombre: 'Ajuste de cierre oficial',
+        categoria,
+        vozGasto: 'Ajuste de cierre oficial',
+        codigo: null,
+        descripcion: `Diferencia entre el total oficial del cierre de ${info?.nombre || mes} y los vales del SIP (D22)`,
+        unidad: null,
+        cantidad: null,
+        precioUnitarioUsd: null,
+        totalUsd: dif,
+        tipoLinea: 'Normal',
+        origen: 'Cierre oficial (Tablero D22)',
+        motivo: 'El cierre se consolidó aparte; el detalle del SIP es referencia.',
+        semana: null,
+        equipo: null,
+        tipoEquipo: null,
+      });
+    }
+  }
+
   // Totales antes de filtro de búsqueda textual (para regla de cuadre contra origen)
   let totalMesSinFiltro = 0;
   let totalAjusteSinFiltro = 0;
