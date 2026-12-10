@@ -478,6 +478,7 @@ export function clasificarTipoEquipoHM(
     n.includes('planta electrica') ||
     n.includes('soldadora') ||
     n.includes('maquina de soldar') ||
+    n.includes('maquinas de soldar') ||
     n.includes('torre de iluminacion') ||
     n.includes('torre iluminacion') ||
     n.includes('compactador') ||
