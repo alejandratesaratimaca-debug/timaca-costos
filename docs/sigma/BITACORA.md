@@ -190,3 +190,10 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: iniciar sesión con Supabase Auth en el Preview de Vercel de la rama `etapa-4-proyectos-timaca`, abrir **Proyectos TIMACA** (vista general y ficha de proyecto, ej. `TTE-C-0706`), probar filtros de año (2024, 2025, 2026), meses cerrados (junio 2026), preliminares (julio–octubre 2026) y sin datos (noviembre–diciembre 2026 `"Pendiente de carga"`), y hacer doble clic en totales para abrir el Explorador de Detalle.
 - Diferencias vs. línea base: consume directamente `costosCentralService.ts` sin alterar fórmulas ni datos (0 diferencias respecto a lo entregado por el servicio central en Etapa 2). En el cruce de presupuestos (`presupuestosOficiales.ts`): 77 entradas (22 con presupuesto `> 0`, 55 en `0`); 0 presupuestos sin código coincidente; 32 cuentas con gasto en 2026 sin presupuesto cargado (`> 0`).
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`). Cargar en `presupuestosOficiales.ts` los presupuestos faltantes de las cuentas activas que hoy muestran `"Sin presupuesto cargado"`.
+
+## 2026-12-09 · Etapa 4 (revisión) · Jessica (con Claude)
+- Qué cambió: la vista nueva de Proyectos TIMACA reemplazó la Matriz anterior y se perdían funciones (Imprimir lámina oficial, Excel con motivos, Vista por categoría, Auditoría contra Modelo Estrella). Para no borrar funcionalidades (§1.1), la vista anterior se conserva sin cambios en `src/components/MatrizProyectosAnteriorView.tsx` y se abre desde SIP · Uso interno → "Matriz anterior (lámina e impresión)" (pestaña `matriz-anterior`).
+- Archivos: `src/components/MatrizProyectosAnteriorView.tsx` (nuevo), `src/App.tsx` (lazy import y bloque `matriz-anterior`), `src/components/Sidebar.tsx` (entrada en SIP · Uso interno), `docs/sigma/BITACORA.md`.
+- Cómo probar: SIP · Uso interno → Matriz anterior (lámina e impresión).
+- Diferencias vs. línea base: ninguna; es la misma vista de antes.
+- Pendientes: presupuestos faltantes de 32 cuentas con gasto en 2026 (4 no existen en `presupuestosOficiales.ts` y 28 están en 0). Los define Jessica.
