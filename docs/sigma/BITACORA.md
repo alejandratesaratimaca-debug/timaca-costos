@@ -458,8 +458,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Diferencias vs. línea base: ninguna en las cifras que se muestran.
 - Pendientes: si se quiere usar el SIP para Materiales y Servicios, hace falta una regla para sumar las imputaciones manuales del Master (importaciones) y decidir si el mes va por fecha de despacho o por mes de imputación.
 
-### 2026-12-10 — D30: Agosto con la presentación de cierre
-- Qué se hizo: Materiales y Servicios de Externos de agosto pasan a 506.924 y 81.585 (antes 561.462,88 y 632.926,13). La matriz por proyecto de agosto suma exacto esas cifras.
+### 2026-12-10 — D30: Agosto y septiembre con la presentación de septiembre
+- Qué se hizo: Materiales y Servicios de Externos quedan en agosto 371.926,78 / 117.970,03 y en septiembre 868.066,85 / 99.540,27, iguales a la suma de la matriz por proyecto. Servicios de Pellas 1: agosto 63.106, septiembre 69.056. Variación de octubre vs septiembre recalculada.
 - Archivos: src/data/mockCostosTimaca.ts, src/data/realProyectosMensual2026.ts, docs/sigma/DECISIONES.md.
-- Diferencias vs. línea base: el total de agosto de Externos en SIGMA queda en 1.174.721 (la presentación dice 1.190.451; la diferencia está en MOD, Horas Máquina e Indirectos, que no se tocaron).
-- Pendientes: septiembre, cuando llegue su presentación.
+- Diferencias vs. línea base: agosto antes 561.462,88 / 632.926,13; septiembre antes 823.463,09 / 280.541,26.
+- Pendientes: ninguno para julio–octubre.

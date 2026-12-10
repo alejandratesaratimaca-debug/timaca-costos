@@ -22,7 +22,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       154915.63,
       37829.45,
       27035.98,
-      65009.0,
+      23165.78,
       199356.45,
       107900.0
     ],
@@ -77,8 +77,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       },
       {
-        "Materiales Directos": 62104,
-        "Servicios": 2905,
+        "Materiales Directos": 22130.88,
+        "Servicios": 1034.9,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
         "Costos Indirectos": 0
@@ -98,7 +98,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 703012.31
+    "totalAnual": 661169.09
   },
   "TTE-C-0676": {
     "cuentaAuxiliar": "TTE-C-0676",
@@ -111,7 +111,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       35616.12,
       20356.84,
       12822.6,
-      4019.0,
+      4026.42,
       875.28,
       0
     ],
@@ -166,7 +166,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       },
       {
-        "Materiales Directos": 4019,
+        "Materiales Directos": 4026.42,
         "Servicios": 0,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
@@ -187,7 +187,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 1767612.52
+    "totalAnual": 1767619.94
   },
   "TTE-C-0668": {
     "cuentaAuxiliar": "TTE-C-0668",
@@ -200,7 +200,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       75023.41,
       98797.1,
       156318.95,
-      165606.0,
+      88917.99,
       166673.18,
       94569.0
     ],
@@ -255,8 +255,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 18280.13
       },
       {
-        "Materiales Directos": 105055,
-        "Servicios": 23543,
+        "Materiales Directos": 21139.53,
+        "Servicios": 30770.46,
         "Mano de Obra Directa": 13630,
         "Horas Maquina": 0,
         "Costos Indirectos": 23378
@@ -276,7 +276,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 29071.27
       }
     ],
-    "totalAnual": 1249728.26
+    "totalAnual": 1173040.25
   },
   "TTE-C-0641": {
     "cuentaAuxiliar": "TTE-C-0641",
@@ -378,7 +378,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       0,
       16189.7,
       2219,
-      1045.0,
+      1045.4,
       1541.2,
       1800.0
     ],
@@ -433,7 +433,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       },
       {
-        "Materiales Directos": 1045,
+        "Materiales Directos": 1045.4,
         "Servicios": 0,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
@@ -454,7 +454,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 33052.54
+    "totalAnual": 33052.94
   },
   "TTE-C-0656": {
     "cuentaAuxiliar": "TTE-C-0656",
@@ -467,7 +467,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       98541.1,
       75891.96,
       64711.33,
-      110953.42,
+      109279.08,
       68164.44,
       6073.0
     ],
@@ -522,8 +522,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 26054.56
       },
       {
-        "Materiales Directos": 63691,
-        "Servicios": 99,
+        "Materiales Directos": 61985.66,
+        "Servicios": 130,
         "Mano de Obra Directa": 3940.42,
         "Horas Maquina": 0,
         "Costos Indirectos": 43223
@@ -543,7 +543,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 1980.61
       }
     ],
-    "totalAnual": 1219187.64
+    "totalAnual": 1217513.3
   },
   "TTE-C-0655": {
     "cuentaAuxiliar": "TTE-C-0655",
@@ -556,7 +556,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       4196.46,
       47674.57,
       7550.37,
-      33014.07,
+      32878.82,
       7154.11,
       24132.0
     ],
@@ -611,8 +611,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 150.48
       },
       {
-        "Materiales Directos": 31426,
-        "Servicios": 0,
+        "Materiales Directos": 30108.75,
+        "Servicios": 1182,
         "Mano de Obra Directa": 897.07,
         "Horas Maquina": 0,
         "Costos Indirectos": 691
@@ -632,7 +632,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 320044.18
+    "totalAnual": 319908.93
   },
   "TTE-C-0669": {
     "cuentaAuxiliar": "TTE-C-0669",
@@ -645,7 +645,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       33,
       0,
       0,
-      21534.79,
+      12727.79,
       5225.08,
       0
     ],
@@ -701,7 +701,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       },
       {
         "Materiales Directos": 0,
-        "Servicios": 8807,
+        "Servicios": 0,
         "Mano de Obra Directa": 12727.79,
         "Horas Maquina": 0,
         "Costos Indirectos": 0
@@ -721,7 +721,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 66505.03
+    "totalAnual": 57698.03
   },
   "TTE-C-0706": {
     "cuentaAuxiliar": "TTE-C-0706",
@@ -734,8 +734,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       305561.05,
       404214.8,
       404983.93,
-      566773.88,
-      659116.15,
+      596357.8,
+      663316.29,
       792850.0
     ],
     "byCategoriaMes": [
@@ -789,15 +789,15 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 107484.91
       },
       {
-        "Materiales Directos": 75207,
-        "Servicios": 30024,
+        "Materiales Directos": 71708.92,
+        "Servicios": 63106,
         "Mano de Obra Directa": 167192.66,
         "Horas Maquina": 89789.22,
         "Costos Indirectos": 204561
       },
       {
         "Materiales Directos": 173833.42,
-        "Servicios": 64855.86,
+        "Servicios": 69056,
         "Mano de Obra Directa": 128161,
         "Horas Maquina": 55577.78,
         "Costos Indirectos": 236688.09
@@ -810,7 +810,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 159409.0
       }
     ],
-    "totalAnual": 3143019.95
+    "totalAnual": 3176804.01
   },
   "TTE-C-0671": {
     "cuentaAuxiliar": "TTE-C-0671",
@@ -823,7 +823,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       21883.64,
       418653.88,
       113294.28,
-      196228.25,
+      197962.39,
       307435.5,
       448866.0
     ],
@@ -878,8 +878,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 16864.55
       },
       {
-        "Materiales Directos": 132316,
-        "Servicios": 3975,
+        "Materiales Directos": 132829.96,
+        "Servicios": 5195.18,
         "Mano de Obra Directa": 37178.25,
         "Horas Maquina": 0,
         "Costos Indirectos": 22759
@@ -899,7 +899,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 96029.0
       }
     ],
-    "totalAnual": 1605835.43
+    "totalAnual": 1607569.57
   },
   "TTE-C-0682": {
     "cuentaAuxiliar": "TTE-C-0682",
@@ -1001,7 +1001,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       77284.11,
       44099.84,
       51103.85,
-      51950.0,
+      54364.83,
       36453.12,
       54086.0
     ],
@@ -1056,8 +1056,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 9549.85
       },
       {
-        "Materiales Directos": 10922,
-        "Servicios": 11523,
+        "Materiales Directos": 9799.83,
+        "Servicios": 15060,
         "Mano de Obra Directa": 15210,
         "Horas Maquina": 0,
         "Costos Indirectos": 14295
@@ -1077,7 +1077,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 16628.65
       }
     ],
-    "totalAnual": 519941.95
+    "totalAnual": 522356.78
   },
   "TTE-C-0674": {
     "cuentaAuxiliar": "TTE-C-0674",
@@ -1179,7 +1179,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       0,
       0,
       758.99,
-      0.0,
+      758.99,
       0,
       0
     ],
@@ -1235,7 +1235,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       },
       {
         "Materiales Directos": 0,
-        "Servicios": 0,
+        "Servicios": 758.99,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
         "Costos Indirectos": 0
@@ -1255,7 +1255,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 25326.0
+    "totalAnual": 26084.99
   },
   "TTE-C-0654": {
     "cuentaAuxiliar": "TTE-C-0654",
@@ -1268,7 +1268,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       0,
       0,
       0,
-      290.0,
+      290,
       2428.07,
       0
     ],
@@ -1357,7 +1357,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       7391.12,
       938.56,
       5388.35,
-      13811.0,
+      10497.62,
       20785.64,
       24497.0
     ],
@@ -1412,7 +1412,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       },
       {
-        "Materiales Directos": 13811,
+        "Materiales Directos": 10497.62,
         "Servicios": 0,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
@@ -1433,7 +1433,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 174563.89
+    "totalAnual": 171250.51
   },
   "TTE-C-0678": {
     "cuentaAuxiliar": "TTE-C-0678",
@@ -1446,7 +1446,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       22057.94,
       38006.4,
       35711.32,
-      31008.16,
+      30921.17,
       38571.77,
       28443.0
     ],
@@ -1501,8 +1501,8 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 10244.03
       },
       {
-        "Materiales Directos": 1068,
-        "Servicios": 79,
+        "Materiales Directos": 957.51,
+        "Servicios": 102.5,
         "Mano de Obra Directa": 15345.16,
         "Horas Maquina": 0,
         "Costos Indirectos": 14516
@@ -1522,7 +1522,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 349185.7
+    "totalAnual": 349098.71
   },
   "TTE-C-0696": {
     "cuentaAuxiliar": "TTE-C-0696",
@@ -1789,7 +1789,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 1250
+    "totalAnual": 1250.0
   },
   "TTE-C-0699": {
     "cuentaAuxiliar": "TTE-C-0699",
@@ -1980,7 +1980,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       752.01,
       1340272.95,
       102901.08,
-      14738.0,
+      14200.42,
       69832.65,
       47079.0
     ],
@@ -2035,7 +2035,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 5295.74
       },
       {
-        "Materiales Directos": 5242,
+        "Materiales Directos": 4704.42,
         "Servicios": 0,
         "Mano de Obra Directa": 5635,
         "Horas Maquina": 0,
@@ -2056,7 +2056,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 3876.17
       }
     ],
-    "totalAnual": 1575593.38
+    "totalAnual": 1575055.8
   },
   "TTE-C-0711": {
     "cuentaAuxiliar": "TTE-C-0711",
@@ -2069,7 +2069,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       915.74,
       3221.96,
       1846.99,
-      334.0,
+      327.8,
       2313.2,
       0
     ],
@@ -2124,7 +2124,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       },
       {
-        "Materiales Directos": 334,
+        "Materiales Directos": 327.8,
         "Servicios": 0,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
@@ -2145,7 +2145,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 8631.89
+    "totalAnual": 8625.69
   },
   "TTE-C-0670": {
     "cuentaAuxiliar": "TTE-C-0670",
@@ -2158,7 +2158,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       8495.71,
       5350.73,
       11116.18,
-      16707.0,
+      16707,
       15323.5,
       11297.0
     ],
@@ -2247,7 +2247,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       120,
       0,
       10,
-      665.0,
+      665,
       233.04,
       0
     ],
@@ -2679,7 +2679,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 2691.66
+    "totalAnual": 2682.84
   },
   "TTE-C-0642": {
     "cuentaAuxiliar": "TTE-C-0642",
@@ -2692,7 +2692,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       0,
       0,
       178.01,
-      359.0,
+      339.08,
       0,
       0
     ],
@@ -2747,7 +2747,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       },
       {
-        "Materiales Directos": 359,
+        "Materiales Directos": 339.08,
         "Servicios": 0,
         "Mano de Obra Directa": 0,
         "Horas Maquina": 0,
@@ -2768,7 +2768,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 900.04
+    "totalAnual": 880.12
   },
   "TTE-C-0672": {
     "cuentaAuxiliar": "TTE-C-0672",
@@ -3480,7 +3480,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 2202
+    "totalAnual": 2202.0
   },
   "TTE-C-0689": {
     "cuentaAuxiliar": "TTE-C-0689",
@@ -3760,7 +3760,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
       0,
       0,
       1894.72,
-      2167.0,
+      2167,
       2507.54,
       0
     ],
@@ -4103,7 +4103,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 11450
+    "totalAnual": 11450.0
   },
   "TTE-C-0667": {
     "cuentaAuxiliar": "TTE-C-0667",
@@ -4281,7 +4281,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 2762
+    "totalAnual": 2762.0
   },
   "TTE-C-0673": {
     "cuentaAuxiliar": "TTE-C-0673",
@@ -4370,7 +4370,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 16
+    "totalAnual": 16.0
   },
   "TTE-C-0710": {
     "cuentaAuxiliar": "TTE-C-0710",
@@ -4459,7 +4459,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 79600
+    "totalAnual": 79600.0
   },
   "TTE-C-0703": {
     "cuentaAuxiliar": "TTE-C-0703",
@@ -4548,7 +4548,7 @@ export const MATRIZ_REAL_PROYECTOS_MENSUAL_2026: Record<string, ProyectoEvolutiv
         "Costos Indirectos": 0
       }
     ],
-    "totalAnual": 1210
+    "totalAnual": 1210.0
   },
   "TTE-C-0720": {
     "cuentaAuxiliar": "TTE-C-0720",
