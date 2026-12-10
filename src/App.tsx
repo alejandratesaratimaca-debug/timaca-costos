@@ -7,6 +7,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { CostosProvider, useCostos } from './context/CostosContext';
 import { FiltrosGlobalesProvider, useFiltrosGlobales } from './context/FiltrosGlobalesContext';
 import { ExploradorDetalleProvider } from './context/ExploradorDetalleContext';
+import type { DanielaSubTab } from './components/daniela/InternosDanielaSuiteView';
 import { ExploradorDetalle } from './components/ExploradorDetalle';
 import { FiltrosGlobalesBar } from './components/FiltrosGlobalesBar';
 import { Header } from './components/Header';
@@ -43,6 +44,7 @@ const DashboardView = lazy(() => import('./components/DashboardView').then(m => 
 const ResumenTimacaView = lazy(() => import('./components/ResumenTimacaView').then(m => ({ default: m.ResumenTimacaView })));
 const TableroEjecutivoExternosView = lazy(() => import('./components/TableroEjecutivoExternosView').then(m => ({ default: m.TableroEjecutivoExternosView })));
 const InternosDanielaSuiteView = lazy(() => import('./components/daniela/InternosDanielaSuiteView').then(m => ({ default: m.InternosDanielaSuiteView })));
+const InternosHubView = lazy(() => import('./components/internos/InternosHubView').then(m => ({ default: m.InternosHubView })));
 const ProyectosView = lazy(() => import('./components/ProyectosView').then(m => ({ default: m.ProyectosView })));
 const SemanaSemanaView = lazy(() => import('./components/SemanaSemanaView').then(m => ({ default: m.SemanaSemanaView })));
 const MesMesView = lazy(() => import('./components/MesMesView').then(m => ({ default: m.MesMesView })));
@@ -361,6 +363,7 @@ function AppContent() {
 
   const [selectedProyectoParaDetalle, setSelectedProyectoParaDetalle] = useState<string>('TTE-C-0706');
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [suiteAnteriorSubTab, setSuiteAnteriorSubTab] = useState<DanielaSubTab>('resumen');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [salidaToEdit, setSalidaToEdit] = useState<SalidaCosto | null>(null);
 
@@ -652,24 +655,24 @@ function AppContent() {
             <CatalogoPreciosView currentUser={currentUser} onVolver={() => setActiveTab('unificada-sip')} />
           ) : esInternos ? (
           <>
-            {activeTab !== 'usuarios' && (
+            {activeTab !== 'usuarios' &&
+            (activeTab === 'internos-suite-anterior' ||
+              activeTab === 'internos-mod' ||
+              activeTab === 'internos-mdo-tabla' ||
+              activeTab === 'internos-ppt' ||
+              activeTab === 'informe') ? (
               <InternosDanielaSuiteView
                 activeSubTab={
-                  activeTab === 'internos-capex' ? 'capex' :
-                  activeTab === 'internos-activos' || activeTab === 'internos-flota' ? 'activos' :
-                  activeTab === 'internos-gruas' ? 'gruas' :
-                  activeTab === 'internos-infra' ? 'infra' :
-                  activeTab === 'internos-admon' ? 'admon' :
                   activeTab === 'internos-mod' ? 'horas_hombre' :
                   activeTab === 'internos-mdo-tabla' ? 'mdo_tabla' :
                   activeTab === 'internos-ppt' || activeTab === 'informe' ? 'presentacion' :
-                  'resumen'
+                  suiteAnteriorSubTab
                 }
                 onSelectSubTab={(newSubTab) => {
+                  // La suite anterior navega dentro de sí misma: sus secciones (CAPEX, Flota, Grúas,
+                  // Infraestructura, Administración) se conservan en SIP · Uso interno (§1.1).
                   if (newSubTab === 'cuentas_auxiliares') {
                     setActiveTab('cuentas-auxiliares');
-                  } else if (newSubTab === 'resumen') {
-                    setActiveTab('internos-dashboard');
                   } else if (newSubTab === 'presentacion') {
                     setActiveTab('internos-ppt');
                   } else if (newSubTab === 'horas_hombre') {
@@ -677,13 +680,21 @@ function AppContent() {
                   } else if (newSubTab === 'mdo_tabla') {
                     setActiveTab('internos-mdo-tabla');
                   } else {
-                    setActiveTab(`internos-${newSubTab}`);
+                    setSuiteAnteriorSubTab(newSubTab);
+                    setActiveTab('internos-suite-anterior');
                   }
                 }}
                 currentUser={currentUser}
                 onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
-            )}
+            ) : activeTab !== 'usuarios' ? (
+              <InternosHubView
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                currentUser={currentUser}
+                onDrillDownToMaster={() => setActiveTab('unificada-sip')}
+              />
+            ) : null}
 
             {activeTab === 'usuarios' && (
               <UsuariosView
