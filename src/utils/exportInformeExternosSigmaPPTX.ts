@@ -503,9 +503,9 @@ export async function generateInformeExternosPPTX(
 ): Promise<ExportInformeExternosResult> {
   const PptxConstructor: any = (pptxgen as any).default || pptxgen;
   const pptx = new PptxConstructor();
-  pptx.defineLayout({ name: 'SIGMA_16_9', width: 13.333, height: 7.5 });
-  pptx.layout = 'SIGMA_16_9';
-  pptx.author = 'SIGMA · TIMACA';
+  pptx.defineLayout({ name: 'TIMACA_16_9', width: 13.333, height: 7.5 });
+  pptx.layout = 'TIMACA_16_9';
+  pptx.author = 'TIMACA';
   pptx.company = 'TALLER INDUSTRIAL METALÚRGICO ANTONIO C.A. (TIMACA)';
   pptx.title = `Informe Gestión de Costos - ${model.mesNombre} ${model.anio} - Proyectos Externos`;
 

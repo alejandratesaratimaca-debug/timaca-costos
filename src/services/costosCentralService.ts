@@ -94,6 +94,8 @@ export interface ResumenProyectoPeriodo {
   /** Parte de porMes que es Normalización (línea Ajuste D13), por mes */
   ajustePorMes?: Record<number, number>;
   porCategoria: Record<CategoriaOficial, number>;
+  /** Montos por mes y categoría, sin Normalizaciones (las Normalizaciones están en ajustePorMes) */
+  porMesCategoria?: Record<number, Partial<Record<CategoriaOficial, number>>>;
 }
 
 export interface ResumenMesSerie {
@@ -1099,6 +1101,7 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
         porMes: {},
         ajustePorMes: {},
         porCategoria: emptyCatRecord(),
+        porMesCategoria: {},
       };
       projMap.set(cta, p);
     }
@@ -1108,6 +1111,9 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     } else {
       p.totalMesUsd += monto;
       p.porCategoria[cat] += monto;
+      const pmc = (p.porMesCategoria ||= {});
+      const fila = (pmc[mes] ||= {});
+      fila[cat] = (fila[cat] || 0) + monto;
     }
     p.totalConAjusteUsd += monto;
     p.porMes[mes] = (p.porMes[mes] || 0) + monto;

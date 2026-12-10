@@ -507,3 +507,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Qué se hizo: se quitó el redondeo por celda del informe; cada monto y cada total del informe se muestran igual que en SIGMA (mismo valor y mismo redondeo al dólar). Los % del informe suman 100,0 % y los totales de acumulado/presupuesto de la lámina de despachos son la suma de las filas listadas.
 - Archivos: src/services/informeExternosDataService.ts, docs/sigma/BITACORA.md.
 - Diferencias vs. línea base: ninguna.
+
+### 2026-12-10 · Informe Externos: montos enteros únicos por proyecto, mes y categoría
+- El informe usa un solo juego de montos enteros por proyecto · mes · categoría: cada mes = acumulado redondeado al cierre del mes − acumulado redondeado al cierre del mes anterior. La suma de los meses es el acumulado del año al dólar y los meses cerrados dan igual en el informe de cualquier mes posterior.
+- Todo total del informe es la suma de los montos que se ven. Los detalles (servicios, horas máquina, indirectos, materiales) se reparten sobre el total oficial ya redondeado, en proporción a su detalle; se eliminan las líneas "Diferencia contra el total oficial".
+- Se quita "SIGMA" de los metadatos del archivo .pptx. Los montos enteros del último informe quedan en `globalThis.__informeCuadre` para cuadrar el Excel de costos.
