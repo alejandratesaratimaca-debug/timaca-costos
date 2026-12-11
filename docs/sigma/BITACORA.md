@@ -600,3 +600,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: en el Preview de `etapa-11e-internos-categorias`, entrar a Proyectos Internos y abrir `Cat. Materiales Directos`, `Cat. Servicios Directos` y `Cat. Mano de Obra / HH (ECO)`; alternar el alcance por módulo y probar el doble clic hacia `ExploradorDetalle` y la descarga Excel.
 - Diferencias vs. línea base: ninguna (`0,00` contra el servicio central y Explorador; Externos intacto).
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11F (Informe PPT de Internos con la fuente oficial y cuadre final).
+
+## 2026-12-11 · Etapa 11F · Daniela
+- Qué cambió:
+  - `src/services/informeInternosDataService.ts`: se reemplazó la fuente de la Suite Anterior (`danielaApi` y `sigma_preliminar_mod`) por la fuente oficial única (**D33 / D34**): `costosCentralService.ts` (`getCostos`, `getDetalleExplorador`, `cargarReclasifNic16Anio`) e `internosModFlotaService.ts` (`getModFlotaOficial` con Master ene–jun y ECO jul+).
+  - Las **11 láminas** (incluyendo Lámina 8 MOD/HH ECO y Lámina 11 Gastos de Administración aparte sin `"OPEX"`) conservan todas sus gráficas, tablas y tarjetas, cuadrando al centavo (`0,00`) con Resumen, submódulos y Explorador.
+  - Se enriquecieron los análisis por defecto (`comentariosDefault`) en Láminas 3, 4, 5, 7 y 10 con variaciones en USD/%, principales voces de gasto/imputaciones y detalle de reclasificación NIC 16.
+- Archivos: `src/services/informeInternosDataService.ts`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir `Informes de Gestión (PPT) → Informe Internos (PPT)` en el Preview de `etapa-11f-internos-cuadre`, revisar las 11 láminas en octubre y noviembre 2026, editar/guardar comentarios, descargar el `.pptx` y verificar que las cifras coinciden `0,00` con `Resumen CAPEX / OPEX` y `ExploradorDetalle`.
+- Diferencias vs. línea base: `0,00` entre Pantalla, Explorador de Detalle e Informe PPT; Externos intacto.
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`).
