@@ -556,3 +556,16 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: aplicar la migración en Supabase, ejecutar `npx tsx scripts/internos/cargar_internos_supabase.ts` con `SUPABASE_SERVICE_ROLE_KEY`, abrir el Preview de `etapa-11a-internos-datos`, verificar en Resumen TIMACA que Externos no cambia respecto a `reestructuracion-sigma` mientras las columnas de Internos (CAPEX), OPEX y Administración reflejan D33, y hacer doble clic en categorías de CAPEX y Flota (con y sin Ajuste D13) para comprobar la línea NIC 16 y el cuadre `0,00`.
 - Diferencias vs. línea base: Externos sin cambios (`0,00`); CAPEX + OPEX invariante frente a NIC 16 (`0,00`); la diferencia entre el monto oficial reclasificado y el de la Suite Anterior (enero, octubre y noviembre) y la tabla mes por mes de cuadre se reportan en el chat de cierre (D17).
 - Pendientes: ejecutar la migración y `cargar_internos_supabase.ts` en Supabase; continuar con Etapa 11B (Resumen CAPEX/OPEX con diseño de la Suite Anterior).
+
+## 2026-12-11 · Etapa 11B · Daniela
+- Qué cambió:
+  - Se rediseñó `src/components/internos/InternosResumenView.tsx` con la estructura visual de la Suite Anterior (`ResumenEjecutivo.tsx`) conectada al servicio central oficial (D34):
+    - 6 tarjetas KPI ejecutivas (`TOTAL CAPEX`, `MANTTO. FLOTA (OPEX)`, `MANTTO. INFRAESTRUCTURA`, `TOTAL OPEX`, `SUBTOTAL CAPEX + OPEX` y `GASTOS DE ADMINISTRACIÓN` en tarjeta aparte sin `"OPEX"`), más `Total General` (D33) y `Acumulado` anual en el encabezado.
+    - Gráficas de `Evolutivo General` (3 series: CAPEX, Flota neto, Infraestructura — D24) y `Distribución CAPEX y OPEX` (con referencia de Administración aparte).
+    - Tabla mensual D33 (`CAPEX propios`, `Reclasificación NIC 16`, `Total CAPEX`, `Flota bruto`, `(−) Reclasificación NIC 16`, `Flota neto`, `Infraestructura`, `Total OPEX`, `Subtotal CAPEX + OPEX`, `Gastos de Administración` y `Total General`).
+    - Panel de solo lectura con los equipos reclasificados NIC 16 del período y su monto oficial (con Ajuste D13).
+    - Respeto a `mostrarDecimales` en formato venezolano, aviso `"Pendiente de carga"` sin estimar cuando ECO no registra MOD en un módulo, doble clic hacia `ExploradorDetalle` y textos sin `"SIGMA"` ni `"sistema"` (`costos TIMACA`).
+- Archivos: `src/components/internos/InternosResumenView.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir `Proyectos Internos → Resumen CAPEX / OPEX` en el Preview de `etapa-11b-internos-resumen`, recorrer los meses ene–nov 2026, activar/desactivar `.00 Decimales`, verificar el desglose NIC 16 en octubre y noviembre, y probar el doble clic en las tarjetas KPI.
+- Diferencias vs. línea base: ninguna respecto al servicio central (`0,00` en todos los meses y rubros de D33).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11C (conciliación en Flota y Grúas, y HH/MOD en cada módulo).
