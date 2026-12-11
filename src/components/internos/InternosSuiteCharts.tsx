@@ -43,12 +43,12 @@ export const SvgEvolutivoLineChart: React.FC<SvgEvolutivoLineChartProps> = ({
     1
   );
 
-  const W = 640;
+  const W = 960;
   const H = height;
-  const padL = 54;
+  const padL = 48;
   const padR = 16;
-  const padT = 16;
-  const padB = 28;
+  const padT = 14;
+  const padB = 26;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
@@ -66,9 +66,28 @@ export const SvgEvolutivoLineChart: React.FC<SvgEvolutivoLineChartProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="relative w-full">
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto overflow-visible">
+        {hoverIdx !== null && (
+          <div className="absolute top-1 right-2 z-10 px-2.5 py-1 rounded-lg bg-slate-900/95 text-white text-[11px] flex flex-wrap items-center gap-2.5 shadow-sm pointer-events-none">
+            <span className="font-bold">{labels[hoverIdx]}:</span>
+            {activeSeries.map((s) => (
+              <span key={s.key} className="inline-flex items-center gap-1 font-mono">
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: s.color }}
+                />
+                <span>{s.label}:</span>
+                <strong>{formatUSDVE(s.values[hoverIdx] || 0, showDecimals)}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full overflow-visible"
+          style={{ height: `${height}px` }}
+        >
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {
             const y = padT + plotH * (1 - t);
             const val = maxVal * t;
@@ -165,22 +184,6 @@ export const SvgEvolutivoLineChart: React.FC<SvgEvolutivoLineChartProps> = ({
             );
           })}
         </svg>
-
-        {hoverIdx !== null && (
-          <div className="mt-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] flex flex-wrap items-center gap-3">
-            <span className="font-bold">{labels[hoverIdx]}:</span>
-            {activeSeries.map((s) => (
-              <span key={s.key} className="inline-flex items-center gap-1 font-mono">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: s.color }}
-                />
-                <span>{s.label}:</span>
-                <strong>{formatUSDVE(s.values[hoverIdx] || 0, showDecimals)}</strong>
-              </span>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
