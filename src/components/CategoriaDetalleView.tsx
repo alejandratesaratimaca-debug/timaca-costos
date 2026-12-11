@@ -60,6 +60,10 @@ import { DesglosePartidaView } from './DesglosePartidaView';
 import { MaterialesDirectosPiloto } from './MaterialesDirectosPiloto';
 import { HorasMaquinaView } from './HorasMaquinaView';
 import { CostosIndirectosView } from './CostosIndirectosView';
+import {
+  CategoriaInternosTab,
+  InternosCategoriaAnalisisView,
+} from './internos/InternosCategoriaAnalisisView';
 import { REGISTROS_REALES_MANO_OBRA_AGOSTO_2026 } from '../data/realManoObraAugust2026';
 
 function toTitleCase(str: string): string {
@@ -169,6 +173,8 @@ interface CategoriaDetalleViewProps {
   soloVistaLegacyHM?: boolean;
   /** Si true, conserva la vista anterior de Costos Indirectos (SIP · Uso interno, §1.1) */
   soloVistaLegacyIndirectos?: boolean;
+  /** Si true, muestra el Análisis por Categoría de Proyectos Internos (Etapa 11E) */
+  modoInternos?: boolean;
 }
 
 export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({ 
@@ -177,8 +183,18 @@ export const CategoriaDetalleView: React.FC<CategoriaDetalleViewProps> = ({
   onVolver,
   onGoToHojaMotivos,
   soloVistaLegacyHM = false,
-  soloVistaLegacyIndirectos = false
+  soloVistaLegacyIndirectos = false,
+  modoInternos = false
 }) => {
+  if (modoInternos) {
+    const catInt: CategoriaInternosTab =
+      initialCategoria === 'Servicios Directos'
+        ? 'Servicios Directos'
+        : initialCategoria === 'Mano de Obra Directa'
+        ? 'Mano de Obra Directa'
+        : 'Materiales Directos';
+    return <InternosCategoriaAnalisisView initialCategoria={catInt} />;
+  }
   const { resumenMeses, salidas } = useCostos();
 
   // Partida seleccionada para auditoría drill-down interna

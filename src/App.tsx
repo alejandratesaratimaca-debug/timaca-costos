@@ -781,6 +781,19 @@ function AppContent() {
                 currentUser={currentUser}
                 onDrillDownToMaster={() => setActiveTab('unificada-sip')}
               />
+            ) : activeTab === 'internos-cat-materiales' ||
+              activeTab === 'internos-cat-servicios' ||
+              activeTab === 'internos-cat-mod' ? (
+              <CategoriaDetalleView
+                modoInternos
+                initialCategoria={
+                  activeTab === 'internos-cat-servicios'
+                    ? 'Servicios Directos'
+                    : activeTab === 'internos-cat-mod'
+                    ? 'Mano de Obra Directa'
+                    : 'Materiales Directos'
+                }
+              />
             ) : activeTab !== 'usuarios' ? (
               <InternosHubView
                 activeTab={activeTab}
