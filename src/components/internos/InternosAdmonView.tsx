@@ -20,6 +20,7 @@ import {
   getModEcoPorModulo,
 } from '../../services/internosModFlotaService';
 import { InternosModPanel } from './InternosModPanel';
+import { SvgEvolutivoLineChart } from './InternosSuiteCharts';
 
 export const InternosAdmonView: React.FC = () => {
   const { filtros } = useFiltrosGlobales();
@@ -203,43 +204,24 @@ export const InternosAdmonView: React.FC = () => {
         </div>
       </div>
 
-      {/* Evolución mensual */}
+      {/* Evolución mensual (Curva SVG Suite Anterior) */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">
-          Evolutivo Mensual {filtros.anio} · Administración
+        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          Evolutivo Mensual {filtros.anio} · Gastos de Administración
         </h3>
-        <div className="h-40 flex items-end gap-2 border-b border-slate-200 pb-2 px-1">
-          {serie.map((s) => {
-            const sd =
-              Math.abs(s.totalConAjusteUsd) < 0.01 &&
-              filtros.anio === 2026 &&
-              s.mes >= 11;
-            const h = sd
-              ? 4
-              : Math.max(4, Math.round((s.totalConAjusteUsd / maxMes) * 100));
-            return (
-              <div
-                key={s.mes}
-                className="flex-1 flex flex-col items-center h-full justify-end gap-1"
-                title={
-                  sd
-                    ? `${s.mesNombre}: ${PENDIENTE_DE_CARGA}`
-                    : `${s.mesNombre}: ${formatUSDVE(s.totalConAjusteUsd, false)}`
-                }
-              >
-                <div
-                  className={`w-full rounded-t ${
-                    sd ? 'bg-slate-200' : 'bg-amber-500'
-                  }`}
-                  style={{ height: `${h}%` }}
-                />
-                <span className="text-[10px] font-bold text-slate-600">
-                  {s.mesCorto}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        <SvgEvolutivoLineChart
+          labels={serie.map((s) => s.mesCorto)}
+          showDecimals={Boolean(filtros.mostrarDecimales)}
+          height={190}
+          series={[
+            {
+              key: 'admon',
+              label: 'Gastos de Administración',
+              color: '#6366f1',
+              values: serie.map((s) => s.totalConAjusteUsd),
+            },
+          ]}
+        />
       </div>
 
       {/* Cuentas y conceptos */}
