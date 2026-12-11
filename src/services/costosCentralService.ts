@@ -514,6 +514,8 @@ export async function cargarReclasifNic16Anio(
 
   const map = new Map<number, Map<string, ReclasifNic16Item>>();
   const addRow = (r: ReclasifNic16Item) => {
+    // La reclasificación NIC 16 aplica únicamente desde octubre 2026 en adelante (enero–septiembre no va)
+    if (r.anio === 2026 && r.mes < 10) return;
     const key = String(r.cuenta_aux || '').trim().toUpperCase();
     if (!key) return;
     let mMap = map.get(r.mes);
@@ -543,7 +545,7 @@ export async function cargarReclasifNic16Anio(
 
   if (!cargadoDesdeSupa && anio === 2026) {
     await Promise.all(
-      MESES_SIGMA.map(async (mInfo) => {
+      MESES_SIGMA.filter((mInfo) => mInfo.num >= 10).map(async (mInfo) => {
         try {
           const res = await fetch(`/data/daniela/capex_2026_${mInfo.clave}.json`);
           if (!res.ok) return;

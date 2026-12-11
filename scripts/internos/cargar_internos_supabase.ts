@@ -83,7 +83,8 @@ async function main() {
     activo: boolean;
   }> = [];
 
-  for (let i = 0; i < MESES_NOMBRES.length; i++) {
+  // 1. Reclasificación NIC 16: lista de (anio, mes, cuenta_aux) desde capex_2026_*.json (solo desde octubre 2026 en adelante, sin montos)
+  for (let i = 9; i < MESES_NOMBRES.length; i++) {
     const mesNum = i + 1;
     const file = path.join(DANIELA_DIR, `capex_${ANIO}_${MESES_NOMBRES[i]}.json`);
     if (!fs.existsSync(file)) continue;
