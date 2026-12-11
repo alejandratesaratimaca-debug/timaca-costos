@@ -590,3 +590,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: en el Preview de `etapa-11d-internos-explorador`, hacer doble clic en Resumen CAPEX/OPEX, una cuenta CAPEX, un equipo de Flota, una Grúa, una cuenta de Infraestructura, una de Administración y un panel MOD; alternar `"Incluir línea Ajuste (D13)"` y verificar cuadre `0,00` y descarga Excel.
 - Diferencias vs. línea base: `0,00` entre origen y Explorador de Detalle con y sin Ajuste D13; Externos intacto.
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11E (Análisis por Categoría en Internos).
+
+## 2026-12-11 · Etapa 11E · Daniela
+- Qué cambió:
+  - `src/components/internos/InternosCategoriaAnalisisView.tsx`: nueva vista de **Análisis por Categoría · Proyectos Internos** para `Materiales Directos`, `Servicios Directos` y `Mano de Obra Directa (HH/ECO)`, con selector de alcance (`Todos los Internos`, `CAPEX`, `Mantto. Flota neto`, `Mantto. Infraestructura`, `Gastos de Administración`), tarjetas KPI (con y sin Ajuste D13), desglose por módulo, detalle por cuenta/equipo o voz de gasto, panel HH/MOD ECO (con `"Pendiente de carga"` sin estimar cuando no hay datos), doble clic al `ExploradorDetalle` y exportación a Excel.
+  - `src/components/CategoriaDetalleView.tsx`: soporte de `modoInternos` delegando en `InternosCategoriaAnalisisView` sin alterar el flujo de Externos.
+  - `src/components/Sidebar.tsx` y `src/App.tsx`: submenú de 3 accesos bajo Proyectos Internos (`internos-cat-materiales`, `internos-cat-servicios`, `internos-cat-mod`).
+- Archivos: `src/components/internos/InternosCategoriaAnalisisView.tsx`, `src/components/CategoriaDetalleView.tsx`, `src/components/Sidebar.tsx`, `src/App.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de `etapa-11e-internos-categorias`, entrar a Proyectos Internos y abrir `Cat. Materiales Directos`, `Cat. Servicios Directos` y `Cat. Mano de Obra / HH (ECO)`; alternar el alcance por módulo y probar el doble clic hacia `ExploradorDetalle` y la descarga Excel.
+- Diferencias vs. línea base: ninguna (`0,00` contra el servicio central y Explorador; Externos intacto).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11F (Informe PPT de Internos con la fuente oficial y cuadre final).
