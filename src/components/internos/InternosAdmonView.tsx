@@ -163,9 +163,11 @@ export const InternosAdmonView: React.FC = () => {
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'admon',
               tituloOrigen: `Administración · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
             })
           }
           className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
@@ -252,10 +254,12 @@ export const InternosAdmonView: React.FC = () => {
               onDoubleClick={() =>
                 !sinDatosPeriodo &&
                 abrirExplorador({
-                  categoria: getCategoriaPrincipalMapa(c.porCategoria),
+                  categoria: 'Todas',
+                  clasificacionOverride: 'admon',
                   tituloOrigen: `${c.cuentaAux} · Administración`,
                   montoOrigenEsperado: c.totalConAjusteUsd,
                   filtroProyectoCuenta: c.cuentaAux,
+                  incluirAjustes: true,
                 })
               }
               className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 hover:bg-blue-50/40 cursor-pointer text-xs"
@@ -287,6 +291,7 @@ export const InternosAdmonView: React.FC = () => {
               onDoubleClick={() =>
                 abrirExplorador({
                   categoria: 'Materiales Directos',
+                  clasificacionOverride: 'admon',
                   tituloOrigen: `Administración · ${n.titulo}`,
                   montoOrigenEsperado: n.totalUsd,
                   agruparPor: 'voz_gasto',
@@ -314,6 +319,16 @@ export const InternosAdmonView: React.FC = () => {
         esSoloCerrados={
           filtros.anio < 2026 ||
           (filtros.anio === 2026 && (resPer?.mesesConsultados || []).every((m) => m <= 6))
+        }
+        onDoubleClick={() =>
+          modAdmon?.disponible &&
+          abrirExplorador({
+            categoria: 'Mano de Obra Directa',
+            clasificacionOverride: 'admon',
+            tituloOrigen: `MOD Administración · ${resPer?.periodoLabel || ''}`,
+            montoOrigenEsperado: modAdmon.totalCostoUsd,
+            incluirAjustes: true,
+          })
         }
       />
     </div>

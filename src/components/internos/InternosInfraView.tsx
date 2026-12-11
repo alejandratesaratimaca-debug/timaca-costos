@@ -218,9 +218,11 @@ export const InternosInfraView: React.FC = () => {
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'opex-infra',
               tituloOrigen: `Mantto. Infraestructura · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
             })
           }
           className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
@@ -344,10 +346,12 @@ export const InternosInfraView: React.FC = () => {
                       onDoubleClick={() =>
                         !sinDatosPeriodo &&
                         abrirExplorador({
-                          categoria: c.catPrincipal,
+                          categoria: 'Todas',
+                          clasificacionOverride: 'opex-infra',
                           tituloOrigen: `${c.cuentaAux} · Infraestructura`,
                           montoOrigenEsperado: c.montoMes,
                           filtroProyectoCuenta: c.cuentaAux,
+                          incluirAjustes: true,
                         })
                       }
                       className="py-2.5 px-3 text-right font-mono font-bold tabular-nums cursor-pointer hover:bg-blue-50"
@@ -402,6 +406,7 @@ export const InternosInfraView: React.FC = () => {
             onDoubleClick={() =>
               abrirExplorador({
                 categoria: 'Materiales Directos',
+                clasificacionOverride: 'opex-infra',
                 tituloOrigen: `Infraestructura · ${n.titulo}`,
                 montoOrigenEsperado: n.totalUsd,
                 agruparPor: 'voz_gasto',
@@ -428,6 +433,16 @@ export const InternosInfraView: React.FC = () => {
         esSoloCerrados={
           filtros.anio < 2026 ||
           (filtros.anio === 2026 && (resPer?.mesesConsultados || []).every((m) => m <= 6))
+        }
+        onDoubleClick={() =>
+          modInfra?.disponible &&
+          abrirExplorador({
+            categoria: 'Mano de Obra Directa',
+            clasificacionOverride: 'opex-infra',
+            tituloOrigen: `MOD Infraestructura · ${resPer?.periodoLabel || ''}`,
+            montoOrigenEsperado: modInfra.totalCostoUsd,
+            incluirAjustes: true,
+          })
         }
       />
     </div>

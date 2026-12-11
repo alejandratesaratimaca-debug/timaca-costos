@@ -478,7 +478,8 @@ export const InternosResumenView: React.FC = () => {
             onDbl: () =>
               !sinDatosPeriodo &&
               abrirExplorador({
-                categoria: 'Materiales Directos',
+                categoria: 'Todas',
+                clasificacionOverride: 'internos-capex',
                 tituloOrigen: `CAPEX (${capexPer?.periodoLabel || ''})`,
                 montoOrigenEsperado: kpis.capexTotalUsd,
                 incluirAjustes: true,
@@ -498,7 +499,8 @@ export const InternosResumenView: React.FC = () => {
             onDbl: () =>
               !sinDatosPeriodo &&
               abrirExplorador({
-                categoria: 'Materiales Directos',
+                categoria: 'Todas',
+                clasificacionOverride: 'opex-flota',
                 tituloOrigen: `Mantto. Flota (${flotaPer?.periodoLabel || ''})`,
                 montoOrigenEsperado: kpis.flotaNetoUsd,
                 incluirAjustes: true,
@@ -515,7 +517,8 @@ export const InternosResumenView: React.FC = () => {
             onDbl: () =>
               !sinDatosPeriodo &&
               abrirExplorador({
-                categoria: 'Materiales Directos',
+                categoria: 'Todas',
+                clasificacionOverride: 'opex-infra',
                 tituloOrigen: `Mantto. Infraestructura (${infraPer?.periodoLabel || ''})`,
                 montoOrigenEsperado: kpis.infraestructuraUsd,
                 incluirAjustes: true,
@@ -551,7 +554,8 @@ export const InternosResumenView: React.FC = () => {
             onDbl: () =>
               !sinDatosPeriodo &&
               abrirExplorador({
-                categoria: 'Materiales Directos',
+                categoria: 'Todas',
+                clasificacionOverride: 'admon',
                 tituloOrigen: `Gastos de Administración (${admonPer?.periodoLabel || ''})`,
                 montoOrigenEsperado: kpis.admonUsd,
                 incluirAjustes: true,
@@ -930,7 +934,21 @@ export const InternosResumenView: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {equiposReclasificadosPeriodo.map((eq) => (
-                  <tr key={`${eq.mes}-${eq.cuentaAux}`} className="hover:bg-slate-50/70">
+                  <tr
+                    key={`${eq.mes}-${eq.cuentaAux}`}
+                    onDoubleClick={() =>
+                      abrirExplorador({
+                        categoria: 'Todas',
+                        clasificacionOverride: 'internos-capex',
+                        tituloOrigen: `NIC 16 · ${eq.cuentaAux}`,
+                        filtroProyectoCuenta: eq.cuentaAux,
+                        incluirAjustes: true,
+                        rutaBase: [{ id: 'internos', etiqueta: 'Proyectos Internos' }],
+                      })
+                    }
+                    title="Doble clic para abrir en el Explorador de Detalle"
+                    className="hover:bg-blue-50/50 cursor-pointer"
+                  >
                     <td className="py-2 px-3 font-mono text-slate-500">{eq.mes}</td>
                     <td className="py-2 px-3 font-mono font-bold text-slate-900">
                       {eq.cuentaAux}
