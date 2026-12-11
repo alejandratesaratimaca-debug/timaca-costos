@@ -539,3 +539,74 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/services/informeInternosDataService.ts, src/utils/exportInformeInternosSigmaPPTX.ts, src/components/InformeInternosPreview.tsx, src/components/InformeExternosSigmaView.tsx, src/components/daniela/InternosDanielaSuiteView.tsx, docs/sigma/DECISIONES.md (D32).
 - Diferencias vs. línea base: el Informe Internos pasa a 11 láminas con cifras de la suite interna.
 - Pendientes: ninguno.
+
+### 2026-12-11 — Plan de la Etapa 11 (rediseño de Proyectos Internos)
+- Qué se hizo: se dividió el pedido de Daniela (rediseño de Internos con el modelo de la Suite Anterior, reclasificación NIC 16, MOD/HH de ECO, doble clic universal, Análisis por Categoría y cuadre final) en seis subetapas, 11A a 11F, todas a cargo de Daniela. Jessica decidió D33 (la MOD de ECO se suma a los totales de Internos, reemplaza D28) y D34 (pantallas, Explorador y PPT de Internos con una sola fuente oficial).
+- Archivos: docs/sigma/PLAN.md, docs/sigma/DECISIONES.md.
+- Diferencias vs. línea base: ninguna (solo planificación).
+- Pendientes: Daniela empieza por 11A.
+
+## 2026-12-11 · Etapa 11A · Daniela
+- Qué cambió:
+  1. **Migración aditiva y script de carga (`supabase/migrations/20261211_sigma_internos_reclasif_mod.sql`, `scripts/internos/cargar_internos_supabase.ts`):** se crearon las tablas `sigma_internos_reclasif_nic16` (lista de equipos × meses reclasificados desde la Suite Anterior, sin montos) y `sigma_internos_mod_eco` (MOD y HH de ECO desde julio 2026 agregadas por período, módulo, semana, cuenta y tipo de equipo, sin nombres de trabajadores, cédulas ni tarifas individuales — D17).
+  2. **MOD de octubre y fuente ECO (D33):** se identificó que `obtenerRegistrosPreliminaresMes` en `costosCentralService.ts` omitía la MOD de octubre de `unificada_octubre.json` y restringía el respaldo únicamente a `Externo`. Se conectaron los módulos de Internos (`Interno`, `Mantto Flota (OPEX)`, `Mantto Infraestructura (OPEX)` y `Admon`) desde julio 2026 a `sigma_internos_mod_eco` (con respaldo en memoria sobre `/data/daniela/horas_hombre_2026_*.json` sin datos personales), dejando `"Pendiente de carga"` cuando ECO no tiene datos para un mes o módulo (sin estimar). Los registros `Socio` en ECO se excluyen y reportan aparte.
+  3. **Reclasificación NIC 16 y Explorador de Detalle:** `getCostos` y `getDetalleExplorador` aplican la lista de `sigma_internos_reclasif_nic16` únicamente desde octubre 2026 en adelante (enero–septiembre sin reclasificación, por indicación de Daniela) con montos oficiales y Ajuste D13; en `ExploradorDetalle`, se agrega la línea `"Reclasificación NIC 16 (Flota → CAPEX)"` que resta en Flota y suma en CAPEX para mantener el cuadre exacto. Externos permanece intacto.
+  4. **Servicios auxiliares:** `internosModFlotaService.ts` incorpora `getModEcoPorModulo` para jul+ y `internosUtils.ts` agrega `calcularTotalesInternosD33`.
+- Archivos: `supabase/migrations/20261211_sigma_internos_reclasif_mod.sql`, `scripts/internos/cargar_internos_supabase.ts`, `scripts/internos/README.md`, `src/services/costosCentralService.ts`, `src/services/internosModFlotaService.ts`, `src/components/internos/internosUtils.ts`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: aplicar la migración en Supabase, ejecutar `npx tsx scripts/internos/cargar_internos_supabase.ts` con `SUPABASE_SERVICE_ROLE_KEY`, abrir el Preview de `etapa-11a-internos-datos`, verificar en Resumen TIMACA que Externos no cambia respecto a `reestructuracion-sigma` mientras las columnas de Internos (CAPEX), OPEX y Administración reflejan D33, y hacer doble clic en categorías de CAPEX y Flota (con y sin Ajuste D13) para comprobar la línea NIC 16 y el cuadre `0,00`.
+- Diferencias vs. línea base: Externos sin cambios (`0,00`); CAPEX + OPEX invariante frente a NIC 16 (`0,00`); la diferencia entre el monto oficial reclasificado y el de la Suite Anterior (enero, octubre y noviembre) y la tabla mes por mes de cuadre se reportan en el chat de cierre (D17).
+- Pendientes: ejecutar la migración y `cargar_internos_supabase.ts` en Supabase; continuar con Etapa 11B (Resumen CAPEX/OPEX con diseño de la Suite Anterior).
+
+## 2026-12-11 · Etapa 11B · Daniela
+- Qué cambió:
+  - Se rediseñó `src/components/internos/InternosResumenView.tsx` con la estructura visual de la Suite Anterior (`ResumenEjecutivo.tsx`) conectada al servicio central oficial (D34):
+    - 6 tarjetas KPI ejecutivas (`TOTAL CAPEX`, `MANTTO. FLOTA (OPEX)`, `MANTTO. INFRAESTRUCTURA`, `TOTAL OPEX`, `SUBTOTAL CAPEX + OPEX` y `GASTOS DE ADMINISTRACIÓN` en tarjeta aparte sin `"OPEX"`), más `Total General` (D33) y `Acumulado` anual en el encabezado.
+    - Gráficas de `Evolutivo General` (3 series: CAPEX, Flota neto, Infraestructura — D24) y `Distribución CAPEX y OPEX` (con referencia de Administración aparte).
+    - Tabla mensual D33 (`CAPEX propios`, `Reclasificación NIC 16`, `Total CAPEX`, `Flota bruto`, `(−) Reclasificación NIC 16`, `Flota neto`, `Infraestructura`, `Total OPEX`, `Subtotal CAPEX + OPEX`, `Gastos de Administración` y `Total General`).
+    - Panel de solo lectura con los equipos reclasificados NIC 16 del período y su monto oficial (con Ajuste D13).
+    - Respeto a `mostrarDecimales` en formato venezolano, aviso `"Pendiente de carga"` sin estimar cuando ECO no registra MOD en un módulo, doble clic hacia `ExploradorDetalle` y textos sin `"SIGMA"` ni `"sistema"` (`costos TIMACA`).
+- Archivos: `src/components/internos/InternosResumenView.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir `Proyectos Internos → Resumen CAPEX / OPEX` en el Preview de `etapa-11b-internos-resumen`, recorrer los meses ene–nov 2026, activar/desactivar `.00 Decimales`, verificar el desglose NIC 16 en octubre y noviembre, y probar el doble clic en las tarjetas KPI.
+- Diferencias vs. línea base: ninguna respecto al servicio central (`0,00` en todos los meses y rubros de D33).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11C (conciliación en Flota y Grúas, y HH/MOD en cada módulo).
+
+## 2026-12-11 · Etapa 11C · Daniela
+- Qué cambió:
+  - `src/components/internos/InternosFlotaView.tsx`: incorporó la conciliación NIC 16 (**Flota bruto − Reclasificación NIC 16 = Flota neto**) con lista de equipos reclasificados del período, la conciliación en **Grúas** (**Grúas bruto − Reclasificación NIC 16 = Grúas neto**), la conexión de la sub-pestaña `Mano de obra (MOD)` con ECO (jul+) / Master (ene–jun) mostrando `"Pendiente de carga"` si ECO no tiene datos, y el soporte de `mostrarDecimales`.
+  - `src/components/internos/InternosModPanel.tsx`: componente compartido para mostrar Trabajadores, Horas Hombre (HH), Tarifa promedio, Costo Total MOD y desglose semanal desde ECO (o `"Pendiente de carga"` sin estimar).
+  - `src/components/internos/InternosCapexView.tsx`: desglose **CAPEX propios + Reclasificación NIC 16 = Total CAPEX**, `mostrarDecimales`, e incorporación de `InternosModPanel` (incluyendo MOD de equipos reclasificados NIC 16).
+  - `src/components/internos/InternosInfraView.tsx` e `InternosAdmonView.tsx`: incorporación de `InternosModPanel` con datos de ECO para cada módulo (sin `"OPEX"` en Administración).
+- Archivos: `src/components/internos/InternosFlotaView.tsx`, `src/components/internos/InternosCapexView.tsx`, `src/components/internos/InternosInfraView.tsx`, `src/components/internos/InternosAdmonView.tsx`, `src/components/internos/InternosModPanel.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir en el Preview de `etapa-11c-internos-modulos` los módulos **CAPEX**, **Mantto. Flota**, **Control Grúas**, **Infraestructura** y **Gastos Administración** en octubre y noviembre 2026; verificar la conciliación NIC 16 en Flota y Grúas, el panel HH/MOD de ECO (y `"Pendiente de carga"` en meses sin datos de Administración), y `npm run build` en verde.
+- Diferencias vs. línea base: ninguna respecto al servicio central (`0,00` en todos los meses).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11D (doble clic universal al Explorador de Detalle).
+
+## 2026-12-11 · Etapa 11D · Daniela
+- Qué cambió:
+  - `src/context/ExploradorDetalleContext.tsx` y `src/components/ExploradorDetalle.tsx`: soporte opcional de `clasificacionOverride` (fija la clasificación del módulo de Internos sin alterar los filtros globales) y `categoria: CategoriaOficial | 'Todas'` (cuando se hace doble clic sobre totales de módulo, cuenta o equipo). Externos no cambia.
+  - `src/services/costosCentralService.ts`: `cargarItemsOficial` y `getDetalleExplorador` soportan `categoria === 'Todas'` (sumando las 5 categorías oficiales, MOD de ECO y líneas de reclasificación NIC 16, y cuadrando contra `totalGeneralUsd` / `totalMesUsd` según `incluirAjustes`).
+  - `src/components/internos/*` (`InternosResumenView.tsx`, `InternosCapexView.tsx`, `InternosFlotaView.tsx`, `InternosInfraView.tsx`, `InternosAdmonView.tsx`, `InternosModPanel.tsx`): doble clic conectado en tarjetas KPI, cuentas, equipos NIC 16, Grúas, voces y paneles HH/MOD con `clasificacionOverride` y `incluirAjustes: true`.
+- Archivos: `src/context/ExploradorDetalleContext.tsx`, `src/components/ExploradorDetalle.tsx`, `src/services/costosCentralService.ts`, `src/components/internos/InternosResumenView.tsx`, `src/components/internos/InternosCapexView.tsx`, `src/components/internos/InternosFlotaView.tsx`, `src/components/internos/InternosInfraView.tsx`, `src/components/internos/InternosAdmonView.tsx`, `src/components/internos/InternosModPanel.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de `etapa-11d-internos-explorador`, hacer doble clic en Resumen CAPEX/OPEX, una cuenta CAPEX, un equipo de Flota, una Grúa, una cuenta de Infraestructura, una de Administración y un panel MOD; alternar `"Incluir línea Ajuste (D13)"` y verificar cuadre `0,00` y descarga Excel.
+- Diferencias vs. línea base: `0,00` entre origen y Explorador de Detalle con y sin Ajuste D13; Externos intacto.
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11E (Análisis por Categoría en Internos).
+
+## 2026-12-11 · Etapa 11E · Daniela
+- Qué cambió:
+  - `src/components/internos/InternosCategoriaAnalisisView.tsx`: nueva vista de **Análisis por Categoría · Proyectos Internos** para `Materiales Directos`, `Servicios Directos` y `Mano de Obra Directa (HH/ECO)`, con selector de alcance (`Todos los Internos`, `CAPEX`, `Mantto. Flota neto`, `Mantto. Infraestructura`, `Gastos de Administración`), tarjetas KPI (con y sin Ajuste D13), desglose por módulo, detalle por cuenta/equipo o voz de gasto, panel HH/MOD ECO (con `"Pendiente de carga"` sin estimar cuando no hay datos), doble clic al `ExploradorDetalle` y exportación a Excel.
+  - `src/components/CategoriaDetalleView.tsx`: soporte de `modoInternos` delegando en `InternosCategoriaAnalisisView` sin alterar el flujo de Externos.
+  - `src/components/Sidebar.tsx` y `src/App.tsx`: submenú de 3 accesos bajo Proyectos Internos (`internos-cat-materiales`, `internos-cat-servicios`, `internos-cat-mod`).
+- Archivos: `src/components/internos/InternosCategoriaAnalisisView.tsx`, `src/components/CategoriaDetalleView.tsx`, `src/components/Sidebar.tsx`, `src/App.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de `etapa-11e-internos-categorias`, entrar a Proyectos Internos y abrir `Cat. Materiales Directos`, `Cat. Servicios Directos` y `Cat. Mano de Obra / HH (ECO)`; alternar el alcance por módulo y probar el doble clic hacia `ExploradorDetalle` y la descarga Excel.
+- Diferencias vs. línea base: ninguna (`0,00` contra el servicio central y Explorador; Externos intacto).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11F (Informe PPT de Internos con la fuente oficial y cuadre final).
+
+## 2026-12-11 · Etapa 11F · Daniela
+- Qué cambió:
+  - `src/services/informeInternosDataService.ts`: se reemplazó la fuente de la Suite Anterior (`danielaApi` y `sigma_preliminar_mod`) por la fuente oficial única (**D33 / D34**): `costosCentralService.ts` (`getCostos`, `getDetalleExplorador`, `cargarReclasifNic16Anio`) e `internosModFlotaService.ts` (`getModFlotaOficial` con Master ene–jun y ECO jul+).
+  - Las **11 láminas** (incluyendo Lámina 8 MOD/HH ECO y Lámina 11 Gastos de Administración aparte sin `"OPEX"`) conservan todas sus gráficas, tablas y tarjetas, cuadrando al centavo (`0,00`) con Resumen, submódulos y Explorador.
+  - Se enriquecieron los análisis por defecto (`comentariosDefault`) en Láminas 3, 4, 5, 7 y 10 con variaciones en USD/%, principales voces de gasto/imputaciones y detalle de reclasificación NIC 16.
+- Archivos: `src/services/informeInternosDataService.ts`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir `Informes de Gestión (PPT) → Informe Internos (PPT)` en el Preview de `etapa-11f-internos-cuadre`, revisar las 11 láminas en octubre y noviembre 2026, editar/guardar comentarios, descargar el `.pptx` y verificar que las cifras coinciden `0,00` con `Resumen CAPEX / OPEX` y `ExploradorDetalle`.
+- Diferencias vs. línea base: `0,00` entre Pantalla, Explorador de Detalle e Informe PPT; Externos intacto.
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`).

@@ -1,8 +1,11 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import {
   CategoriaOficial,
+  ClasificacionFiltro,
   NivelAgrupacionExplorador,
 } from '../services/costosCentralService';
+
+export type CategoriaExplorador = CategoriaOficial | 'Todas';
 
 export interface MigaExplorador {
   id: string;
@@ -14,12 +17,13 @@ export interface MigaExplorador {
 }
 
 export interface AbrirExploradorParams {
-  categoria: CategoriaOficial;
+  categoria: CategoriaExplorador;
   tituloOrigen: string;
   montoOrigenEsperado?: number;
   agruparPor?: NivelAgrupacionExplorador;
   incluirAjustes?: boolean;
   filtroProyectoCuenta?: string;
+  clasificacionOverride?: ClasificacionFiltro;
   rutaBase?: Array<{ id: string; etiqueta: string }>;
 }
 

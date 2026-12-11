@@ -241,6 +241,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
       isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-admon',
       onClick: () => handleNav('internos-admon', 'costos', 'internos'),
     },
+    {
+      id: 'internos-cat-materiales',
+      label: 'Cat. Materiales Directos',
+      icon: Layers,
+      indent: true,
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-cat-materiales',
+      onClick: () => handleNav('internos-cat-materiales', 'costos', 'internos'),
+    },
+    {
+      id: 'internos-cat-servicios',
+      label: 'Cat. Servicios Directos',
+      icon: Wrench,
+      indent: true,
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-cat-servicios',
+      onClick: () => handleNav('internos-cat-servicios', 'costos', 'internos'),
+    },
+    {
+      id: 'internos-cat-mod',
+      label: 'Cat. Mano de Obra / HH (ECO)',
+      icon: HardHat,
+      indent: true,
+      isActive: moduloActivo === 'costos' && esInternos && activeTab === 'internos-cat-mod',
+      onClick: () => handleNav('internos-cat-mod', 'costos', 'internos'),
+    },
   ];
 
   // 3. INFORMES DE GESTIÓN (PPT) (§3)

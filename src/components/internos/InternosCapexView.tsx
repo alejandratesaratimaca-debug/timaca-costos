@@ -23,6 +23,11 @@ import {
   formatVariacionVE,
 } from '../../utils/formato';
 import { calcVariacionPct, getCategoriaPrincipalMapa } from './internosUtils';
+import {
+  ModFlotaResultado,
+  getModEcoPorModulo,
+} from '../../services/internosModFlotaService';
+import { InternosModPanel } from './InternosModPanel';
 
 export const InternosCapexView: React.FC = () => {
   const { filtros } = useFiltrosGlobales();
@@ -34,6 +39,7 @@ export const InternosCapexView: React.FC = () => {
   const [resAnio, setResAnio] = useState<ResultadoCostosCentral | null>(null);
   const [res2025, setRes2025] = useState<ResultadoCostosCentral | null>(null);
   const [voces, setVoces] = useState<ExploradorResultado | null>(null);
+  const [modCapex, setModCapex] = useState<ModFlotaResultado | null>(null);
 
   const mesFin =
     filtros.tipoPeriodo === 'mes'
@@ -50,6 +56,16 @@ export const InternosCapexView: React.FC = () => {
     const pPer = filtrosGlobalesAParametros(filtros, {
       clasificacion: 'internos-capex',
     });
+
+    const mesesConsultados =
+      filtros.tipoPeriodo === 'mes'
+        ? [filtros.mes]
+        : filtros.tipoPeriodo === 'acumulado'
+        ? Array.from({ length: filtros.mes }, (_, i) => i + 1)
+        : Array.from(
+            { length: Math.max(1, filtros.mesHasta - filtros.mesDesde + 1) },
+            (_, i) => filtros.mesDesde + i
+          );
 
     Promise.all([
       getCostos(pPer),
@@ -81,13 +97,17 @@ export const InternosCapexView: React.FC = () => {
         agruparPor: 'voz_gasto',
         incluirAjustes: false,
       }),
+      getModEcoPorModulo(filtros.anio, mesesConsultados, 'Interno', {
+        incluirReclasificadosNic16: true,
+      }),
     ])
-      .then(([rP, rA, r25, vDet]) => {
+      .then(([rP, rA, r25, vDet, mC]) => {
         if (!active) return;
         setResPer(rP);
         setResAnio(rA);
         setRes2025(r25);
         setVoces(vDet);
+        setModCapex(mC);
       })
       .catch((err) => {
         if (!active) return;
@@ -214,9 +234,11 @@ export const InternosCapexView: React.FC = () => {
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'internos-capex',
               tituloOrigen: `CAPEX · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
               rutaBase: [{ id: 'internos-capex', etiqueta: 'CAPEX' }],
             })
           }
@@ -230,8 +252,13 @@ export const InternosCapexView: React.FC = () => {
               ? '...'
               : sinDatosPeriodo
               ? PENDIENTE_DE_CARGA
-              : formatUSDVE(resPer?.totalGeneralUsd || 0, false)}
+              : formatUSDVE(resPer?.totalGeneralUsd || 0, Boolean(filtros.mostrarDecimales))}
           </div>
+          {(resPer?.reclasificacionNic16Usd || 0) > 0 && !loading && (
+            <div className="text-[11px] text-cyan-800 font-mono mt-1">
+              Propios {formatUSDVE((resPer?.totalGeneralUsd || 0) - (resPer?.reclasificacionNic16Usd || 0), Boolean(filtros.mostrarDecimales))} + NIC 16 {formatUSDVE(resPer?.reclasificacionNic16Usd || 0, Boolean(filtros.mostrarDecimales))}
+            </div>
+          )}
           <div className="text-[11px] text-slate-500 mt-1">
             {resPer?.totalAnteriorUsd !== null && resPer?.totalAnteriorUsd !== undefined
               ? `Mes ant.: ${formatUSDVE(resPer.totalAnteriorUsd, false)}`
@@ -256,10 +283,12 @@ export const InternosCapexView: React.FC = () => {
             mayorProyecto &&
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: mayorProyecto.categoriaPrincipal,
+              categoria: 'Todas',
+              clasificacionOverride: 'internos-capex',
               tituloOrigen: `CAPEX · ${mayorProyecto.cuentaAux}`,
               montoOrigenEsperado: mayorProyecto.montoMes,
               filtroProyectoCuenta: mayorProyecto.cuentaAux,
+              incluirAjustes: true,
               rutaBase: [{ id: 'internos-capex', etiqueta: 'CAPEX' }],
             })
           }
@@ -329,10 +358,12 @@ export const InternosCapexView: React.FC = () => {
                       onDoubleClick={() =>
                         !sinDatosPeriodo &&
                         abrirExplorador({
-                          categoria: p.categoriaPrincipal,
+                          categoria: 'Todas',
+                          clasificacionOverride: 'internos-capex',
                           tituloOrigen: `${p.cuentaAux} · CAPEX`,
                           montoOrigenEsperado: p.montoMes,
                           filtroProyectoCuenta: p.cuentaAux,
+                          incluirAjustes: true,
                         })
                       }
                       className="py-2.5 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap cursor-pointer hover:bg-blue-50"
@@ -400,6 +431,7 @@ export const InternosCapexView: React.FC = () => {
                 onDoubleClick={() =>
                   abrirExplorador({
                     categoria: 'Materiales Directos',
+                    clasificacionOverride: 'internos-capex',
                     tituloOrigen: `CAPEX · Voz: ${v.titulo}`,
                     montoOrigenEsperado: v.totalUsd,
                     agruparPor: 'voz_gasto',
@@ -430,6 +462,28 @@ export const InternosCapexView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Horas Hombre y MOD (ECO / NIC 16) */}
+      <InternosModPanel
+        titulo="Horas Hombre y Mano de Obra Directa · CAPEX (incl. NIC 16)"
+        mod={modCapex}
+        loading={loading}
+        showDecimals={Boolean(filtros.mostrarDecimales)}
+        esSoloCerrados={
+          filtros.anio < 2026 ||
+          (filtros.anio === 2026 && (resPer?.mesesConsultados || []).every((m) => m <= 6))
+        }
+        onDoubleClick={() =>
+          modCapex?.disponible &&
+          abrirExplorador({
+            categoria: 'Mano de Obra Directa',
+            clasificacionOverride: 'internos-capex',
+            tituloOrigen: `MOD CAPEX · ${resPer?.periodoLabel || ''}`,
+            montoOrigenEsperado: modCapex.totalCostoUsd,
+            incluirAjustes: true,
+          })
+        }
+      />
     </div>
   );
 };

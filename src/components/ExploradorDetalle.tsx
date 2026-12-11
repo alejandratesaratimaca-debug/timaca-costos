@@ -57,7 +57,12 @@ export const ExploradorDetalle: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
 
-    const params = filtrosGlobalesAParametros(filtros);
+    const params = filtrosGlobalesAParametros(
+      filtros,
+      estado.clasificacionOverride
+        ? { clasificacion: estado.clasificacionOverride }
+        : undefined
+    );
     getDetalleExplorador({
       filtros: params,
       categoria: estado.categoria,
@@ -92,6 +97,7 @@ export const ExploradorDetalle: React.FC = () => {
     estado?.agruparPor,
     estado?.incluirAjustes,
     estado?.filtroProyectoCuenta,
+    estado?.clasificacionOverride,
     estado?.montoOrigenEsperado,
     estado?.tituloOrigen,
     filtros,

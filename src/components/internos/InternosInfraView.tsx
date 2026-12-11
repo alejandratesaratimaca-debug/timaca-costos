@@ -23,6 +23,11 @@ import {
   formatVariacionVE,
 } from '../../utils/formato';
 import { calcVariacionPct, getCategoriaPrincipalMapa } from './internosUtils';
+import {
+  ModFlotaResultado,
+  getModEcoPorModulo,
+} from '../../services/internosModFlotaService';
+import { InternosModPanel } from './InternosModPanel';
 
 export const InternosInfraView: React.FC = () => {
   const { filtros } = useFiltrosGlobales();
@@ -34,6 +39,7 @@ export const InternosInfraView: React.FC = () => {
   const [resAnio, setResAnio] = useState<ResultadoCostosCentral | null>(null);
   const [res2025, setRes2025] = useState<ResultadoCostosCentral | null>(null);
   const [voces, setVoces] = useState<ExploradorResultado | null>(null);
+  const [modInfra, setModInfra] = useState<ModFlotaResultado | null>(null);
 
   const mesFin =
     filtros.tipoPeriodo === 'mes'
@@ -50,6 +56,16 @@ export const InternosInfraView: React.FC = () => {
     const pPer = filtrosGlobalesAParametros(filtros, {
       clasificacion: 'opex-infra',
     });
+
+    const mesesConsultados =
+      filtros.tipoPeriodo === 'mes'
+        ? [filtros.mes]
+        : filtros.tipoPeriodo === 'acumulado'
+        ? Array.from({ length: filtros.mes }, (_, i) => i + 1)
+        : Array.from(
+            { length: Math.max(1, filtros.mesHasta - filtros.mesDesde + 1) },
+            (_, i) => filtros.mesDesde + i
+          );
 
     Promise.all([
       getCostos(pPer),
@@ -81,13 +97,15 @@ export const InternosInfraView: React.FC = () => {
         agruparPor: 'voz_gasto',
         incluirAjustes: false,
       }),
+      getModEcoPorModulo(filtros.anio, mesesConsultados, 'Mantto Infraestructura (OPEX)'),
     ])
-      .then(([rP, rA, r25, vDet]) => {
+      .then(([rP, rA, r25, vDet, mI]) => {
         if (!active) return;
         setResPer(rP);
         setResAnio(rA);
         setRes2025(r25);
         setVoces(vDet);
+        setModInfra(mI);
       })
       .catch((err) => {
         if (!active) return;
@@ -200,9 +218,11 @@ export const InternosInfraView: React.FC = () => {
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'opex-infra',
               tituloOrigen: `Mantto. Infraestructura · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
             })
           }
           className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
@@ -326,10 +346,12 @@ export const InternosInfraView: React.FC = () => {
                       onDoubleClick={() =>
                         !sinDatosPeriodo &&
                         abrirExplorador({
-                          categoria: c.catPrincipal,
+                          categoria: 'Todas',
+                          clasificacionOverride: 'opex-infra',
                           tituloOrigen: `${c.cuentaAux} · Infraestructura`,
                           montoOrigenEsperado: c.montoMes,
                           filtroProyectoCuenta: c.cuentaAux,
+                          incluirAjustes: true,
                         })
                       }
                       className="py-2.5 px-3 text-right font-mono font-bold tabular-nums cursor-pointer hover:bg-blue-50"
@@ -384,6 +406,7 @@ export const InternosInfraView: React.FC = () => {
             onDoubleClick={() =>
               abrirExplorador({
                 categoria: 'Materiales Directos',
+                clasificacionOverride: 'opex-infra',
                 tituloOrigen: `Infraestructura · ${n.titulo}`,
                 montoOrigenEsperado: n.totalUsd,
                 agruparPor: 'voz_gasto',
@@ -400,6 +423,28 @@ export const InternosInfraView: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* Horas Hombre y MOD (ECO) */}
+      <InternosModPanel
+        titulo="Horas Hombre y Mano de Obra Directa · Infraestructura (ECO)"
+        mod={modInfra}
+        loading={loading}
+        showDecimals={Boolean(filtros.mostrarDecimales)}
+        esSoloCerrados={
+          filtros.anio < 2026 ||
+          (filtros.anio === 2026 && (resPer?.mesesConsultados || []).every((m) => m <= 6))
+        }
+        onDoubleClick={() =>
+          modInfra?.disponible &&
+          abrirExplorador({
+            categoria: 'Mano de Obra Directa',
+            clasificacionOverride: 'opex-infra',
+            tituloOrigen: `MOD Infraestructura · ${resPer?.periodoLabel || ''}`,
+            montoOrigenEsperado: modInfra.totalCostoUsd,
+            incluirAjustes: true,
+          })
+        }
+      />
     </div>
   );
 };

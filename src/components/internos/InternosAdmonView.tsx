@@ -15,6 +15,11 @@ import {
   formatUSDVE,
 } from '../../utils/formato';
 import { getCategoriaPrincipalMapa } from './internosUtils';
+import {
+  ModFlotaResultado,
+  getModEcoPorModulo,
+} from '../../services/internosModFlotaService';
+import { InternosModPanel } from './InternosModPanel';
 
 export const InternosAdmonView: React.FC = () => {
   const { filtros } = useFiltrosGlobales();
@@ -25,6 +30,7 @@ export const InternosAdmonView: React.FC = () => {
   const [resPer, setResPer] = useState<ResultadoCostosCentral | null>(null);
   const [resAnio, setResAnio] = useState<ResultadoCostosCentral | null>(null);
   const [voces, setVoces] = useState<ExploradorResultado | null>(null);
+  const [modAdmon, setModAdmon] = useState<ModFlotaResultado | null>(null);
 
   const mesFin =
     filtros.tipoPeriodo === 'mes'
@@ -41,6 +47,16 @@ export const InternosAdmonView: React.FC = () => {
     const pPer = filtrosGlobalesAParametros(filtros, {
       clasificacion: 'admon',
     });
+
+    const mesesConsultados =
+      filtros.tipoPeriodo === 'mes'
+        ? [filtros.mes]
+        : filtros.tipoPeriodo === 'acumulado'
+        ? Array.from({ length: filtros.mes }, (_, i) => i + 1)
+        : Array.from(
+            { length: Math.max(1, filtros.mesHasta - filtros.mesDesde + 1) },
+            (_, i) => filtros.mesDesde + i
+          );
 
     Promise.all([
       getCostos(pPer),
@@ -61,12 +77,14 @@ export const InternosAdmonView: React.FC = () => {
         agruparPor: 'voz_gasto',
         incluirAjustes: false,
       }),
+      getModEcoPorModulo(filtros.anio, mesesConsultados, 'Admon'),
     ])
-      .then(([rP, rA, vDet]) => {
+      .then(([rP, rA, vDet, mA]) => {
         if (!active) return;
         setResPer(rP);
         setResAnio(rA);
         setVoces(vDet);
+        setModAdmon(mA);
       })
       .catch((err) => {
         if (!active) return;
@@ -145,9 +163,11 @@ export const InternosAdmonView: React.FC = () => {
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'admon',
               tituloOrigen: `Administración · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
             })
           }
           className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
@@ -234,10 +254,12 @@ export const InternosAdmonView: React.FC = () => {
               onDoubleClick={() =>
                 !sinDatosPeriodo &&
                 abrirExplorador({
-                  categoria: getCategoriaPrincipalMapa(c.porCategoria),
+                  categoria: 'Todas',
+                  clasificacionOverride: 'admon',
                   tituloOrigen: `${c.cuentaAux} · Administración`,
                   montoOrigenEsperado: c.totalConAjusteUsd,
                   filtroProyectoCuenta: c.cuentaAux,
+                  incluirAjustes: true,
                 })
               }
               className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 hover:bg-blue-50/40 cursor-pointer text-xs"
@@ -269,6 +291,7 @@ export const InternosAdmonView: React.FC = () => {
               onDoubleClick={() =>
                 abrirExplorador({
                   categoria: 'Materiales Directos',
+                  clasificacionOverride: 'admon',
                   tituloOrigen: `Administración · ${n.titulo}`,
                   montoOrigenEsperado: n.totalUsd,
                   agruparPor: 'voz_gasto',
@@ -286,6 +309,28 @@ export const InternosAdmonView: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Horas Hombre y MOD (ECO) */}
+      <InternosModPanel
+        titulo="Horas Hombre y Mano de Obra Directa · Gastos de Administración (ECO)"
+        mod={modAdmon}
+        loading={loading}
+        showDecimals={Boolean(filtros.mostrarDecimales)}
+        esSoloCerrados={
+          filtros.anio < 2026 ||
+          (filtros.anio === 2026 && (resPer?.mesesConsultados || []).every((m) => m <= 6))
+        }
+        onDoubleClick={() =>
+          modAdmon?.disponible &&
+          abrirExplorador({
+            categoria: 'Mano de Obra Directa',
+            clasificacionOverride: 'admon',
+            tituloOrigen: `MOD Administración · ${resPer?.periodoLabel || ''}`,
+            montoOrigenEsperado: modAdmon.totalCostoUsd,
+            incluirAjustes: true,
+          })
+        }
+      />
     </div>
   );
 };
