@@ -1369,14 +1369,16 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     mes: number,
     cat: CategoriaOficial,
     esAjusteNorm: boolean,
-    monto: number
+    monto: number,
+    nombreSugerido?: string
   ) => {
     let p = projMap.get(cta);
     if (!p) {
+      const nom = nombreSugerido && nombreSugerido !== cta ? nombreSugerido : getNombreProyecto(cta);
       p = {
         cuentaAux: cta,
-        nombre: getNombreProyecto(cta),
-        nombreCorto: NOMBRES_CORTOS_CUENTAS[cta] || getNombreProyecto(cta),
+        nombre: nom,
+        nombreCorto: NOMBRES_CORTOS_CUENTAS[cta] || nom,
         clasificacion: clasif,
         totalMesUsd: 0,
         ajusteUsd: 0,
@@ -1388,6 +1390,9 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
         porMesCategoria: {},
       };
       projMap.set(cta, p);
+    } else if (p.nombre === cta && nombreSugerido && nombreSugerido !== cta) {
+      p.nombre = nombreSugerido;
+      p.nombreCorto = NOMBRES_CORTOS_CUENTAS[cta] || nombreSugerido;
     }
     if (esAjusteNorm) {
       p.ajusteUsd += monto;
@@ -1772,7 +1777,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
             mes,
             r.categoria,
             esAjusteNorm,
-            r.totalUsd
+            r.totalUsd,
+            r.proyectoNombre
           );
         }
 

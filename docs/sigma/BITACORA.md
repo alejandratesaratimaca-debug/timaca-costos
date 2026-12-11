@@ -610,3 +610,8 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: abrir `Informes de Gestión (PPT) → Informe Internos (PPT)` en el Preview de `etapa-11f-internos-cuadre`, revisar las 11 láminas en octubre y noviembre 2026, editar/guardar comentarios, descargar el `.pptx` y verificar que las cifras coinciden `0,00` con `Resumen CAPEX / OPEX` y `ExploradorDetalle`.
 - Diferencias vs. línea base: `0,00` entre Pantalla, Explorador de Detalle e Informe PPT; Externos intacto.
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`).
+
+## 2026-12-11 · Ajuste CAPEX (Diseño Suite Anterior) · Daniela
+- Qué cambió: `src/components/internos/InternosCapexView.tsx` separado en **Parte 1 · Proyectos Internos (cuentas propias)** y **Parte 2 · Activos Productivos (reclasificación NIC 16)** igual que `CapexModule.tsx` de la Suite Anterior, manteniendo la fuente oficial D33/D34 y doble clic al `ExploradorDetalle`.
+- Archivos: `src/components/internos/InternosCapexView.tsx`, `docs/sigma/BITACORA.md`.
+- Diferencias vs. línea base: `0,00` (solo separa visualmente las dos partes de CAPEX sin alterar el total).
