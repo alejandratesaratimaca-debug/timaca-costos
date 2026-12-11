@@ -234,9 +234,11 @@ export const InternosCapexView: React.FC = () => {
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'internos-capex',
               tituloOrigen: `CAPEX · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
               rutaBase: [{ id: 'internos-capex', etiqueta: 'CAPEX' }],
             })
           }
@@ -281,10 +283,12 @@ export const InternosCapexView: React.FC = () => {
             mayorProyecto &&
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: mayorProyecto.categoriaPrincipal,
+              categoria: 'Todas',
+              clasificacionOverride: 'internos-capex',
               tituloOrigen: `CAPEX · ${mayorProyecto.cuentaAux}`,
               montoOrigenEsperado: mayorProyecto.montoMes,
               filtroProyectoCuenta: mayorProyecto.cuentaAux,
+              incluirAjustes: true,
               rutaBase: [{ id: 'internos-capex', etiqueta: 'CAPEX' }],
             })
           }
@@ -354,10 +358,12 @@ export const InternosCapexView: React.FC = () => {
                       onDoubleClick={() =>
                         !sinDatosPeriodo &&
                         abrirExplorador({
-                          categoria: p.categoriaPrincipal,
+                          categoria: 'Todas',
+                          clasificacionOverride: 'internos-capex',
                           tituloOrigen: `${p.cuentaAux} · CAPEX`,
                           montoOrigenEsperado: p.montoMes,
                           filtroProyectoCuenta: p.cuentaAux,
+                          incluirAjustes: true,
                         })
                       }
                       className="py-2.5 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap cursor-pointer hover:bg-blue-50"
@@ -425,6 +431,7 @@ export const InternosCapexView: React.FC = () => {
                 onDoubleClick={() =>
                   abrirExplorador({
                     categoria: 'Materiales Directos',
+                    clasificacionOverride: 'internos-capex',
                     tituloOrigen: `CAPEX · Voz: ${v.titulo}`,
                     montoOrigenEsperado: v.totalUsd,
                     agruparPor: 'voz_gasto',
@@ -465,6 +472,16 @@ export const InternosCapexView: React.FC = () => {
         esSoloCerrados={
           filtros.anio < 2026 ||
           (filtros.anio === 2026 && (resPer?.mesesConsultados || []).every((m) => m <= 6))
+        }
+        onDoubleClick={() =>
+          modCapex?.disponible &&
+          abrirExplorador({
+            categoria: 'Mano de Obra Directa',
+            clasificacionOverride: 'internos-capex',
+            tituloOrigen: `MOD CAPEX · ${resPer?.periodoLabel || ''}`,
+            montoOrigenEsperado: modCapex.totalCostoUsd,
+            incluirAjustes: true,
+          })
         }
       />
     </div>

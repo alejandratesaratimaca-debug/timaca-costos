@@ -213,7 +213,7 @@ export interface ExploradorNodoNivel1 {
 
 export interface ExploradorQuery {
   filtros: ParametrosCostos;
-  categoria: CategoriaOficial;
+  categoria: CategoriaOficial | 'Todas';
   agruparPor: NivelAgrupacionExplorador;
   incluirAjustes?: boolean;
   filtroProyectoCuenta?: string;
@@ -223,7 +223,7 @@ export interface ExploradorQuery {
 }
 
 export interface ExploradorResultado {
-  categoria: CategoriaOficial;
+  categoria: CategoriaOficial | 'Todas';
   agruparPor: NivelAgrupacionExplorador;
   mesesColumnas: Array<{ mes: number; corto: string; nombre: string }>;
   nodos: ExploradorNodoNivel1[];
@@ -852,16 +852,19 @@ async function cargarItemsOficial(
   anio: number,
   meses: number[],
   clasifs: string[] | null,
-  categoria: CategoriaOficial,
+  categoria: CategoriaOficial | 'Todas',
   cuentaAux?: string
 ): Promise<ItemOficialRow[]> {
   if (!supabase) return [];
   const cargaId = await obtenerCargaActivaId();
   if (!cargaId) return [];
 
-  const cats = categoria === 'Materiales Directos'
-    ? [categoria, 'Ajuste (Normalización)']
-    : [categoria];
+  const cats =
+    categoria === 'Todas'
+      ? null
+      : categoria === 'Materiales Directos'
+      ? [categoria, 'Ajuste (Normalización)']
+      : [categoria];
 
   const cacheKey = `${cargaId}|${anio}|${meses.join(',')}|${clasifs?.join(',') || '*'}|${categoria}|${cuentaAux || '*'}`;
   const hit = cachedItemsByKey.get(cacheKey);
@@ -875,8 +878,8 @@ async function cargarItemsOficial(
       )
       .eq('carga_id', cargaId)
       .eq('anio', anio)
-      .in('mes', meses)
-      .in('categoria', cats);
+      .in('mes', meses);
+    if (cats) q = q.in('categoria', cats);
     if (clasifs && clasifs.length > 0) q = q.in('clasificacion', clasifs);
     if (cuentaAux) q = q.eq('cuenta_aux', cuentaAux);
     return q.order('id', { ascending: true }).range(from, to);
@@ -2032,6 +2035,12 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
       const esEntradaNic16Capex =
         filtros.clasificacion === 'internos-capex' && r.clasificacion === 'Mantto Flota (OPEX)' && esReclasif;
       const descTxt = (r.descripcion || r.motivo || r.voz_gasto || r.equipo || 'Registro oficial').trim();
+      const catItem: CategoriaOficial =
+        categoria === 'Todas'
+          ? r.categoria === 'Ajuste (Normalización)'
+            ? 'Materiales Directos'
+            : normalizarCategoriaOficial(r.categoria)
+          : categoria;
 
       registros.push({
         id: `OF-${r.id}`,
@@ -2041,14 +2050,14 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
         pedido: r.pedido,
         cuentaAux: cta,
         proyectoNombre: getNombreProyecto(cta, r.cuenta_descripcion),
-        categoria,
+        categoria: catItem,
         vozGasto: esEntradaNic16Capex
           ? 'Reclasificación NIC 16 (Flota → CAPEX)'
           : r.tipo_linea === 'Ajuste de conciliación'
           ? 'Ajuste de conciliación (D16)'
           : esAjNorm
           ? 'Normalización (Ajuste D13)'
-          : (r.voz_gasto || categoria).trim(),
+          : (r.voz_gasto || catItem).trim(),
         codigo: r.codigo,
         descripcion: esEntradaNic16Capex ? `Reclasificación NIC 16: ${descTxt}` : descTxt,
         unidad: r.unidad,
@@ -2072,7 +2081,7 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
           pedido: r.pedido,
           cuentaAux: cta,
           proyectoNombre: getNombreProyecto(cta, r.cuenta_descripcion),
-          categoria,
+          categoria: catItem,
           vozGasto: 'Reclasificación NIC 16 (Flota → CAPEX)',
           codigo: r.codigo,
           descripcion: `Traslado NIC 16 a CAPEX: ${descTxt}`,
@@ -2097,7 +2106,7 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
     let cargadosDesdePrelimDrive = false;
 
     const incluyeExternosExplorador = !clasifs || clasifs.includes('Externo');
-    if (conSesion && incluyeExternosExplorador && CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(categoria)) {
+    if (conSesion && categoria !== 'Todas' && incluyeExternosExplorador && CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(categoria)) {
       if (categoria === 'Mano de Obra Directa') {
         const modRows = await cargarPreliminarModAnio(filtros.anio);
         const filtrados = modRows.filter(
@@ -2247,7 +2256,7 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
       );
       for (const lista of prelimPorMes) {
         for (const r of lista) {
-          if (r.categoria !== categoria) continue;
+          if (categoria !== 'Todas' && r.categoria !== categoria) continue;
           if (!incluirAjustes && r.tipoLinea === 'Ajuste') continue;
 
           const ctaUpper = String(r.cuentaAux || '').trim().toUpperCase();
@@ -2377,10 +2386,17 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
     else totalMesSinFiltro += r.totalUsd;
   }
 
-  const catResumen = resumenOrigen.porCategoria.find((c) => c.categoria === categoria);
+  const catResumen =
+    categoria === 'Todas'
+      ? null
+      : resumenOrigen.porCategoria.find((c) => c.categoria === categoria);
   const totalOrigenUsd =
     query.montoOrigenEsperado !== undefined
       ? round2(query.montoOrigenEsperado)
+      : categoria === 'Todas'
+      ? incluirAjustes
+        ? round2(resumenOrigen.totalGeneralUsd)
+        : round2(resumenOrigen.totalMesUsd)
       : incluirAjustes
       ? round2(catResumen?.totalConAjusteUsd || 0)
       : round2(catResumen?.totalMesUsd || 0);
@@ -2426,6 +2442,9 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
       return { clave: r.cuentaAux, titulo: `${r.cuentaAux} · ${r.proyectoNombre}` };
     }
     // Por proyecto (default): Nivel 2 depende de categoría (§5)
+    if (categoria === 'Todas') {
+      return { clave: r.categoria, titulo: r.categoria };
+    }
     if (categoria === 'Mano de Obra Directa') {
       const semLabel = r.semana ? `Semana ${r.semana}` : r.vozGasto;
       return { clave: semLabel, titulo: semLabel };

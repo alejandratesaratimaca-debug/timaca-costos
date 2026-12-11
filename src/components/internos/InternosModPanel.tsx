@@ -13,6 +13,7 @@ interface InternosModPanelProps {
   loading?: boolean;
   showDecimals?: boolean;
   esSoloCerrados?: boolean;
+  onDoubleClick?: () => void;
 }
 
 export const InternosModPanel: React.FC<InternosModPanelProps> = ({
@@ -21,11 +22,18 @@ export const InternosModPanel: React.FC<InternosModPanelProps> = ({
   loading = false,
   showDecimals = false,
   esSoloCerrados = false,
+  onDoubleClick,
 }) => {
   const pendiente = Boolean(mod?.pendienteCarga) || (!esSoloCerrados && mod !== null && !mod.disponible);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+    <div
+      onDoubleClick={onDoubleClick}
+      title={onDoubleClick ? 'Doble clic para abrir el Explorador de Detalle (MOD)' : undefined}
+      className={`bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4 ${
+        onDoubleClick ? 'cursor-pointer hover:border-slate-300 transition-colors' : ''
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
           <HardHat className="w-4 h-4 text-[#155e75]" />

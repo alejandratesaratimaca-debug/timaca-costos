@@ -580,3 +580,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: abrir en el Preview de `etapa-11c-internos-modulos` los módulos **CAPEX**, **Mantto. Flota**, **Control Grúas**, **Infraestructura** y **Gastos Administración** en octubre y noviembre 2026; verificar la conciliación NIC 16 en Flota y Grúas, el panel HH/MOD de ECO (y `"Pendiente de carga"` en meses sin datos de Administración), y `npm run build` en verde.
 - Diferencias vs. línea base: ninguna respecto al servicio central (`0,00` en todos los meses).
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11D (doble clic universal al Explorador de Detalle).
+
+## 2026-12-11 · Etapa 11D · Daniela
+- Qué cambió:
+  - `src/context/ExploradorDetalleContext.tsx` y `src/components/ExploradorDetalle.tsx`: soporte opcional de `clasificacionOverride` (fija la clasificación del módulo de Internos sin alterar los filtros globales) y `categoria: CategoriaOficial | 'Todas'` (cuando se hace doble clic sobre totales de módulo, cuenta o equipo). Externos no cambia.
+  - `src/services/costosCentralService.ts`: `cargarItemsOficial` y `getDetalleExplorador` soportan `categoria === 'Todas'` (sumando las 5 categorías oficiales, MOD de ECO y líneas de reclasificación NIC 16, y cuadrando contra `totalGeneralUsd` / `totalMesUsd` según `incluirAjustes`).
+  - `src/components/internos/*` (`InternosResumenView.tsx`, `InternosCapexView.tsx`, `InternosFlotaView.tsx`, `InternosInfraView.tsx`, `InternosAdmonView.tsx`, `InternosModPanel.tsx`): doble clic conectado en tarjetas KPI, cuentas, equipos NIC 16, Grúas, voces y paneles HH/MOD con `clasificacionOverride` y `incluirAjustes: true`.
+- Archivos: `src/context/ExploradorDetalleContext.tsx`, `src/components/ExploradorDetalle.tsx`, `src/services/costosCentralService.ts`, `src/components/internos/InternosResumenView.tsx`, `src/components/internos/InternosCapexView.tsx`, `src/components/internos/InternosFlotaView.tsx`, `src/components/internos/InternosInfraView.tsx`, `src/components/internos/InternosAdmonView.tsx`, `src/components/internos/InternosModPanel.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de `etapa-11d-internos-explorador`, hacer doble clic en Resumen CAPEX/OPEX, una cuenta CAPEX, un equipo de Flota, una Grúa, una cuenta de Infraestructura, una de Administración y un panel MOD; alternar `"Incluir línea Ajuste (D13)"` y verificar cuadre `0,00` y descarga Excel.
+- Diferencias vs. línea base: `0,00` entre origen y Explorador de Detalle con y sin Ajuste D13; Externos intacto.
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11E (Análisis por Categoría en Internos).

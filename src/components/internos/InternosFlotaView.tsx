@@ -361,9 +361,11 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
-              categoria: 'Materiales Directos',
+              categoria: 'Todas',
+              clasificacionOverride: 'opex-flota',
               tituloOrigen: `Mantto. Flota · ${resPer?.periodoLabel || ''}`,
               montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              incluirAjustes: true,
             })
           }
           className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
@@ -537,10 +539,12 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
                   onDoubleClick={() =>
                     !sinDatosPeriodo &&
                     abrirExplorador({
-                      categoria: e.catPrincipal,
+                      categoria: 'Todas',
+                      clasificacionOverride: 'opex-flota',
                       tituloOrigen: `${e.cuentaAux} · ${e.nombre}`,
                       montoOrigenEsperado: e.montoMes,
                       filtroProyectoCuenta: e.cuentaAux,
+                      incluirAjustes: true,
                     })
                   }
                   className="flex items-center justify-between gap-2 p-2 rounded-xl border border-slate-100 hover:bg-blue-50/40 cursor-pointer text-xs"
@@ -653,10 +657,12 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
                           onDoubleClick={() =>
                             !sinDatosPeriodo &&
                             abrirExplorador({
-                              categoria: g.catPrincipal,
+                              categoria: 'Todas',
+                              clasificacionOverride: 'opex-flota',
                               tituloOrigen: `${g.cuentaAux} · ${g.nombre}`,
                               montoOrigenEsperado: g.montoMes,
                               filtroProyectoCuenta: g.cuentaAux,
+                              incluirAjustes: true,
                             })
                           }
                           className="py-2.5 px-3 text-right font-mono font-bold cursor-pointer hover:bg-blue-50"
@@ -727,10 +733,12 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
                       onDoubleClick={() =>
                         !sinDatosPeriodo &&
                         abrirExplorador({
-                          categoria: e.catPrincipal,
+                          categoria: 'Todas',
+                          clasificacionOverride: 'opex-flota',
                           tituloOrigen: `${e.cuentaAux} · ${e.nombre}`,
                           montoOrigenEsperado: e.montoMes,
                           filtroProyectoCuenta: e.cuentaAux,
+                          incluirAjustes: true,
                         })
                       }
                       className="py-2.5 px-3 text-right font-mono font-bold cursor-pointer hover:bg-blue-50"
@@ -893,6 +901,7 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
                   onDoubleClick={() =>
                     abrirExplorador({
                       categoria: blk.cat,
+                      clasificacionOverride: 'opex-flota',
                       tituloOrigen: `Flota · ${n.titulo}`,
                       montoOrigenEsperado: n.totalUsd,
                       agruparPor: 'voz_gasto',
