@@ -539,3 +539,9 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Archivos: src/services/informeInternosDataService.ts, src/utils/exportInformeInternosSigmaPPTX.ts, src/components/InformeInternosPreview.tsx, src/components/InformeExternosSigmaView.tsx, src/components/daniela/InternosDanielaSuiteView.tsx, docs/sigma/DECISIONES.md (D32).
 - Diferencias vs. línea base: el Informe Internos pasa a 11 láminas con cifras de la suite interna.
 - Pendientes: ninguno.
+
+### 2026-12-11 — Plan de la Etapa 11 (rediseño de Proyectos Internos)
+- Qué se hizo: se dividió el pedido de Daniela (rediseño de Internos con el modelo de la Suite Anterior, reclasificación NIC 16, MOD/HH de ECO, doble clic universal, Análisis por Categoría y cuadre final) en seis subetapas, 11A a 11F, todas a cargo de Daniela. Jessica decidió D33 (la MOD de ECO se suma a los totales de Internos, reemplaza D28) y D34 (pantallas, Explorador y PPT de Internos con una sola fuente oficial).
+- Archivos: docs/sigma/PLAN.md, docs/sigma/DECISIONES.md.
+- Diferencias vs. línea base: ninguna (solo planificación).
+- Pendientes: Daniela empieza por 11A.
