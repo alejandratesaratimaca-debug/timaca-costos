@@ -14,7 +14,9 @@ import { useFiltrosGlobales } from '../../context/FiltrosGlobalesContext';
 import { useExploradorDetalle } from '../../context/ExploradorDetalleContext';
 import {
   ExploradorResultado,
+  ReclasifNic16Item,
   ResultadoCostosCentral,
+  cargarReclasifNic16Anio,
   filtrosGlobalesAParametros,
   getCostos,
   getDetalleExplorador,
@@ -64,6 +66,10 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
   const [vocesMat, setVocesMat] = useState<ExploradorResultado | null>(null);
   const [vocesServ, setVocesServ] = useState<ExploradorResultado | null>(null);
   const [modFlota, setModFlota] = useState<ModFlotaResultado | null>(null);
+  const [capexPer, setCapexPer] = useState<ResultadoCostosCentral | null>(null);
+  const [reclasifMap, setReclasifMap] = useState<
+    Map<number, Map<string, ReclasifNic16Item>>
+  >(new Map());
 
   const mesFin =
     filtros.tipoPeriodo === 'mes'
@@ -128,8 +134,10 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
         incluirAjustes: false,
       }),
       getModFlotaOficial(filtros.anio, mesesConsultados),
+      getCostos(filtrosGlobalesAParametros(filtros, { clasificacion: 'internos-capex' })),
+      cargarReclasifNic16Anio(filtros.anio),
     ])
-      .then(([rP, rA, r25, vM, vS, mF]) => {
+      .then(([rP, rA, r25, vM, vS, mF, cP, rMap]) => {
         if (!active) return;
         setResPer(rP);
         setResAnio(rA);
@@ -137,6 +145,8 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
         setVocesMat(vM);
         setVocesServ(vS);
         setModFlota(mF);
+        setCapexPer(cP);
+        setReclasifMap(rMap);
       })
       .catch((err) => {
         if (!active) return;
@@ -220,6 +230,53 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
   const totalGruasMes = gruas.reduce((s, g) => s + g.montoMes, 0);
   const totalGruasAnio = gruas.reduce((s, g) => s + g.totalAnio, 0);
   const gruasActivas = gruas.filter((g) => Math.abs(g.montoMes) > 0.01).length;
+
+  const showDecimals = Boolean(filtros.mostrarDecimales);
+  const flotaNeto = resPer?.totalGeneralUsd || 0;
+  const reclasifNic16 = resPer?.reclasificacionNic16Usd || 0;
+  const flotaBruto = Math.round((flotaNeto + reclasifNic16) * 100) / 100;
+
+  const equiposReclasifPeriodo = useMemo(() => {
+    const meses = resPer?.mesesConsultados || [];
+    const out: Array<{
+      mes: number;
+      cuentaAux: string;
+      nombre: string;
+      esGrua: boolean;
+      montoUsd: number;
+    }> = [];
+    for (const m of meses) {
+      const mMap = reclasifMap.get(m);
+      if (!mMap) continue;
+      for (const [ctaUpper, item] of mMap.entries()) {
+        const proj = capexPer?.porProyecto.find(
+          (p) => p.cuentaAux.trim().toUpperCase() === ctaUpper
+        );
+        const montoMes = Math.round((proj?.porMes?.[m] || 0) * 100) / 100;
+        const nombre = item.descripcion || proj?.nombre || item.cuenta_aux;
+        out.push({
+          mes: m,
+          cuentaAux: item.cuenta_aux,
+          nombre,
+          esGrua: esCuentaGrua(item.cuenta_aux, nombre),
+          montoUsd: montoMes,
+        });
+      }
+    }
+    return out.sort((a, b) => b.montoUsd - a.montoUsd);
+  }, [resPer, capexPer, reclasifMap]);
+
+  const gruasReclasifUsd = useMemo(
+    () =>
+      Math.round(
+        equiposReclasifPeriodo
+          .filter((e) => e.esGrua)
+          .reduce((s, e) => s + e.montoUsd, 0) * 100
+      ) / 100,
+    [equiposReclasifPeriodo]
+  );
+
+  const gruasBrutoMes = Math.round((totalGruasMes + gruasReclasifUsd) * 100) / 100;
 
   const equipoMayorVar = useMemo(() => {
     return [...equipos].sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0] || null;
@@ -312,15 +369,20 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
           className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
         >
           <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Total {resPer?.periodoLabel || 'Período'}
+            Total Flota Neto ({resPer?.periodoLabel || 'Período'})
           </span>
           <div className="font-mono text-2xl font-black text-slate-900 mt-1">
             {loading
               ? '...'
               : sinDatosPeriodo
               ? PENDIENTE_DE_CARGA
-              : formatUSDVE(resPer?.totalGeneralUsd || 0, false)}
+              : formatUSDVE(flotaNeto, showDecimals)}
           </div>
+          {reclasifNic16 > 0 && !loading && (
+            <div className="text-[11px] text-slate-500 mt-1 font-mono">
+              Bruto {formatUSDVE(flotaBruto, showDecimals)} − NIC 16 {formatUSDVE(reclasifNic16, showDecimals)}
+            </div>
+          )}
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#156082] p-5 shadow-xs">
@@ -328,7 +390,7 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
             Total Acumulado {filtros.anio}
           </span>
           <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading ? '...' : formatUSDVE(resAnio?.totalGeneralUsd || 0, false)}
+            {loading ? '...' : formatUSDVE(resAnio?.totalGeneralUsd || 0, showDecimals)}
           </div>
         </div>
 
@@ -341,7 +403,7 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
               ? '...'
               : sinDatosPeriodo
               ? PENDIENTE_DE_CARGA
-              : formatUSDVE(equipoMayorVar?.montoMes || 0, false)}
+              : formatUSDVE(equipoMayorVar?.montoMes || 0, showDecimals)}
           </div>
           <div className="text-[11px] text-slate-600 font-semibold mt-1 truncate">
             {equipoMayorVar
@@ -350,6 +412,34 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Conciliación NIC 16 en Flota (Flota bruto - Reclasificación = Flota neto) */}
+      {reclasifNic16 > 0 && !loading && (
+        <div className="bg-cyan-50/50 border border-cyan-200 rounded-2xl p-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-extrabold text-cyan-950 uppercase tracking-wide">
+              Conciliación NIC 16 · Flota → CAPEX ({equiposReclasifPeriodo.length} equipo-meses)
+            </span>
+            <div className="flex flex-wrap items-center gap-3 font-mono font-bold text-slate-800">
+              <span>Flota bruto: {formatUSDVE(flotaBruto, showDecimals)}</span>
+              <span className="text-amber-800">− NIC 16: {formatUSDVE(reclasifNic16, showDecimals)}</span>
+              <span className="text-[#002060]">= Flota neto: {formatUSDVE(flotaNeto, showDecimals)}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {equiposReclasifPeriodo.map((eq) => (
+              <span
+                key={`${eq.mes}-${eq.cuentaAux}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-cyan-200 text-[11px] font-mono text-slate-700"
+                title={eq.nombre}
+              >
+                <span className="font-bold text-cyan-900">{eq.cuentaAux}</span>
+                <span>({formatUSDVE(eq.montoUsd, showDecimals)})</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* SUB-VISTA 1: Evolución, 6 Grupos Plantilla y Top 10 */}
       {subTab === 'general' && (
@@ -484,13 +574,18 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-2xl border border-slate-200 p-4">
               <span className="text-[11px] font-bold text-slate-400 uppercase">
-                Total Grúas (Período)
+                Total Grúas Neto (Período)
               </span>
               <div className="font-mono text-xl font-black text-slate-900 mt-1">
                 {sinDatosPeriodo
                   ? PENDIENTE_DE_CARGA
-                  : formatUSDVE(totalGruasMes, false)}
+                  : formatUSDVE(totalGruasMes, showDecimals)}
               </div>
+              {gruasReclasifUsd > 0 && (
+                <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                  Bruto {formatUSDVE(gruasBrutoMes, showDecimals)} − NIC 16 {formatUSDVE(gruasReclasifUsd, showDecimals)}
+                </div>
+              )}
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-4">
               <span className="text-[11px] font-bold text-slate-400 uppercase">
@@ -655,13 +750,21 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
         </div>
       )}
 
-      {/* SUB-VISTA 4: Mano de Obra Directa (MOD) - Lámina 8 (sigma_oficial_mod_hm) */}
+      {/* SUB-VISTA 4: Mano de Obra Directa (MOD) - Master ene–jun / ECO jul+ */}
       {subTab === 'mod' && (
         <div className="space-y-4">
           {modFlota?.nota && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex items-center gap-2">
               <HardHat className="w-4 h-4 text-amber-600 shrink-0" />
               <span>{modFlota.nota}</span>
+            </div>
+          )}
+
+          {modFlota?.pendienteCarga && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 flex items-center justify-between gap-2">
+              <span className="font-semibold">
+                {PENDIENTE_DE_CARGA}: ECO no registra horas hombre ni nómina de Flota en el período seleccionado (se muestra 0,00 sin estimar).
+              </span>
             </div>
           )}
 
@@ -697,7 +800,7 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="p-4 border-b border-slate-100">
                   <h3 className="text-sm font-bold text-slate-900">
-                    MOD por Tipo de Equipo (Master Oficial · sigma_oficial_mod_hm)
+                    MOD por Tipo de Equipo ({filtros.anio <= 2026 && mesFin <= 6 && filtros.tipoPeriodo === 'mes' ? 'Master Oficial' : 'ECO · Horas Hombre'})
                   </h3>
                 </div>
                 <table className="w-full text-left border-collapse text-xs">
