@@ -323,7 +323,11 @@ export const InternosResumenView: React.FC = () => {
     capexPer?.requiereSesionSupabase ||
       flotaPer?.requiereSesionSupabase ||
       infraPer?.requiereSesionSupabase ||
-      admonPer?.requiereSesionSupabase
+      admonPer?.requiereSesionSupabase ||
+      capexAnio?.requiereSesionSupabase ||
+      flotaAnio?.requiereSesionSupabase ||
+      infraAnio?.requiereSesionSupabase ||
+      admonAnio?.requiereSesionSupabase
   );
 
   const modPendienteEco = useMemo(() => {
@@ -437,7 +441,7 @@ export const InternosResumenView: React.FC = () => {
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-center gap-2.5 text-xs text-amber-900">
           <Lock className="w-4 h-4 text-amber-600 shrink-0" />
           <span>
-            Inicia sesión para consultar los datos cerrados del Master Oficial (2024 – junio 2026).
+            Inicia sesión con tu usuario (Supabase Auth) para consultar los datos cerrados del Master Oficial (2024 – junio 2026). Sin sesión activa, el acumulado anual solo refleja julio en adelante.
           </span>
         </div>
       )}
