@@ -32,6 +32,7 @@ import {
 } from '../../utils/formato';
 import { calcVariacionPct } from './internosUtils';
 import { InternosModPanel } from './InternosModPanel';
+import { SvgEvolutivoLineChart } from './InternosSuiteCharts';
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -491,25 +492,25 @@ export const InternosCapexView: React.FC = () => {
                 Ene – {seriePropios[seriePropios.length - 1]?.mesCorto || ''}
               </span>
             </div>
-            <div className="h-44 flex items-end gap-2 border-b border-slate-200 pb-2 px-1">
-              {seriePropios.map((s) => (
-                <div
-                  key={s.mes}
-                  className="flex-1 flex flex-col items-center h-full justify-end gap-1"
-                  title={`${s.mesNombre}: ${formatUSDVE(s.propiosUsd, showDecimals)}`}
-                >
-                  <div
-                    className="w-full max-w-[36px] bg-[#155e75] rounded-t"
-                    style={{
-                      height: `${Math.max(4, Math.round((s.propiosUsd / maxMes) * 100))}%`,
-                    }}
-                  />
-                  <span className="text-[10px] font-bold text-slate-600">
-                    {s.mesCorto}
-                  </span>
-                </div>
-              ))}
-            </div>
+            <SvgEvolutivoLineChart
+              labels={seriePropios.map((s) => s.mesCorto)}
+              showDecimals={showDecimals}
+              height={180}
+              series={[
+                {
+                  key: 'propios',
+                  label: 'Proyectos Internos (CAPEX)',
+                  color: '#155e75',
+                  values: seriePropios.map((s) => s.propiosUsd),
+                },
+                {
+                  key: 'nic16',
+                  label: 'Activos Productivos (NIC 16)',
+                  color: '#0f2952',
+                  values: seriePropios.map((s) => s.reclasificacionNic16Usd || 0),
+                },
+              ]}
+            />
           </div>
 
           <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">

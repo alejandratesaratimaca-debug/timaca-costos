@@ -40,6 +40,7 @@ import {
   esCuentaGrua,
   getCategoriaPrincipalMapa,
 } from './internosUtils';
+import { SvgEvolutivoLineChart } from './InternosSuiteCharts';
 
 type FlotaSubTab = 'general' | 'gruas' | 'otros' | 'mod' | 'mat_serv';
 
@@ -446,46 +447,24 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
       {/* SUB-VISTA 1: Evolución, 6 Grupos Plantilla y Top 10 */}
       {subTab === 'general' && (
         <div className="space-y-5">
-          {/* Evolutivo mensual */}
+          {/* Evolutivo mensual (Curva SVG Suite Anterior) */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-            <h3 className="text-sm font-bold text-slate-900">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
               Evolutivo Mensual Equipos Móviles ({filtros.anio})
             </h3>
-            <div className="h-40 flex items-end gap-2 border-b border-slate-200 pb-2 px-1">
-              {serie.map((s) => {
-                const sd =
-                  Math.abs(s.totalConAjusteUsd) < 0.01 &&
-                  filtros.anio === 2026 &&
-                  s.mes >= 11;
-                const h = sd
-                  ? 4
-                  : Math.max(
-                      4,
-                      Math.round((s.totalConAjusteUsd / maxMes) * 100)
-                    );
-                return (
-                  <div
-                    key={s.mes}
-                    className="flex-1 flex flex-col items-center h-full justify-end gap-1"
-                    title={
-                      sd
-                        ? `${s.mesNombre}: ${PENDIENTE_DE_CARGA}`
-                        : `${s.mesNombre}: ${formatUSDVE(s.totalConAjusteUsd, false)}`
-                    }
-                  >
-                    <div
-                      className={`w-full rounded-t ${
-                        sd ? 'bg-slate-200' : 'bg-[#156082]'
-                      }`}
-                      style={{ height: `${h}%` }}
-                    />
-                    <span className="text-[10px] font-bold text-slate-600">
-                      {s.mesCorto}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            <SvgEvolutivoLineChart
+              labels={serie.map((s) => s.mesCorto)}
+              showDecimals={showDecimals}
+              height={190}
+              series={[
+                {
+                  key: 'flotaNeto',
+                  label: 'Mantto. Flota neto (OPEX)',
+                  color: '#156082',
+                  values: serie.map((s) => s.totalConAjusteUsd),
+                },
+              ]}
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

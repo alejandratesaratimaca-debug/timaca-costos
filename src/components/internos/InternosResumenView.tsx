@@ -29,6 +29,10 @@ import {
   calcVariacionPct,
   calcularTotalesInternosD33,
 } from './internosUtils';
+import {
+  SvgDistribucionPieChart,
+  SvgEvolutivoLineChart,
+} from './InternosSuiteCharts';
 
 interface FilaSerieMensualD33 extends ResumenInternosD33 {
   mes: number;
@@ -598,144 +602,98 @@ export const InternosResumenView: React.FC = () => {
         ))}
       </div>
 
-      {/* EVOLUTIVO GENERAL (3 SERIES: D24) + DISTRIBUCIÓN */}
+      {/* EVOLUTIVO GENERAL (CURVAS SVG SUITE ANTERIOR) + DISTRIBUCIÓN (TORTA SVG) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#155e75]" />
-                Evolutivo General {filtros.anio} (3 Series)
+                Evolutivo General ({serieMensualD33[0]?.mesCorto || 'Ene'} – {serieMensualD33[serieMensualD33.length - 1]?.mesCorto || 'Mes'})
               </h3>
               <p className="text-[11px] text-slate-500">
-                CAPEX (incl. NIC 16) · Mantto. Flota neto · Mantto. Infraestructura (sin Administración, D24)
+                Proyectos Internos · Activos NIC 16 · Flota neto · Infraestructura · Administración
               </p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] font-semibold">
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#155e75]" />
-                CAPEX
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#3b82f6]" />
-                Flota neto
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
-                Infraestructura
-              </span>
-            </div>
           </div>
 
-          <div className="h-52 flex items-end gap-2 border-b border-slate-200 pb-2 px-1">
-            {serieMensualD33.map((m) => (
-              <div
-                key={m.mes}
-                className="flex-1 flex flex-col items-center h-full justify-end gap-1"
-                title={
-                  m.sinDatos
-                    ? `${m.mesNombre}: ${PENDIENTE_DE_CARGA}`
-                    : `${m.mesNombre} · CAPEX: ${formatUSDVE(m.capexTotalUsd, showDecimals)} · Flota neto: ${formatUSDVE(m.flotaNetoUsd, showDecimals)} · Infra: ${formatUSDVE(m.infraestructuraUsd, showDecimals)}`
-                }
-              >
-                <div className="w-full flex items-end justify-center gap-0.5 h-40">
-                  <div
-                    className="flex-1 bg-[#155e75] rounded-t"
-                    style={{
-                      height: `${
-                        m.sinDatos
-                          ? 4
-                          : Math.max(4, Math.round((m.capexTotalUsd / maxSerie) * 100))
-                      }%`,
-                    }}
-                  />
-                  <div
-                    className="flex-1 bg-[#3b82f6] rounded-t"
-                    style={{
-                      height: `${
-                        m.sinDatos
-                          ? 4
-                          : Math.max(4, Math.round((m.flotaNetoUsd / maxSerie) * 100))
-                      }%`,
-                    }}
-                  />
-                  <div
-                    className="flex-1 bg-slate-400 rounded-t"
-                    style={{
-                      height: `${
-                        m.sinDatos
-                          ? 4
-                          : Math.max(4, Math.round((m.infraestructuraUsd / maxSerie) * 100))
-                      }%`,
-                    }}
-                  />
-                </div>
-                <span className="text-[10px] font-bold text-slate-600">
-                  {m.mesCorto}
-                </span>
-              </div>
-            ))}
-          </div>
+          <SvgEvolutivoLineChart
+            labels={serieMensualD33.map((m) => m.mesCorto)}
+            showDecimals={showDecimals}
+            series={[
+              {
+                key: 'capexPropios',
+                label: 'Proyectos Internos (CAPEX)',
+                color: '#155e75',
+                values: serieMensualD33.map((m) => m.capexInternosUsd),
+              },
+              {
+                key: 'activosNic16',
+                label: 'Activos Productivos (NIC 16)',
+                color: '#0f2952',
+                values: serieMensualD33.map((m) => m.reclasificacionNic16Usd),
+              },
+              {
+                key: 'flotaNeto',
+                label: 'Mantto. Flota neto (OPEX)',
+                color: '#3b82f6',
+                values: serieMensualD33.map((m) => m.flotaNetoUsd),
+              },
+              {
+                key: 'infra',
+                label: 'Mantto. Infraestructura (OPEX)',
+                color: '#94a3b8',
+                values: serieMensualD33.map((m) => m.infraestructuraUsd),
+              },
+              {
+                key: 'admon',
+                label: 'Gastos de Administración',
+                color: '#6366f1',
+                values: serieMensualD33.map((m) => m.admonUsd),
+              },
+            ]}
+          />
         </div>
 
-        {/* Distribución CAPEX y OPEX + Referencia Administración */}
+        {/* Distribución CAPEX y OPEX (Torta SVG Suite Anterior) */}
         <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <PieChart className="w-4 h-4 text-[#155e75]" />
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
-                Distribución CAPEX y OPEX
+                Distribución CAPEX y OPEX – {capexPer?.periodoLabel || filtros.anio}
               </h3>
               <p className="text-[11px] text-slate-500">
-                Base: Subtotal CAPEX + OPEX ({capexPer?.periodoLabel || filtros.anio})
+                Base: Subtotal CAPEX + OPEX (Administración aparte, D33)
               </p>
             </div>
           </div>
 
-          <div className="space-y-3">
-            {[
+          <SvgDistribucionPieChart
+            showDecimals={showDecimals}
+            slices={[
               {
-                label: 'Total CAPEX (incl. NIC 16)',
-                val: kpis.capexTotalUsd,
-                color: 'bg-[#155e75]',
+                label: 'Proyectos Internos (CAPEX)',
+                value: kpis.capexInternosUsd,
+                color: '#155e75',
+              },
+              {
+                label: 'Activos Productivos (NIC 16)',
+                value: kpis.reclasificacionNic16Usd,
+                color: '#0f2952',
               },
               {
                 label: 'Mantto. Flota neto (OPEX)',
-                val: kpis.flotaNetoUsd,
-                color: 'bg-[#3b82f6]',
+                value: kpis.flotaNetoUsd,
+                color: '#94a3b8',
               },
               {
                 label: 'Mantto. Infraestructura (OPEX)',
-                val: kpis.infraestructuraUsd,
-                color: 'bg-slate-400',
+                value: kpis.infraestructuraUsd,
+                color: '#0284c7',
               },
-            ].map((item) => {
-              const pct =
-                kpis.subtotalCapexOpexUsd > 0
-                  ? (item.val / kpis.subtotalCapexOpexUsd) * 100
-                  : 0;
-              return (
-                <div key={item.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-700">
-                      {item.label}
-                    </span>
-                    <span className="font-mono font-bold text-slate-900">
-                      {sinDatosPeriodo
-                        ? PENDIENTE_DE_CARGA
-                        : `${formatUSDVE(item.val, showDecimals)} (${formatPorcentajeVE(pct, 1)})`}
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${item.color}`}
-                      style={{ width: `${Math.min(100, Math.max(2, pct))}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+            ]}
+          />
 
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
             <span className="font-semibold text-indigo-800">
@@ -856,6 +814,10 @@ export const InternosResumenView: React.FC = () => {
                   <td className="py-2.5 px-3 whitespace-nowrap">{row.label}</td>
                   {serieMensualD33.map((m) => {
                     const val = row.negate ? -m[row.key] : m[row.key];
+                    const eqCount =
+                      row.key === 'reclasificacionNic16Usd' && !row.negate
+                        ? reclasifMap.get(m.mes)?.size || 0
+                        : 0;
                     return (
                       <td
                         key={m.mes}
@@ -863,9 +825,18 @@ export const InternosResumenView: React.FC = () => {
                           m.sinDatos ? 'text-amber-700 font-sans text-[10px]' : ''
                         }`}
                       >
-                        {m.sinDatos
-                          ? PENDIENTE_DE_CARGA
-                          : formatUSDVE(val, showDecimals)}
+                        {m.sinDatos ? (
+                          PENDIENTE_DE_CARGA
+                        ) : (
+                          <span className="inline-flex items-center justify-end gap-1">
+                            <span>{formatUSDVE(val, showDecimals)}</span>
+                            {eqCount > 0 && (
+                              <span className="px-1 py-0.2 rounded bg-slate-200 text-slate-700 text-[9px] font-bold">
+                                {eqCount}eq
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </td>
                     );
                   })}
