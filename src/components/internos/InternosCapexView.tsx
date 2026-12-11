@@ -41,6 +41,7 @@ export const InternosCapexView: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [vistaCapex, setVistaCapex] = useState<'todo' | 'internos' | 'activos'>('todo');
   const [resPer, setResPer] = useState<ResultadoCostosCentral | null>(null);
   const [resAnio, setResAnio] = useState<ResultadoCostosCentral | null>(null);
   const [res2025, setRes2025] = useState<ResultadoCostosCentral | null>(null);
@@ -312,30 +313,52 @@ export const InternosCapexView: React.FC = () => {
             </div>
           </div>
 
-          <div
-            onDoubleClick={() =>
-              !sinDatosPeriodo &&
-              abrirExplorador({
-                categoria: 'Todas',
-                clasificacionOverride: 'internos-capex',
-                tituloOrigen: `CAPEX Total · ${resPer?.periodoLabel || ''}`,
-                montoOrigenEsperado: totalCapexGlobal,
-                incluirAjustes: true,
-                rutaBase: [{ id: 'internos-capex', etiqueta: 'CAPEX' }],
-              })
-            }
-            title="Doble clic para abrir el Explorador de Detalle (CAPEX Total)"
-            className="bg-[#0f2952] text-white px-4 py-2.5 rounded-xl text-right cursor-pointer hover:bg-[#153568] transition-colors"
-          >
-            <div className="text-[10px] uppercase tracking-wider text-sky-200 font-bold">
-              Total CAPEX ({resPer?.periodoLabel || filtros.anio})
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs">
+              {[
+                { id: 'todo' as const, label: 'Todo CAPEX' },
+                { id: 'internos' as const, label: 'Proyectos Internos' },
+                { id: 'activos' as const, label: `Activos Productivos (${activosProductivosPer.length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setVistaCapex(t.id)}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                    vistaCapex === t.id
+                      ? 'bg-[#020C54] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-            <div className="font-mono text-xl font-black tabular-nums">
-              {loading
-                ? '...'
-                : sinDatosPeriodo
-                ? PENDIENTE_DE_CARGA
-                : formatUSDVE(totalCapexGlobal, showDecimals)}
+            <div
+              onDoubleClick={() =>
+                !sinDatosPeriodo &&
+                abrirExplorador({
+                  categoria: 'Todas',
+                  clasificacionOverride: 'internos-capex',
+                  tituloOrigen: `CAPEX Total · ${resPer?.periodoLabel || ''}`,
+                  montoOrigenEsperado: totalCapexGlobal,
+                  incluirAjustes: true,
+                  rutaBase: [{ id: 'internos-capex', etiqueta: 'CAPEX' }],
+                })
+              }
+              title="Doble clic para abrir el Explorador de Detalle (CAPEX Total)"
+              className="bg-[#0f2952] text-white px-4 py-2 rounded-xl text-right cursor-pointer hover:bg-[#153568] transition-colors"
+            >
+              <div className="text-[10px] uppercase tracking-wider text-sky-200 font-bold">
+                Total CAPEX ({resPer?.periodoLabel || filtros.anio})
+              </div>
+              <div className="font-mono text-lg font-black tabular-nums">
+                {loading
+                  ? '...'
+                  : sinDatosPeriodo
+                  ? PENDIENTE_DE_CARGA
+                  : formatUSDVE(totalCapexGlobal, showDecimals)}
+              </div>
             </div>
           </div>
         </div>
@@ -370,6 +393,7 @@ export const InternosCapexView: React.FC = () => {
       )}
 
       {/* ==================== PARTE 1: PROYECTOS INTERNOS - CAPEX ==================== */}
+      {vistaCapex !== 'activos' && (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
           <span className="w-2 h-5 rounded-full bg-[#155e75]" />
@@ -456,34 +480,90 @@ export const InternosCapexView: React.FC = () => {
           </div>
         </div>
 
-        {/* Evolutivo mensual Proyectos Internos */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-              Evolutivo Proyectos Internos ({filtros.anio})
-            </h4>
-            <span className="text-[11px] text-slate-400">
-              Ene – {seriePropios[seriePropios.length - 1]?.mesCorto || ''}
-            </span>
-          </div>
-          <div className="h-44 flex items-end gap-2 border-b border-slate-200 pb-2 px-1">
-            {seriePropios.map((s) => (
-              <div
-                key={s.mes}
-                className="flex-1 flex flex-col items-center h-full justify-end gap-1"
-                title={`${s.mesNombre}: ${formatUSDVE(s.propiosUsd, showDecimals)}`}
-              >
+        {/* Evolutivo mensual + Variación por Proyecto (lado a lado como Suite Anterior) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                Evolutivo Proyectos Internos ({filtros.anio})
+              </h4>
+              <span className="text-[11px] text-slate-400">
+                Ene – {seriePropios[seriePropios.length - 1]?.mesCorto || ''}
+              </span>
+            </div>
+            <div className="h-44 flex items-end gap-2 border-b border-slate-200 pb-2 px-1">
+              {seriePropios.map((s) => (
                 <div
-                  className="w-full max-w-[36px] bg-[#155e75] rounded-t"
-                  style={{
-                    height: `${Math.max(4, Math.round((s.propiosUsd / maxMes) * 100))}%`,
-                  }}
-                />
-                <span className="text-[10px] font-bold text-slate-600">
-                  {s.mesCorto}
-                </span>
-              </div>
-            ))}
+                  key={s.mes}
+                  className="flex-1 flex flex-col items-center h-full justify-end gap-1"
+                  title={`${s.mesNombre}: ${formatUSDVE(s.propiosUsd, showDecimals)}`}
+                >
+                  <div
+                    className="w-full max-w-[36px] bg-[#155e75] rounded-t"
+                    style={{
+                      height: `${Math.max(4, Math.round((s.propiosUsd / maxMes) * 100))}%`,
+                    }}
+                  />
+                  <span className="text-[10px] font-bold text-slate-600">
+                    {s.mesCorto}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                Variación por Proyecto · {resPer?.periodoLabel || ''}
+              </h4>
+              <span className="text-[11px] text-slate-400">Top proyectos</span>
+            </div>
+            <div className="space-y-2.5">
+              {proyectosInternos.slice(0, 5).map((p) => {
+                const maxProj = Math.max(proyectosInternos[0]?.montoMes || 1, 1);
+                const pctBar = Math.max(3, Math.round((p.montoMes / maxProj) * 100));
+                const varInfo =
+                  p.varPct !== null && Math.abs(p.varPct) >= 0.05
+                    ? formatVariacionVE(p.varPct, 0)
+                    : null;
+                return (
+                  <div
+                    key={p.cuentaAux}
+                    onDoubleClick={() =>
+                      !sinDatosPeriodo &&
+                      abrirExplorador({
+                        categoria: 'Todas',
+                        clasificacionOverride: 'internos-capex',
+                        tituloOrigen: `${p.cuentaAux} · CAPEX`,
+                        montoOrigenEsperado: p.montoMes,
+                        filtroProyectoCuenta: p.cuentaAux,
+                        incluirAjustes: true,
+                      })
+                    }
+                    className="space-y-1 cursor-pointer hover:bg-slate-50 rounded-lg p-1 -mx-1"
+                    title="Doble clic para abrir en el Explorador"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-800 truncate">
+                        {p.nombre} <span className="font-mono text-[10px] text-slate-400">({p.cuentaAux})</span>
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 shrink-0">
+                        {formatUSDVE(p.montoMes, false)}
+                        {varInfo && (
+                          <span className={`ml-1.5 text-[10px] ${varInfo.direccion === 'sube' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                            {varInfo.texto}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-[#0f2952] rounded-full" style={{ width: `${pctBar}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -638,8 +718,10 @@ export const InternosCapexView: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       {/* ==================== PARTE 2: ACTIVOS PRODUCTIVOS - NIC 16 ==================== */}
+      {vistaCapex !== 'internos' && (
       <div className="space-y-4 pt-2 border-t-2 border-slate-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -781,6 +863,7 @@ export const InternosCapexView: React.FC = () => {
           }
         />
       </div>
+      )}
     </div>
   );
 };
