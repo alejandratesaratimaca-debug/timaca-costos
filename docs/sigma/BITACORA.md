@@ -569,3 +569,14 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Cómo probar: abrir `Proyectos Internos → Resumen CAPEX / OPEX` en el Preview de `etapa-11b-internos-resumen`, recorrer los meses ene–nov 2026, activar/desactivar `.00 Decimales`, verificar el desglose NIC 16 en octubre y noviembre, y probar el doble clic en las tarjetas KPI.
 - Diferencias vs. línea base: ninguna respecto al servicio central (`0,00` en todos los meses y rubros de D33).
 - Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11C (conciliación en Flota y Grúas, y HH/MOD en cada módulo).
+
+## 2026-12-11 · Etapa 11C · Daniela
+- Qué cambió:
+  - `src/components/internos/InternosFlotaView.tsx`: incorporó la conciliación NIC 16 (**Flota bruto − Reclasificación NIC 16 = Flota neto**) con lista de equipos reclasificados del período, la conciliación en **Grúas** (**Grúas bruto − Reclasificación NIC 16 = Grúas neto**), la conexión de la sub-pestaña `Mano de obra (MOD)` con ECO (jul+) / Master (ene–jun) mostrando `"Pendiente de carga"` si ECO no tiene datos, y el soporte de `mostrarDecimales`.
+  - `src/components/internos/InternosModPanel.tsx`: componente compartido para mostrar Trabajadores, Horas Hombre (HH), Tarifa promedio, Costo Total MOD y desglose semanal desde ECO (o `"Pendiente de carga"` sin estimar).
+  - `src/components/internos/InternosCapexView.tsx`: desglose **CAPEX propios + Reclasificación NIC 16 = Total CAPEX**, `mostrarDecimales`, e incorporación de `InternosModPanel` (incluyendo MOD de equipos reclasificados NIC 16).
+  - `src/components/internos/InternosInfraView.tsx` e `InternosAdmonView.tsx`: incorporación de `InternosModPanel` con datos de ECO para cada módulo (sin `"OPEX"` en Administración).
+- Archivos: `src/components/internos/InternosFlotaView.tsx`, `src/components/internos/InternosCapexView.tsx`, `src/components/internos/InternosInfraView.tsx`, `src/components/internos/InternosAdmonView.tsx`, `src/components/internos/InternosModPanel.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: abrir en el Preview de `etapa-11c-internos-modulos` los módulos **CAPEX**, **Mantto. Flota**, **Control Grúas**, **Infraestructura** y **Gastos Administración** en octubre y noviembre 2026; verificar la conciliación NIC 16 en Flota y Grúas, el panel HH/MOD de ECO (y `"Pendiente de carga"` en meses sin datos de Administración), y `npm run build` en verde.
+- Diferencias vs. línea base: ninguna respecto al servicio central (`0,00` en todos los meses).
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma`; continuar con Etapa 11D (doble clic universal al Explorador de Detalle).
