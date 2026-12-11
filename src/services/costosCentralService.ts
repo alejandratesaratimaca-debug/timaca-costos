@@ -112,6 +112,8 @@ export interface ResumenMesSerie {
   porCategoria: Record<CategoriaOficial, number>;
   /** Categorías de Externos que ese mes siguen "Pendiente de carga" (D23: Materiales/Servicios desde noviembre). */
   categoriasPendientes?: CategoriaOficial[];
+  /** Monto reclasificado por NIC 16 (Flota -> CAPEX) en este mes (D33). */
+  reclasificacionNic16Usd?: number;
 }
 
 export interface ComparacionLineaBaseMes {
@@ -143,6 +145,10 @@ export interface ResultadoCostosCentral {
   porProyecto: ResumenProyectoPeriodo[];
   serieMensual: ResumenMesSerie[];
   comparacionesSec2: ComparacionLineaBaseMes[];
+  /** Totales de reclasificación NIC 16 (Flota -> CAPEX) en el período (D33). */
+  reclasificacionNic16Usd?: number;
+  reclasificacionNic16NormalUsd?: number;
+  reclasificacionNic16AjusteUsd?: number;
 }
 
 export interface ExploradorRegistroFuente {
@@ -167,6 +173,7 @@ export interface ExploradorRegistroFuente {
   semana?: number | null;
   equipo?: string | null;
   tipoEquipo?: string | null;
+  clasificacion?: string | null;
 }
 
 export interface ExploradorNodoNivel3 {
@@ -411,6 +418,8 @@ let cachedTotalesCuenta: TotalCuentaOficialRow[] | null = null;
 const cachedItemsByKey = new Map<string, ItemOficialRow[]>();
 const cachedPreliminarMod = new Map<number, PreliminarModRow[]>();
 const cachedPreliminarItems = new Map<number, PreliminarItemRow[]>();
+const cachedReclasifNic16 = new Map<number, Map<number, Map<string, ReclasifNic16Item>>>();
+const cachedEcoMod = new Map<number, EcoModRow[]>();
 
 export function limpiarCacheCostosCentral(): void {
   cachedCargaActivaId = null;
@@ -421,6 +430,8 @@ export function limpiarCacheCostosCentral(): void {
   cachedPreliminarItems.clear();
   cachedUnificadaMes.clear();
   cachedOctubreMod = null;
+  cachedReclasifNic16.clear();
+  cachedEcoMod.clear();
 }
 
 interface PreliminarModRow {
@@ -462,6 +473,231 @@ interface PreliminarItemRow {
   zona: string | null;
   tarifa: number | null;
   fuente: string;
+}
+
+export interface ReclasifNic16Item {
+  anio: number;
+  mes: number;
+  cuenta_aux: string;
+  descripcion: string | null;
+  tipo_equipo: string | null;
+  motivo: string | null;
+}
+
+export interface EcoModRow {
+  anio: number;
+  mes: number;
+  semana: number;
+  clasificacion: string;
+  cuenta_aux: string;
+  tipo_equipo: string | null;
+  horas: number;
+  total_usd: number;
+  trabajadores_distintos: number;
+  registros: number;
+  fuente: string;
+}
+
+const CLASIFS_ECO_VALIDAS = new Set<string>(CLASIFS_NO_EXTERNO);
+
+/**
+ * Carga la lista de equipos × meses reclasificados por NIC 16 (Flota -> CAPEX).
+ * Lee `sigma_internos_reclasif_nic16` en Supabase y, si aún no está poblada,
+ * toma únicamente la lista de (mes, cuenta_aux) desde los snapshots de la Suite
+ * (sin tomar montos de la Suite, según D34 / Etapa 11A).
+ */
+export async function cargarReclasifNic16Anio(
+  anio: number
+): Promise<Map<number, Map<string, ReclasifNic16Item>>> {
+  const hit = cachedReclasifNic16.get(anio);
+  if (hit) return hit;
+
+  const map = new Map<number, Map<string, ReclasifNic16Item>>();
+  const addRow = (r: ReclasifNic16Item) => {
+    const key = String(r.cuenta_aux || '').trim().toUpperCase();
+    if (!key) return;
+    let mMap = map.get(r.mes);
+    if (!mMap) {
+      mMap = new Map();
+      map.set(r.mes, mMap);
+    }
+    mMap.set(key, r);
+  };
+
+  let cargadoDesdeSupa = false;
+  if (supabase && (await tieneSesionSupabase())) {
+    try {
+      const { data, error } = await supabase
+        .from('sigma_internos_reclasif_nic16')
+        .select('anio,mes,cuenta_aux,descripcion,tipo_equipo,motivo')
+        .eq('anio', anio)
+        .eq('activo', true);
+      if (!error && data && data.length > 0) {
+        for (const r of data as ReclasifNic16Item[]) addRow(r);
+        cargadoDesdeSupa = true;
+      }
+    } catch {
+      // Fallback a lista de equipos de Suite si la tabla aún no existe
+    }
+  }
+
+  if (!cargadoDesdeSupa && anio === 2026) {
+    await Promise.all(
+      MESES_SIGMA.map(async (mInfo) => {
+        try {
+          const res = await fetch(`/data/daniela/capex_2026_${mInfo.clave}.json`);
+          if (!res.ok) return;
+          const json = await res.json();
+          const lista = json?.activosProductivos?.activosCapexMes;
+          if (!Array.isArray(lista)) return;
+          for (const eq of lista) {
+            const cta = String(eq?.cuenta_aux || '').trim();
+            if (!cta) continue;
+            addRow({
+              anio: 2026,
+              mes: mInfo.num,
+              cuenta_aux: cta,
+              descripcion: eq?.descripcion ? String(eq.descripcion).trim() : null,
+              tipo_equipo: eq?.tipo_equipo ? String(eq.tipo_equipo).trim() : null,
+              motivo: eq?.motivoCapex ? String(eq.motivoCapex).trim() : 'Reclasificación NIC 16',
+            });
+          }
+        } catch {
+          // Ignorar mes sin archivo
+        }
+      })
+    );
+  }
+
+  cachedReclasifNic16.set(anio, map);
+  return map;
+}
+
+/**
+ * Carga la MOD y Horas Hombre de ECO para Proyectos Internos desde julio 2026 (D33).
+ * Lee `sigma_internos_mod_eco` en Supabase (sin datos personales) y, si aún no
+ * está poblada, agrega en memoria desde `/data/daniela/horas_hombre_2026_*.json`
+ * descartando nombres y tarifas individuales.
+ */
+export async function cargarEcoModAnio(anio: number): Promise<EcoModRow[]> {
+  const hit = cachedEcoMod.get(anio);
+  if (hit) return hit;
+
+  const out: EcoModRow[] = [];
+  let cargadoDesdeSupa = false;
+
+  if (supabase && (await tieneSesionSupabase())) {
+    try {
+      const pageSize = 1000;
+      let from = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from('sigma_internos_mod_eco')
+          .select('anio,mes,semana,clasificacion,cuenta_aux,tipo_equipo,horas,total_usd,trabajadores_distintos,registros,fuente')
+          .eq('anio', anio)
+          .gte('mes', 7)
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error || !data || data.length === 0) break;
+        out.push(
+          ...(data as any[]).map((r) => ({
+            anio: Number(r.anio),
+            mes: Number(r.mes),
+            semana: Number(r.semana) || 0,
+            clasificacion: String(r.clasificacion),
+            cuenta_aux: String(r.cuenta_aux || 'Sin cuenta').trim() || 'Sin cuenta',
+            tipo_equipo: r.tipo_equipo ? String(r.tipo_equipo) : null,
+            horas: Number(r.horas) || 0,
+            total_usd: Number(r.total_usd) || 0,
+            trabajadores_distintos: Number(r.trabajadores_distintos) || 0,
+            registros: Number(r.registros) || 0,
+            fuente: String(r.fuente || 'eco_horas_hombre'),
+          }))
+        );
+        cargadoDesdeSupa = true;
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+    } catch {
+      // Fallback al snapshot ECO si la tabla aún no existe
+    }
+  }
+
+  if (!cargadoDesdeSupa && anio === 2026) {
+    const mesesJulDic = MESES_SIGMA.filter((m) => m.num >= 7);
+    await Promise.all(
+      mesesJulDic.map(async (mInfo) => {
+        try {
+          const res = await fetch(`/data/daniela/horas_hombre_2026_${mInfo.clave}.json`);
+          if (!res.ok) return;
+          const json = await res.json();
+          const regs = Array.isArray(json?.registrosDetalle) ? json.registrosDetalle : [];
+          const agg = new Map<
+            string,
+            {
+              semana: number;
+              clasificacion: string;
+              cuenta_aux: string;
+              tipo_equipo: string | null;
+              horas: number;
+              total_usd: number;
+              trabajadores: Set<string>;
+              registros: number;
+            }
+          >();
+
+          for (const r of regs) {
+            const tc = String(r?.tipo_costo || '').trim();
+            if (!CLASIFS_ECO_VALIDAS.has(tc)) continue;
+            const semana = Number(r?.semana) || 0;
+            const cta = String(r?.cuenta_aux || 'Sin cuenta').trim() || 'Sin cuenta';
+            const tipoEq = r?.tipo_equipo ? String(r.tipo_equipo).trim() : null;
+            const key = `${semana}|${tc}|${cta}|${tipoEq || ''}`;
+            let entry = agg.get(key);
+            if (!entry) {
+              entry = {
+                semana,
+                clasificacion: tc,
+                cuenta_aux: cta,
+                tipo_equipo: tipoEq,
+                horas: 0,
+                total_usd: 0,
+                trabajadores: new Set<string>(),
+                registros: 0,
+              };
+              agg.set(key, entry);
+            }
+            entry.horas += Number(r?.hh) || 0;
+            entry.total_usd += Number(r?.total_usd) || 0;
+            entry.registros += 1;
+            const trab = String(r?.trabajador || '').trim();
+            if (trab) entry.trabajadores.add(trab);
+          }
+
+          for (const e of agg.values()) {
+            out.push({
+              anio: 2026,
+              mes: mInfo.num,
+              semana: e.semana,
+              clasificacion: e.clasificacion,
+              cuenta_aux: e.cuenta_aux,
+              tipo_equipo: e.tipo_equipo,
+              horas: round2(e.horas),
+              total_usd: round2(e.total_usd),
+              trabajadores_distintos: e.trabajadores.size,
+              registros: e.registros,
+              fuente: 'eco_horas_hombre',
+            });
+          }
+        } catch {
+          // Ignorar mes sin archivo ECO
+        }
+      })
+    );
+  }
+
+  cachedEcoMod.set(anio, out);
+  return out;
 }
 
 /**
@@ -773,8 +1009,10 @@ async function obtenerRegistrosPreliminaresMes(
       const cta = String(r.cuenta_aux || 'Sin cuenta').trim() || 'Sin cuenta';
       if (proyectosSet && !proyectosSet.has(cta)) continue;
 
-      // D15: Para MOD, manda el mes de la fecha de pago
+      // D15: Para MOD de Externos, manda el mes de la fecha de pago.
+      // D33: Para Internos desde julio 2026, la MOD y HH salen exclusivamente de ECO.
       if (cat === 'Mano de Obra Directa') {
+        if (clasif !== 'Externo') continue;
         const fechaPagoMes = r.fecha && /^\d{4}-\d{2}/.test(r.fecha) ? Number(r.fecha.slice(5, 7)) : mesArchivo;
         if (fechaPagoMes !== mes) continue;
         // En octubre unificada_octubre.json tiene solo 7 filas ($71) incompletas; se usa la nómina de octubre (D15)
@@ -816,6 +1054,7 @@ async function obtenerRegistrosPreliminaresMes(
         semana: r.semana ?? null,
         equipo: r.equipo || null,
         tipoEquipo: r.tipo_equipo || r.datos_tipo_equipo || null,
+        clasificacion: clasif,
       });
     }
   }
@@ -907,6 +1146,44 @@ async function obtenerRegistrosPreliminaresMes(
           });
         }
       }
+    }
+  }
+
+  // D33: Para Proyectos Internos (julio 2026+), la MOD y HH salen de ECO (sin datos personales).
+  const incluyeInternosEco = !clasifs || clasifs.some((c) => CLASIFS_ECO_VALIDAS.has(c));
+  if (incluyeInternosEco && mes >= 7) {
+    const ecoRows = await cargarEcoModAnio(2026);
+    const fechaEco = `2026-${String(mes).padStart(2, '0')}-01`;
+    for (let i = 0; i < ecoRows.length; i++) {
+      const r = ecoRows[i];
+      if (r.mes !== mes) continue;
+      if (clasifs && !clasifs.includes(r.clasificacion)) continue;
+      if (proyectosSet && !proyectosSet.has(r.cuenta_aux)) continue;
+      if (r.total_usd === 0 && r.horas === 0) continue;
+      out.push({
+        id: `ECO-MOD-${mes}-${r.clasificacion}-${r.semana}-${r.cuenta_aux}-${i}`,
+        fecha: fechaEco,
+        mes,
+        documento: r.semana ? `SEM-${r.semana}` : 'ECO',
+        pedido: null,
+        cuentaAux: r.cuenta_aux,
+        proyectoNombre: getNombreProyecto(r.cuenta_aux),
+        categoria: 'Mano de Obra Directa',
+        vozGasto: r.semana ? `Semana ${r.semana}` : 'MOD ECO',
+        codigo: null,
+        descripcion: `Nómina ECO (${r.trabajadores_distintos} trab. · ${r.registros} reg.)`,
+        unidad: 'HH',
+        cantidad: r.horas,
+        precioUnitarioUsd: r.horas > 0 ? round2(r.total_usd / r.horas) : null,
+        totalUsd: r.total_usd,
+        tipoLinea: 'Normal',
+        origen: 'ECO (Horas Hombre)',
+        motivo: r.clasificacion,
+        semana: r.semana,
+        equipo: null,
+        tipoEquipo: r.tipo_equipo,
+        clasificacion: r.clasificacion,
+      });
     }
   }
 
@@ -1053,6 +1330,8 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
   const catNormal = emptyCatRecord();
   const catAjuste = emptyCatRecord();
   const catAnterior = emptyCatRecord();
+  let reclasificacionNic16NormalUsd = 0;
+  let reclasificacionNic16AjusteUsd = 0;
   const projMap = new Map<string, ResumenProyectoPeriodo>();
   const serieMap = new Map<number, ResumenMesSerie>();
 
@@ -1141,14 +1420,33 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
       } else {
         const mesPrev = params.tipoPeriodo === 'mes' && meses[0] > 1 ? meses[0] - 1 : null;
         const mesesCerradosSet = new Set(mesesCerrados);
+        const usaNic16Cerrado =
+          params.clasificacion === 'internos-capex' || params.clasificacion === 'opex-flota';
+        const reclasifMapCerrado = usaNic16Cerrado
+          ? await cargarReclasifNic16Anio(params.anio)
+          : null;
 
-        // Si hay filtro por proyectos específico, los totales salen de totCtaRows;
-        // si no hay filtro por proyectos, usamos totMesRows (100% idéntico a LINEA_BASE §12).
-        if (proyectosSet) {
+        // Si hay filtro por proyectos específico o reclasificación NIC 16 (CAPEX / Flota),
+        // los totales salen de totCtaRows para aplicar la lista de equipos por mes.
+        if (proyectosSet || usaNic16Cerrado) {
           for (const r of totCtaRows) {
             if (r.anio !== params.anio) continue;
-            if (clasifs && !clasifs.includes(r.clasificacion)) continue;
-            if (!proyectosSet.has(r.cuenta_aux)) continue;
+            if (proyectosSet && !proyectosSet.has(r.cuenta_aux)) continue;
+
+            const ctaUpper = String(r.cuenta_aux || '').trim().toUpperCase();
+            const esReclasif = Boolean(
+              reclasifMapCerrado?.get(r.mes)?.has(ctaUpper)
+            );
+
+            if (params.clasificacion === 'internos-capex') {
+              const esInterno = r.clasificacion === 'Interno';
+              const esFlotaReclasif = r.clasificacion === 'Mantto Flota (OPEX)' && esReclasif;
+              if (!esInterno && !esFlotaReclasif) continue;
+            } else if (params.clasificacion === 'opex-flota') {
+              if (r.clasificacion !== 'Mantto Flota (OPEX)') continue;
+            } else {
+              if (clasifs && !clasifs.includes(r.clasificacion)) continue;
+            }
 
             const esAjusteNorm =
               r.tipo_linea === 'Ajuste' || r.categoria === 'Ajuste (Normalización)';
@@ -1157,10 +1455,28 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
                 ? 'Materiales Directos'
                 : normalizarCategoriaOficial(r.categoria);
 
+            // Para opex-flota, los equipos reclasificados a CAPEX se restan del neto y se registran aparte
+            if (params.clasificacion === 'opex-flota' && esReclasif) {
+              if (mesesCerradosSet.has(r.mes)) {
+                const sMes = serieMap.get(r.mes)!;
+                sMes.reclasificacionNic16Usd = (sMes.reclasificacionNic16Usd || 0) + r.total_usd;
+                if (esAjusteNorm) reclasificacionNic16AjusteUsd += r.total_usd;
+                else reclasificacionNic16NormalUsd += r.total_usd;
+              }
+              continue;
+            }
+
             if (mesPrev && r.mes === mesPrev && !esAjusteNorm) {
               catAnterior[cat] += r.total_usd;
             }
             if (!mesesCerradosSet.has(r.mes)) continue;
+
+            if (params.clasificacion === 'internos-capex' && r.clasificacion === 'Mantto Flota (OPEX)' && esReclasif) {
+              const sMesRec = serieMap.get(r.mes)!;
+              sMesRec.reclasificacionNic16Usd = (sMesRec.reclasificacionNic16Usd || 0) + r.total_usd;
+              if (esAjusteNorm) reclasificacionNic16AjusteUsd += r.total_usd;
+              else reclasificacionNic16NormalUsd += r.total_usd;
+            }
 
             const sMes = serieMap.get(r.mes)!;
             if (esAjusteNorm) {
@@ -1374,9 +1690,18 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
       }
     }
 
-    // 2b. Clasificaciones no externas (Internos/OPEX/Admon) desde fuente preliminar actual
+    // 2b. Clasificaciones no externas (Internos/OPEX/Admon) desde fuente preliminar actual + ECO + NIC 16
     if (incluyeNoExternos) {
-      const clasifsNoExt = clasifs ?? CLASIFS_NO_EXTERNO;
+      const usaNic16Prelim =
+        params.clasificacion === 'internos-capex' || params.clasificacion === 'opex-flota';
+      const reclasifMapPrelim = usaNic16Prelim
+        ? await cargarReclasifNic16Anio(params.anio)
+        : null;
+      const clasifsNoExt =
+        params.clasificacion === 'internos-capex'
+          ? ['Interno', 'Mantto Flota (OPEX)']
+          : (clasifs ?? CLASIFS_NO_EXTERNO);
+
       const resultadosNoExt = await Promise.all(
         Array.from(todosMesesACargar).map(async (m) => ({
           mes: m,
@@ -1386,8 +1711,41 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
 
       for (const { mes, regs } of resultadosNoExt) {
         const esMesConsultado = mesesPrelim.includes(mes);
+        let tieneModEcoEnMes = false;
+
         for (const r of regs) {
+          const clasifReg = r.clasificacion || (clasifsNoExt.length === 1 ? clasifsNoExt[0] : 'Interno');
+          const ctaUpper = String(r.cuentaAux || '').trim().toUpperCase();
+          const esReclasif = Boolean(reclasifMapPrelim?.get(mes)?.has(ctaUpper));
           const esAjusteNorm = r.tipoLinea === 'Ajuste';
+
+          if (params.clasificacion === 'internos-capex') {
+            const esInterno = clasifReg === 'Interno';
+            const esFlotaReclasif = clasifReg === 'Mantto Flota (OPEX)' && esReclasif;
+            if (!esInterno && !esFlotaReclasif) continue;
+            if (esFlotaReclasif && esMesConsultado) {
+              const sMesRec = serieMap.get(mes)!;
+              sMesRec.reclasificacionNic16Usd = (sMesRec.reclasificacionNic16Usd || 0) + r.totalUsd;
+              if (esAjusteNorm) reclasificacionNic16AjusteUsd += r.totalUsd;
+              else reclasificacionNic16NormalUsd += r.totalUsd;
+            }
+          } else if (params.clasificacion === 'opex-flota') {
+            if (clasifReg === 'Mantto Flota (OPEX)' && esReclasif) {
+              if (esMesConsultado) {
+                const sMesRec = serieMap.get(mes)!;
+                sMesRec.reclasificacionNic16Usd = (sMesRec.reclasificacionNic16Usd || 0) + r.totalUsd;
+                if (esAjusteNorm) reclasificacionNic16AjusteUsd += r.totalUsd;
+                else reclasificacionNic16NormalUsd += r.totalUsd;
+              }
+              continue;
+            }
+          }
+
+          if (esMesConsultado && r.categoria === 'Mano de Obra Directa') {
+            tieneModEcoEnMes = true;
+            categoriasConDatosPrelim.add('Mano de Obra Directa');
+          }
+
           if (mesPrev && mes === mesPrev && !esAjusteNorm) {
             catAnterior[r.categoria] += r.totalUsd;
           }
@@ -1405,11 +1763,30 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
           sMes.totalConAjusteUsd += r.totalUsd;
           addProyectoMonto(
             r.cuentaAux,
-            clasifsNoExt.length === 1 ? clasifsNoExt[0] : 'Interno',
+            clasifReg,
             mes,
             r.categoria,
             esAjusteNorm,
             r.totalUsd
+          );
+        }
+
+        // Si ECO no tiene datos de MOD para un mes y módulo de Internos, marcar "Pendiente de carga" (sin estimar)
+        if (
+          esMesConsultado &&
+          mes >= 7 &&
+          !tieneModEcoEnMes &&
+          params.clasificacion !== 'todas' &&
+          params.clasificacion !== 'externos'
+        ) {
+          const mesInfo = MESES_SIGMA.find((x) => x.num === mes);
+          const sMes = serieMap.get(mes);
+          if (sMes) {
+            sMes.categoriasPendientes = [...(sMes.categoriasPendientes || []), 'Mano de Obra Directa'];
+          }
+          categoriasPendientes.add('Mano de Obra Directa');
+          advertencias.push(
+            `Mano de Obra Directa (${mesInfo?.nombre || mes} ${params.anio}): Pendiente de carga (sin datos en ECO).`
           );
         }
       }
@@ -1524,8 +1901,13 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
       totalMesUsd: round2(s.totalMesUsd),
       ajusteUsd: round2(s.ajusteUsd),
       totalConAjusteUsd: round2(s.totalConAjusteUsd),
+      reclasificacionNic16Usd:
+        s.reclasificacionNic16Usd !== undefined ? round2(s.reclasificacionNic16Usd) : undefined,
     };
   });
+
+  const recNorm = round2(reclasificacionNic16NormalUsd);
+  const recAj = round2(reclasificacionNic16AjusteUsd);
 
   return {
     anio: params.anio,
@@ -1548,6 +1930,9 @@ export async function getCostos(params: ParametrosCostos): Promise<ResultadoCost
     porProyecto,
     serieMensual,
     comparacionesSec2,
+    reclasificacionNic16Usd: round2(recNorm + recAj),
+    reclasificacionNic16NormalUsd: recNorm,
+    reclasificacionNic16AjusteUsd: recAj,
   };
 }
 
@@ -1617,16 +2002,34 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
   }
 
   const registros: ExploradorRegistroFuente[] = [];
+  const usaNic16Explorador =
+    filtros.clasificacion === 'internos-capex' || filtros.clasificacion === 'opex-flota';
+  const reclasifMapExplorador = usaNic16Explorador
+    ? await cargarReclasifNic16Anio(filtros.anio)
+    : null;
 
   // 1. Ítems cerrados desde Supabase (`sigma_oficial_items`)
   if (mesesCerrados.length > 0 && !resumenOrigen.requiereSesionSupabase) {
     const cuentaUnica = proyectosEfectivos.length === 1 ? proyectosEfectivos[0] : undefined;
-    const rows = await cargarItemsOficial(filtros.anio, mesesCerrados, clasifs, categoria, cuentaUnica);
+    const clasifsCerrados =
+      filtros.clasificacion === 'internos-capex'
+        ? ['Interno', 'Mantto Flota (OPEX)']
+        : clasifs;
+    const rows = await cargarItemsOficial(filtros.anio, mesesCerrados, clasifsCerrados, categoria, cuentaUnica);
     for (const r of rows) {
       const cta = r.cuenta_aux || 'Sin cuenta';
       if (proyectosSet && !proyectosSet.has(cta)) continue;
       const esAjNorm = r.tipo_linea === 'Ajuste' || r.categoria === 'Ajuste (Normalización)';
       if (!incluirAjustes && esAjNorm) continue;
+
+      const ctaUpper = cta.trim().toUpperCase();
+      const esReclasif = Boolean(reclasifMapExplorador?.get(r.mes)?.has(ctaUpper));
+      if (filtros.clasificacion === 'internos-capex' && r.clasificacion === 'Mantto Flota (OPEX)' && !esReclasif) {
+        continue;
+      }
+      const esEntradaNic16Capex =
+        filtros.clasificacion === 'internos-capex' && r.clasificacion === 'Mantto Flota (OPEX)' && esReclasif;
+      const descTxt = (r.descripcion || r.motivo || r.voz_gasto || r.equipo || 'Registro oficial').trim();
 
       registros.push({
         id: `OF-${r.id}`,
@@ -1637,26 +2040,52 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
         cuentaAux: cta,
         proyectoNombre: getNombreProyecto(cta, r.cuenta_descripcion),
         categoria,
-        vozGasto:
-          r.tipo_linea === 'Ajuste de conciliación'
-            ? 'Ajuste de conciliación (D16)'
-            : esAjNorm
-            ? 'Normalización (Ajuste D13)'
-            : (r.voz_gasto || categoria).trim(),
+        vozGasto: esEntradaNic16Capex
+          ? 'Reclasificación NIC 16 (Flota → CAPEX)'
+          : r.tipo_linea === 'Ajuste de conciliación'
+          ? 'Ajuste de conciliación (D16)'
+          : esAjNorm
+          ? 'Normalización (Ajuste D13)'
+          : (r.voz_gasto || categoria).trim(),
         codigo: r.codigo,
-        descripcion:
-          (r.descripcion || r.motivo || r.voz_gasto || r.equipo || 'Registro oficial').trim(),
+        descripcion: esEntradaNic16Capex ? `Reclasificación NIC 16: ${descTxt}` : descTxt,
         unidad: r.unidad,
         cantidad: r.cantidad,
         precioUnitarioUsd: r.precio_final ?? r.precio_usd,
         totalUsd: r.total_usd,
         tipoLinea: esAjNorm ? 'Ajuste' : r.tipo_linea,
-        origen: r.origen,
+        origen: esEntradaNic16Capex ? 'Reclasificación NIC 16' : r.origen,
         motivo: r.motivo,
         semana: r.semana,
         equipo: r.equipo,
         tipoEquipo: r.tipo_equipo,
       });
+
+      if (filtros.clasificacion === 'opex-flota' && r.clasificacion === 'Mantto Flota (OPEX)' && esReclasif) {
+        registros.push({
+          id: `NIC16-OUT-OF-${r.id}`,
+          fecha: r.fecha,
+          mes: r.mes,
+          documento: r.vale || r.pedido || (r.semana ? `SEM-${r.semana}` : 'NIC-16'),
+          pedido: r.pedido,
+          cuentaAux: cta,
+          proyectoNombre: getNombreProyecto(cta, r.cuenta_descripcion),
+          categoria,
+          vozGasto: 'Reclasificación NIC 16 (Flota → CAPEX)',
+          codigo: r.codigo,
+          descripcion: `Traslado NIC 16 a CAPEX: ${descTxt}`,
+          unidad: r.unidad,
+          cantidad: r.cantidad !== null ? -Math.abs(r.cantidad) : null,
+          precioUnitarioUsd: r.precio_final ?? r.precio_usd,
+          totalUsd: -r.total_usd,
+          tipoLinea: esAjNorm ? 'Ajuste' : r.tipo_linea,
+          origen: 'Reclasificación NIC 16',
+          motivo: 'Traslado a CAPEX (Activos Productivos)',
+          semana: r.semana,
+          equipo: r.equipo,
+          tipoEquipo: r.tipo_equipo,
+        });
+      }
     }
   }
 
@@ -1665,13 +2094,14 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
     const conSesion = await tieneSesionSupabase();
     let cargadosDesdePrelimDrive = false;
 
-    if (conSesion && CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(categoria)) {
+    const incluyeExternosExplorador = !clasifs || clasifs.includes('Externo');
+    if (conSesion && incluyeExternosExplorador && CATEGORIAS_DESDE_PRELIMINAR_DRIVE.has(categoria)) {
       if (categoria === 'Mano de Obra Directa') {
         const modRows = await cargarPreliminarModAnio(filtros.anio);
         const filtrados = modRows.filter(
           (r) =>
             mesesPrelim.includes(r.mes) &&
-            (!clasifs || clasifs.includes(r.clasificacion)) &&
+            r.clasificacion === 'Externo' &&
             (!proyectosSet || proyectosSet.has(r.cuenta_aux))
         );
         if (filtrados.length > 0) {
@@ -1708,7 +2138,7 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
           (r) =>
             r.categoria === categoria &&
             mesesPrelim.includes(r.mes) &&
-            (!clasifs || clasifs.includes(r.clasificacion)) &&
+            r.clasificacion === 'Externo' &&
             (!proyectosSet || proyectosSet.has(r.cuenta_aux))
         );
         if (filtrados.length > 0) {
@@ -1793,22 +2223,62 @@ export async function getDetalleExplorador(query: ExploradorQuery): Promise<Expl
       }
     }
 
-    if (!cargadosDesdePrelimDrive && filtros.anio === 2026) {
-      const clasifsSinExt = (clasifs ?? ['Externo', ...CLASIFS_NO_EXTERNO]).filter((c) => c !== 'Externo');
+    const necesitaPrelimNoExt =
+      filtros.anio === 2026 && (!cargadosDesdePrelimDrive || clasifs === null);
+    if (necesitaPrelimNoExt) {
+      const clasifsSinExt =
+        filtros.clasificacion === 'internos-capex'
+          ? ['Interno', 'Mantto Flota (OPEX)']
+          : (clasifs ?? ['Externo', ...CLASIFS_NO_EXTERNO]).filter((c) => c !== 'Externo');
       const prelimPorMes = await Promise.all(
         mesesPrelim.map((m) =>
-          mesesD31.has(m)
+          cargadosDesdePrelimDrive || mesesD31.has(m)
             ? clasifsSinExt.length > 0
               ? obtenerRegistrosPreliminaresMes(m, clasifsSinExt, proyectosSet)
               : Promise.resolve([] as ExploradorRegistroFuente[])
-            : obtenerRegistrosPreliminaresMes(m, clasifs, proyectosSet)
+            : obtenerRegistrosPreliminaresMes(
+                m,
+                filtros.clasificacion === 'internos-capex' ? ['Interno', 'Mantto Flota (OPEX)'] : clasifs,
+                proyectosSet
+              )
         )
       );
       for (const lista of prelimPorMes) {
         for (const r of lista) {
           if (r.categoria !== categoria) continue;
           if (!incluirAjustes && r.tipoLinea === 'Ajuste') continue;
+
+          const ctaUpper = String(r.cuentaAux || '').trim().toUpperCase();
+          const esReclasif = Boolean(reclasifMapExplorador?.get(r.mes)?.has(ctaUpper));
+          const clasifReg = r.clasificacion || '';
+
+          if (filtros.clasificacion === 'internos-capex') {
+            if (clasifReg === 'Mantto Flota (OPEX)') {
+              if (!esReclasif) continue;
+              registros.push({
+                ...r,
+                vozGasto: 'Reclasificación NIC 16 (Flota → CAPEX)',
+                descripcion: `Reclasificación NIC 16: ${r.descripcion}`,
+                origen: 'Reclasificación NIC 16',
+              });
+              continue;
+            }
+          }
+
           registros.push(r);
+
+          if (filtros.clasificacion === 'opex-flota' && clasifReg === 'Mantto Flota (OPEX)' && esReclasif) {
+            registros.push({
+              ...r,
+              id: `NIC16-OUT-PRE-${r.id}`,
+              vozGasto: 'Reclasificación NIC 16 (Flota → CAPEX)',
+              descripcion: `Traslado NIC 16 a CAPEX: ${r.descripcion}`,
+              cantidad: r.cantidad !== null ? -Math.abs(r.cantidad) : null,
+              totalUsd: -r.totalUsd,
+              origen: 'Reclasificación NIC 16',
+              motivo: 'Traslado a CAPEX (Activos Productivos)',
+            });
+          }
         }
       }
     }
