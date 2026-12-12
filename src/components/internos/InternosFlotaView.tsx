@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
   Clock,
   HardHat,
   Layers,
   Lock,
+  Search,
   TrendingDown,
   TrendingUp,
   Truck,
   Wrench,
+  AlertTriangle,
 } from 'lucide-react';
 import { useFiltrosGlobales } from '../../context/FiltrosGlobalesContext';
 import { useExploradorDetalle } from '../../context/ExploradorDetalleContext';
@@ -40,7 +43,17 @@ import {
   esCuentaGrua,
   getCategoriaPrincipalMapa,
 } from './internosUtils';
-import { SvgEvolutivoLineChart } from './InternosSuiteCharts';
+import {
+  SuiteTopHorizontalChart,
+  SvgEvolutivoLineChart,
+} from './InternosSuiteCharts';
+import {
+  MESES_CORTOS_SUITE,
+  MESES_NOMBRES_SUITE,
+  SuiteKpiCard,
+  construirParetoVocesMatrix,
+} from './InternosSuiteShared';
+import TopVocesParetoTable, { ParetoSectionCutoffs } from '../daniela/TopVocesParetoTable';
 
 type FlotaSubTab = 'general' | 'gruas' | 'otros' | 'mod' | 'mat_serv';
 
@@ -66,11 +79,19 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
   const [res2025, setRes2025] = useState<ResultadoCostosCentral | null>(null);
   const [vocesMat, setVocesMat] = useState<ExploradorResultado | null>(null);
   const [vocesServ, setVocesServ] = useState<ExploradorResultado | null>(null);
+  const [detalleTodas, setDetalleTodas] = useState<ExploradorResultado | null>(null);
   const [modFlota, setModFlota] = useState<ModFlotaResultado | null>(null);
   const [capexPer, setCapexPer] = useState<ResultadoCostosCentral | null>(null);
   const [reclasifMap, setReclasifMap] = useState<
     Map<number, Map<string, ReclasifNic16Item>>
   >(new Map());
+  const [matrizBusqueda, setMatrizBusqueda] = useState('');
+  const [matrizSoloMes, setMatrizSoloMes] = useState(false);
+  const [expandedGrupos, setExpandedGrupos] = useState<Set<string>>(new Set());
+  const [paretoCutoffs, setParetoCutoffs] = useState<ParetoSectionCutoffs>({
+    materiales: 90,
+    servicios: 90,
+  });
 
   const mesFin =
     filtros.tipoPeriodo === 'mes'
@@ -134,17 +155,24 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
         agruparPor: 'voz_gasto',
         incluirAjustes: false,
       }),
+      getDetalleExplorador({
+        filtros: pPer,
+        categoria: 'Todas',
+        agruparPor: 'voz_gasto',
+        incluirAjustes: true,
+      }),
       getModFlotaOficial(filtros.anio, mesesConsultados),
       getCostos(filtrosGlobalesAParametros(filtros, { clasificacion: 'internos-capex' })),
       cargarReclasifNic16Anio(filtros.anio),
     ])
-      .then(([rP, rA, r25, vM, vS, mF, cP, rMap]) => {
+      .then(([rP, rA, r25, vM, vS, dT, mF, cP, rMap]) => {
         if (!active) return;
         setResPer(rP);
         setResAnio(rA);
         setRes2025(r25);
         setVocesMat(vM);
         setVocesServ(vS);
+        setDetalleTodas(dT);
         setModFlota(mF);
         setCapexPer(cP);
         setReclasifMap(rMap);
@@ -290,20 +318,140 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
     filtros.mes >= 11;
 
   const serie = resAnio?.serieMensual || [];
-  const maxMes = Math.max(...serie.map((s) => s.totalConAjusteUsd), 1);
+  const mesActual = filtros.tipoPeriodo === 'mes' ? filtros.mes : mesFin;
+  const mesAnt = mesActual > 1 ? mesActual - 1 : null;
+  const currMesNombre = MESES_NOMBRES_SUITE[mesActual - 1] || `Mes ${mesActual}`;
+  const prevMesNombre = mesAnt ? MESES_NOMBRES_SUITE[mesAnt - 1] : null;
+
+  const prevFlotaMes = useMemo(() => {
+    if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
+    const s = serie.find((x) => x.mes === mesAnt);
+    return s ? Math.round(s.totalConAjusteUsd * 100) / 100 : null;
+  }, [filtros.tipoPeriodo, mesAnt, serie]);
+
+  const flotaPctVsPrev = calcVariacionPct(flotaNeto, prevFlotaMes);
+
+  const flotaAnioNeto = Math.round((resAnio?.totalGeneralUsd || 0) * 100) / 100;
+  const reclasifAnioUsd = Math.round((resAnio?.reclasificacionNic16Usd || 0) * 100) / 100;
+  const flotaAnioBruto = Math.round((flotaAnioNeto + reclasifAnioUsd) * 100) / 100;
+
+  // Serie Grúas vs Otros Equipos mes a mes
+  const serieGruasVsOtros = useMemo(() => {
+    const map = new Map<number, { gruas: number; otros: number }>();
+    for (let m = 1; m <= mesFin; m++) map.set(m, { gruas: 0, otros: 0 });
+    for (const eq of equipos) {
+      for (let m = 1; m <= mesFin; m++) {
+        const val = eq.porMes[m] || 0;
+        const entry = map.get(m)!;
+        if (eq.esGrua) entry.gruas += val;
+        else entry.otros += val;
+      }
+    }
+    return Array.from({ length: mesFin }, (_, i) => {
+      const m = i + 1;
+      const e = map.get(m)!;
+      return {
+        mes: m,
+        mesCorto: MESES_CORTOS_SUITE[i] || `M${m}`,
+        gruas: Math.round(e.gruas * 100) / 100,
+        otros: Math.round(e.otros * 100) / 100,
+      };
+    });
+  }, [equipos, mesFin]);
+
+  // Matriz mensual por los 6 grupos plantilla + equipos hijos + reclasificación NIC 16
+  const porGrupoMensual = useMemo(() => {
+    const map = new Map<
+      GrupoEquipoPlantilla,
+      {
+        grupo: GrupoEquipoPlantilla;
+        equipos: typeof equipos;
+        porMes: Record<number, number>;
+        montoMes: number;
+        montoAnt: number;
+        totalAnio: number;
+        reclasifPeriodoUsd: number;
+      }
+    >();
+    GRUPOS_EQUIPO_PLANTILLA.forEach((g) =>
+      map.set(g, {
+        grupo: g,
+        equipos: [],
+        porMes: {},
+        montoMes: 0,
+        montoAnt: 0,
+        totalAnio: 0,
+        reclasifPeriodoUsd: 0,
+      })
+    );
+    for (const eq of equipos) {
+      const entry = map.get(eq.grupo)!;
+      entry.equipos.push(eq);
+      entry.montoMes += eq.montoMes;
+      entry.montoAnt += eq.montoAnt || 0;
+      entry.totalAnio += eq.totalAnio;
+      for (let m = 1; m <= mesFin; m++) {
+        entry.porMes[m] = (entry.porMes[m] || 0) + (eq.porMes[m] || 0);
+      }
+    }
+    for (const rec of equiposReclasifPeriodo) {
+      const g = clasificarTipoEquipoPlantilla(null, rec.nombre, rec.cuentaAux);
+      const entry = map.get(g);
+      if (entry) entry.reclasifPeriodoUsd += rec.montoUsd;
+    }
+    return GRUPOS_EQUIPO_PLANTILLA.map((g) => map.get(g)!).sort(
+      (a, b) => b.montoMes - a.montoMes || b.totalAnio - a.totalAnio
+    );
+  }, [equipos, mesFin, equiposReclasifPeriodo]);
+
+  const grupoMayorVar = useMemo(() => {
+    return [...porGrupoMensual]
+      .filter((g) => g.montoMes > 0 || g.montoAnt > 0)
+      .sort((a, b) => Math.abs(b.montoMes - b.montoAnt) - Math.abs(a.montoMes - a.montoAnt))[0] || null;
+  }, [porGrupoMensual]);
+
+  const reclasifTotalPorMes = useMemo(() => {
+    const out: Record<number, number> = {};
+    for (const s of serie) {
+      out[s.mes] = s.reclasificacionNic16Usd || 0;
+    }
+    return out;
+  }, [serie]);
+
+  // Matriz Pareto Top Voces de Gasto por los 6 grupos de equipo
+  const paretoFlota = useMemo(() => {
+    const regs = detalleTodas?.registrosFuentePlanos || [];
+    return construirParetoVocesMatrix({
+      registros: regs,
+      titulo: 'TOP VOCES DE GASTO | MANTTO. ACTIVOS PRODUCTIVOS (OPEX)',
+      subtitulo: `Top categorías de equipo + Otros · Cuadre oficial D33/D34 (${resPer?.periodoLabel || ''})`,
+      mesKey: String(mesActual),
+      mesNombre: resPer?.periodoLabel || currMesNombre,
+      ano: filtros.anio,
+      maxCols: 6,
+      columnResolver: (r) => {
+        const g = clasificarTipoEquipoPlantilla(r.tipoEquipo, r.proyectoNombre, r.cuentaAux);
+        return {
+          key: g,
+          label: g.toUpperCase(),
+          fullLabel: g,
+        };
+      },
+    });
+  }, [detalleTodas, resPer?.periodoLabel, mesActual, currMesNombre, filtros.anio]);
 
   return (
     <div className="space-y-5">
-      {/* Encabezado */}
+      {/* Encabezado estilo Suite Anterior */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#0f2952] text-white flex items-center justify-center">
             <Truck className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-extrabold text-[#020C54]">
-                Mantenimiento de Flota · OPEX
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-[#020C54]">
+                MANTTO ACTIVOS PRODUCTIVOS (OPEX) · {resPer?.periodoLabel || filtros.anio}
               </h2>
               {resPer && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
@@ -319,28 +467,33 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
                   </span>
                 </span>
               )}
+              {reclasifNic16 > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-50 text-cyan-800 border border-cyan-200 font-mono">
+                  −{formatUSDVE(reclasifNic16, false)} CAPEX ({equiposReclasifPeriodo.length} eq.)
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500">
-              Incluye MOD de equipos móviles (D24) · Doble clic en cualquier total abre el Explorador de Detalle
+              Desglose por categoría de flota · Descuento automático NIC 16 + MOD ECO · Doble clic abre Explorador
             </p>
           </div>
         </div>
 
-        {/* Sub-pestañas §8 */}
+        {/* Sub-pestañas */}
         <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
           {[
-            { id: 'general' as const, label: 'Evolución y Top 10' },
-            { id: 'gruas' as const, label: 'Grúas' },
+            { id: 'general' as const, label: 'General' },
+            { id: 'gruas' as const, label: `Control Grúas (${gruas.length})` },
             { id: 'otros' as const, label: 'Otros equipos' },
-            { id: 'mod' as const, label: 'Mano de obra (MOD)' },
-            { id: 'mat_serv' as const, label: 'Materiales y servicios' },
+            { id: 'mod' as const, label: 'MOD' },
+            { id: 'mat_serv' as const, label: 'Mat. y Serv.' },
           ].map((t) => (
             <button
               key={t.id}
               onClick={() => setSubTab(t.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 subTab === t.id
-                  ? 'bg-[#020C54] text-white shadow-xs'
+                  ? 'bg-[#0f2952] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -365,198 +518,508 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
         </div>
       )}
 
-      {/* 3 tarjetas resumen */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div
+      {/* 5 KPIs estilo Suite Anterior */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <SuiteKpiCard
+          variant="navy"
+          title={`TOTAL ${resPer?.periodoLabel?.toUpperCase() || 'PERÍODO'}`}
+          mainValue={
+            loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(flotaNeto, showDecimals)
+          }
+          pct={flotaPctVsPrev}
+          prevText={prevFlotaMes !== null && prevMesNombre ? `vs ${prevMesNombre} (${formatUSDVE(prevFlotaMes, false)})` : null}
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
               categoria: 'Todas',
               clasificacionOverride: 'opex-flota',
               tituloOrigen: `Mantto. Flota · ${resPer?.periodoLabel || ''}`,
-              montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              montoOrigenEsperado: flotaNeto,
               incluirAjustes: true,
             })
           }
-          className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
-        >
-          <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Total Flota Neto ({resPer?.periodoLabel || 'Período'})
-          </span>
-          <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading
+        />
+
+        <SuiteKpiCard
+          variant="navy"
+          title={`TOTAL ACUMULADO ${filtros.anio}`}
+          mainValue={loading ? '...' : formatUSDVE(flotaAnioNeto, showDecimals)}
+          subtitle={`Ene – ${MESES_NOMBRES_SUITE[mesFin - 1] || ''} ${filtros.anio}`}
+        />
+
+        <SuiteKpiCard
+          variant="navy"
+          title={`MAYOR VARIACIÓN ${currMesNombre.toUpperCase()}`}
+          mainValue={loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : grupoMayorVar?.grupo || '—'}
+          pct={
+            grupoMayorVar
+              ? calcVariacionPct(grupoMayorVar.montoMes, grupoMayorVar.montoAnt)
+              : null
+          }
+          prevText={
+            grupoMayorVar && prevMesNombre
+              ? `${formatUSDVE(grupoMayorVar.montoMes, false)} vs ${prevMesNombre}`
+              : null
+          }
+        />
+
+        <SuiteKpiCard
+          variant="navy"
+          title="HH MANTTO ACTIVOS (OPEX)"
+          mainValue={
+            loading
               ? '...'
-              : sinDatosPeriodo
-              ? PENDIENTE_DE_CARGA
-              : formatUSDVE(flotaNeto, showDecimals)}
+              : modFlota?.disponible
+              ? `${formatNumeroVE(modFlota.totalHoras, 0)} Hrs`
+              : PENDIENTE_DE_CARGA
+          }
+          subtitle={
+            modFlota?.disponible
+              ? `${formatNumeroVE(modFlota.totalTrabajadores, 0)} trabajadores máx.`
+              : 'Sin registros ECO'
+          }
+        />
+
+        <SuiteKpiCard
+          variant="navy"
+          title="COSTO TOTAL MOD"
+          mainValue={
+            loading
+              ? '...'
+              : modFlota?.disponible
+              ? formatUSDVE(modFlota.totalCostoUsd, showDecimals)
+              : PENDIENTE_DE_CARGA
+          }
+          subtitle={modFlota?.disponible ? 'Mano de obra directa oficial' : 'Sin estimar'}
+          onDoubleClick={() =>
+            modFlota?.disponible &&
+            abrirExplorador({
+              categoria: 'Mano de Obra Directa',
+              clasificacionOverride: 'opex-flota',
+              tituloOrigen: `MOD Flota · ${resPer?.periodoLabel || ''}`,
+              montoOrigenEsperado: modFlota.totalCostoUsd,
+              incluirAjustes: true,
+            })
+          }
+        />
+      </div>
+
+      {/* Strip de Conciliación NIC 16 estilo Suite Anterior */}
+      {!loading && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+                CONCILIACIÓN {resPer?.periodoLabel?.toUpperCase() || filtros.anio}: SIN RECLASIFICACIÓN VS. CON RECLASIFICACIÓN CAPEX
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Gasto real total de flota antes de mover equipos mayores a CAPEX (NIC 16)
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-[10px] font-bold text-slate-400 uppercase">REAL (SIN RECLASIF.)</div>
+                <div className="font-mono font-black text-slate-900">
+                  {formatUSDVE(flotaBruto, showDecimals)}{' '}
+                  <span className="text-[10px] font-normal text-slate-400">
+                    Acum: {formatUSDVE(flotaAnioBruto, false)}
+                  </span>
+                </div>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-cyan-50 border border-cyan-200">
+                <div className="text-[10px] font-bold text-cyan-800 uppercase">
+                  (−) RECLASIF. A CAPEX ({equiposReclasifPeriodo.length} eq.)
+                </div>
+                <div className="font-mono font-black text-cyan-900">
+                  −{formatUSDVE(reclasifNic16, showDecimals)}{' '}
+                  <span className="text-[10px] font-normal text-cyan-700">
+                    Acum: {formatUSDVE(reclasifAnioUsd, false)}
+                  </span>
+                </div>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300">
+                <div className="text-[10px] font-bold text-slate-600 uppercase">(=) OPEX NETO (CON RECLASIF.)</div>
+                <div className="font-mono font-black text-[#0f2952]">
+                  {formatUSDVE(flotaNeto, showDecimals)}{' '}
+                  <span className="text-[10px] font-normal text-slate-500">
+                    Acum: {formatUSDVE(flotaAnioNeto, false)}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
-          {reclasifNic16 > 0 && !loading && (
-            <div className="text-[11px] text-slate-500 mt-1 font-mono">
-              Bruto {formatUSDVE(flotaBruto, showDecimals)} − NIC 16 {formatUSDVE(reclasifNic16, showDecimals)}
+          {equiposReclasifPeriodo.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
+              {equiposReclasifPeriodo.map((eq) => (
+                <span
+                  key={`${eq.mes}-${eq.cuentaAux}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-50/70 border border-cyan-200 text-[11px] font-mono text-slate-700"
+                  title={eq.nombre}
+                >
+                  <span className="font-bold text-cyan-900">{eq.cuentaAux}</span>
+                  <span>({formatUSDVE(eq.montoUsd, showDecimals)})</span>
+                </span>
+              ))}
             </div>
           )}
         </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#156082] p-5 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Total Acumulado {filtros.anio}
-          </span>
-          <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading ? '...' : formatUSDVE(resAnio?.totalGeneralUsd || 0, showDecimals)}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-sky-500 p-5 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Equipo con Mayor Variación
-          </span>
-          <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading
-              ? '...'
-              : sinDatosPeriodo
-              ? PENDIENTE_DE_CARGA
-              : formatUSDVE(equipoMayorVar?.montoMes || 0, showDecimals)}
-          </div>
-          <div className="text-[11px] text-slate-600 font-semibold mt-1 truncate">
-            {equipoMayorVar
-              ? `${equipoMayorVar.cuentaAux} · ${equipoMayorVar.nombre}`
-              : 'Sin datos'}
-          </div>
-        </div>
-      </div>
-
-      {/* Conciliación NIC 16 en Flota (Flota bruto - Reclasificación = Flota neto) */}
-      {reclasifNic16 > 0 && !loading && (
-        <div className="bg-cyan-50/50 border border-cyan-200 rounded-2xl p-4 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-extrabold text-cyan-950 uppercase tracking-wide">
-              Conciliación NIC 16 · Flota → CAPEX ({equiposReclasifPeriodo.length} equipo-meses)
-            </span>
-            <div className="flex flex-wrap items-center gap-3 font-mono font-bold text-slate-800">
-              <span>Flota bruto: {formatUSDVE(flotaBruto, showDecimals)}</span>
-              <span className="text-amber-800">− NIC 16: {formatUSDVE(reclasifNic16, showDecimals)}</span>
-              <span className="text-[#002060]">= Flota neto: {formatUSDVE(flotaNeto, showDecimals)}</span>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {equiposReclasifPeriodo.map((eq) => (
-              <span
-                key={`${eq.mes}-${eq.cuentaAux}`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-cyan-200 text-[11px] font-mono text-slate-700"
-                title={eq.nombre}
-              >
-                <span className="font-bold text-cyan-900">{eq.cuentaAux}</span>
-                <span>({formatUSDVE(eq.montoUsd, showDecimals)})</span>
-              </span>
-            ))}
-          </div>
-        </div>
       )}
 
-      {/* SUB-VISTA 1: Evolución, 6 Grupos Plantilla y Top 10 */}
+      {/* SUB-VISTA 1: 3 Gráficas + Matriz Mensual + Top Voces Pareto */}
       {subTab === 'general' && (
         <div className="space-y-5">
-          {/* Evolutivo mensual (Curva SVG Suite Anterior) */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-              Evolutivo Mensual Equipos Móviles ({filtros.anio})
-            </h3>
-            <SvgEvolutivoLineChart
-              labels={serie.map((s) => s.mesCorto)}
-              showDecimals={showDecimals}
-              height={190}
-              series={[
-                {
-                  key: 'flotaNeto',
-                  label: 'Mantto. Flota neto (OPEX)',
-                  color: '#156082',
-                  values: serie.map((s) => s.totalConAjusteUsd),
-                },
-              ]}
-            />
-          </div>
+          {/* 3 columnas: Evolutivo Móviles | Grúas vs Otros | Top 10 Equipos */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                  EVOLUTIVO EQUIPOS MÓVILES
+                </h3>
+                <span className="text-[11px] text-slate-400">OPEX Mensual (USD)</span>
+              </div>
+              <SvgEvolutivoLineChart
+                labels={serie.map((s) => s.mesCorto)}
+                showDecimals={showDecimals}
+                height={185}
+                showPointValues
+                areaGradientColor="#156082"
+                activeIndex={mesFin - 1}
+                series={[
+                  {
+                    key: 'flotaNeto',
+                    label: 'Mantto. Flota neto (OPEX)',
+                    color: '#156082',
+                    values: serie.map((s) => s.totalConAjusteUsd),
+                  },
+                ]}
+              />
+            </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Tabla por los 6 grupos exactos de la plantilla */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-              <div className="p-4 border-b border-slate-100">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Resumen por Tipo de Equipo (Grupos de Plantilla)
+            <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                  EVOLUTIVO: GRÚAS VS OTROS EQUIPOS
                 </h3>
               </div>
+              <SvgEvolutivoLineChart
+                labels={serieGruasVsOtros.map((s) => s.mesCorto)}
+                showDecimals={showDecimals}
+                height={185}
+                activeIndex={mesFin - 1}
+                series={[
+                  {
+                    key: 'gruas',
+                    label: 'GRÚAS',
+                    color: '#0f2952',
+                    values: serieGruasVsOtros.map((s) => s.gruas),
+                  },
+                  {
+                    key: 'otros',
+                    label: 'OTROS EQUIPOS',
+                    color: '#dc2626',
+                    values: serieGruasVsOtros.map((s) => s.otros),
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="lg:col-span-4">
+              <SuiteTopHorizontalChart
+                items={equipos.map((e) => ({
+                  cuentaAux: e.cuentaAux,
+                  nombre: e.nombre,
+                  currUsd: e.montoMes,
+                  diff: e.diff,
+                  pct: e.varPct,
+                }))}
+                titleGasto="TOP 10 EQUIPOS MAYOR GASTO"
+                titleVariacion="TOP 10 MAYOR VARIACIÓN"
+                allowToggle
+                limit={10}
+                barStyle="compact"
+                showDecimals={showDecimals}
+                onItemDoubleClick={(it) =>
+                  !sinDatosPeriodo &&
+                  abrirExplorador({
+                    categoria: 'Todas',
+                    clasificacionOverride: 'opex-flota',
+                    tituloOrigen: `${it.cuentaAux} · ${it.nombre}`,
+                    montoOrigenEsperado: it.currUsd,
+                    filtroProyectoCuenta: it.cuentaAux,
+                    incluirAjustes: true,
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          {/* Matriz Mensual de Mantto. Activos Productivos (OPEX) */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Matriz Mensual de Mantto. Activos Productivos (OPEX)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Haz clic en cualquier categoría para expandir sus equipos · Doble clic en un equipo abre el Explorador
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={matrizBusqueda}
+                    onChange={(e) => setMatrizBusqueda(e.target.value)}
+                    placeholder="Buscar categoría o equipo..."
+                    className="pl-7 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f2952] w-48"
+                  />
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setMatrizSoloMes(false)}
+                    className={`px-2.5 py-1 rounded-md font-bold cursor-pointer ${
+                      !matrizSoloMes ? 'bg-[#0f2952] text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    Todas del año
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMatrizSoloMes(true)}
+                    className={`px-2.5 py-1 rounded-md font-bold cursor-pointer ${
+                      matrizSoloMes ? 'bg-[#0f2952] text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    Solo con gasto en {currMesNombre}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-[520px]">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-[#002060] text-white text-[11px] uppercase">
+                <thead className="sticky top-0 z-10 bg-[#0f2952] text-white text-[11px] uppercase">
                   <tr>
-                    <th className="py-2.5 px-3">Tipo de Equipo</th>
-                    <th className="py-2.5 px-3 text-right">Ajuste 2025</th>
-                    <th className="py-2.5 px-3 text-right">Período</th>
-                    <th className="py-2.5 px-3 text-right">Total {filtros.anio}</th>
+                    <th className="py-2.5 px-3 min-w-[240px]">DESCRIPCIÓN (CATEGORÍA)</th>
+                    {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => (
+                      <th
+                        key={m}
+                        className={`py-2.5 px-2.5 text-right whitespace-nowrap ${
+                          m === mesActual ? 'bg-cyan-700 text-white' : ''
+                        }`}
+                      >
+                        {MESES_CORTOS_SUITE[m - 1]}
+                      </th>
+                    ))}
+                    <th className="py-2.5 px-3 text-right bg-[#091b38] whitespace-nowrap">
+                      TOTAL {filtros.anio}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {porGrupoPlantilla.map((g) => (
-                    <tr key={g.grupo} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-3 font-semibold text-slate-800">
-                        {g.grupo}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                        {formatUSDVE(g.ajuste2025, false)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums">
-                        {sinDatosPeriodo
-                          ? PENDIENTE_DE_CARGA
-                          : formatUSDVE(g.montoMes, false)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums bg-slate-50">
-                        {formatUSDVE(g.totalAnio, false)}
+                  {porGrupoMensual
+                    .filter((g) => {
+                      const q = matrizBusqueda.trim().toLowerCase();
+                      const matchGrupo =
+                        !q ||
+                        g.grupo.toLowerCase().includes(q) ||
+                        g.equipos.some(
+                          (e) =>
+                            e.cuentaAux.toLowerCase().includes(q) ||
+                            e.nombre.toLowerCase().includes(q)
+                        );
+                      if (!matchGrupo) return false;
+                      if (matrizSoloMes && Math.abs(g.montoMes) < 0.01) return false;
+                      return true;
+                    })
+                    .map((g) => {
+                      const isExpanded =
+                        expandedGrupos.has(g.grupo) ||
+                        matrizBusqueda.trim().length >= 2;
+                      const toggleGrupo = () => {
+                        setExpandedGrupos((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(g.grupo)) next.delete(g.grupo);
+                          else next.add(g.grupo);
+                          return next;
+                        });
+                      };
+                      const q = matrizBusqueda.trim().toLowerCase();
+                      const hijos = g.equipos.filter((e) => {
+                        if (matrizSoloMes && Math.abs(e.montoMes) < 0.01) return false;
+                        if (!q || g.grupo.toLowerCase().includes(q)) return true;
+                        return (
+                          e.cuentaAux.toLowerCase().includes(q) ||
+                          e.nombre.toLowerCase().includes(q)
+                        );
+                      });
+                      return (
+                        <React.Fragment key={g.grupo}>
+                          <tr
+                            onClick={toggleGrupo}
+                            className="hover:bg-slate-50/90 cursor-pointer font-semibold"
+                          >
+                            <td className="py-2.5 px-3 text-slate-900">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5">
+                                  {isExpanded ? (
+                                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  )}
+                                  <span>{g.grupo}</span>
+                                  <span className="text-[10px] font-normal text-slate-400">
+                                    ({g.equipos.length})
+                                  </span>
+                                </span>
+                                {g.reclasifPeriodoUsd > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-cyan-50 border border-cyan-200 text-cyan-800 font-mono text-[10px] font-bold shrink-0">
+                                    −CAPEX {formatUSDVE(g.reclasifPeriodoUsd, false)}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => {
+                              const val = g.porMes[m] || 0;
+                              return (
+                                <td
+                                  key={m}
+                                  className={`py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                                    m === mesActual ? 'bg-cyan-50/40 font-bold text-slate-900' : 'text-slate-700'
+                                  }`}
+                                >
+                                  {Math.abs(val) >= 0.01
+                                    ? formatUSDVE(val, showDecimals)
+                                    : ''}
+                                </td>
+                              );
+                            })}
+                            <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums bg-slate-50 text-[#0f2952] whitespace-nowrap">
+                              {formatUSDVE(g.totalAnio, showDecimals)}
+                            </td>
+                          </tr>
+                          {isExpanded &&
+                            hijos.map((eq) => (
+                              <tr
+                                key={eq.cuentaAux}
+                                onDoubleClick={(ev) => {
+                                  ev.stopPropagation();
+                                  if (sinDatosPeriodo) return;
+                                  abrirExplorador({
+                                    categoria: 'Todas',
+                                    clasificacionOverride: 'opex-flota',
+                                    tituloOrigen: `${eq.cuentaAux} · ${eq.nombre}`,
+                                    montoOrigenEsperado: eq.montoMes,
+                                    filtroProyectoCuenta: eq.cuentaAux,
+                                    incluirAjustes: true,
+                                  });
+                                }}
+                                title="Doble clic abre Explorador de Detalle"
+                                className="bg-slate-50/50 hover:bg-blue-50/50 cursor-pointer text-[11px]"
+                              >
+                                <td className="py-1.5 pl-8 pr-3 text-slate-700">
+                                  <span className="font-mono font-bold text-blue-800 mr-1.5">
+                                    {eq.cuentaAux}
+                                  </span>
+                                  <span>{eq.nombre}</span>
+                                </td>
+                                {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => {
+                                  const val = eq.porMes[m] || 0;
+                                  return (
+                                    <td
+                                      key={m}
+                                      className={`py-1.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                                        m === mesActual ? 'bg-cyan-50/30 font-semibold text-slate-900' : 'text-slate-500'
+                                      }`}
+                                    >
+                                      {Math.abs(val) >= 0.01
+                                        ? formatUSDVE(val, showDecimals)
+                                        : ''}
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-1.5 px-3 text-right font-mono font-semibold tabular-nums text-slate-800 whitespace-nowrap">
+                                  {formatUSDVE(eq.totalAnio, showDecimals)}
+                                </td>
+                              </tr>
+                            ))}
+                        </React.Fragment>
+                      );
+                    })}
+                </tbody>
+                <tfoot className="bg-[#0f2952] text-white font-bold text-xs">
+                  <tr>
+                    <td className="py-2.5 px-3">TOTAL MANTTO ACTIVOS PRODUCTIVOS (OPEX)</td>
+                    {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => {
+                      const totM = porGrupoMensual.reduce((s, g) => s + (g.porMes[m] || 0), 0);
+                      return (
+                        <td
+                          key={m}
+                          className={`py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                            m === mesActual ? 'bg-cyan-700' : ''
+                          }`}
+                        >
+                          {formatUSDVE(totM, showDecimals)}
+                        </td>
+                      );
+                    })}
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums bg-[#091b38] whitespace-nowrap">
+                      {formatUSDVE(flotaAnioNeto, showDecimals)}
+                    </td>
+                  </tr>
+                  {reclasifAnioUsd > 0 && (
+                    <tr className="bg-slate-100 text-cyan-900 text-[11px] font-semibold">
+                      <td className="py-2 px-3">(−) Equipos reclasificados a CAPEX (descontados)</td>
+                      {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => {
+                        const rVal = reclasifTotalPorMes[m] || 0;
+                        return (
+                          <td key={m} className="py-2 px-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                            {rVal > 0 ? `−${formatUSDVE(rVal, false)}` : '—'}
+                          </td>
+                        );
+                      })}
+                      <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        −{formatUSDVE(reclasifAnioUsd, false)}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
+                  )}
+                </tfoot>
               </table>
             </div>
-
-            {/* Top 10 equipos por costo */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5">
-              <h3 className="text-sm font-bold text-slate-900">
-                Top 10 Equipos con Mayor Gasto
-              </h3>
-              {equipos.slice(0, 10).map((e, idx) => (
-                <div
-                  key={e.cuentaAux}
-                  onDoubleClick={() =>
-                    !sinDatosPeriodo &&
-                    abrirExplorador({
-                      categoria: 'Todas',
-                      clasificacionOverride: 'opex-flota',
-                      tituloOrigen: `${e.cuentaAux} · ${e.nombre}`,
-                      montoOrigenEsperado: e.montoMes,
-                      filtroProyectoCuenta: e.cuentaAux,
-                      incluirAjustes: true,
-                    })
-                  }
-                  className="flex items-center justify-between gap-2 p-2 rounded-xl border border-slate-100 hover:bg-blue-50/40 cursor-pointer text-xs"
-                >
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] text-slate-400 mr-1.5">
-                      #{idx + 1}
-                    </span>
-                    <span className="font-mono font-bold text-blue-700 mr-1.5">
-                      {e.cuentaAux}
-                    </span>
-                    <span className="font-semibold text-slate-800">
-                      {e.nombre}
-                    </span>
-                  </div>
-                  <span className="font-mono font-bold text-slate-900 shrink-0">
-                    {sinDatosPeriodo
-                      ? PENDIENTE_DE_CARGA
-                      : formatUSDVE(e.montoMes, false)}
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
+
+          {/* TOP VOCES DE GASTO | MANTTO. ACTIVOS PRODUCTIVOS (OPEX) */}
+          {paretoFlota && (
+            <TopVocesParetoTable
+              matrix={paretoFlota}
+              cutoffs={paretoCutoffs}
+              onChangeCutoffs={setParetoCutoffs}
+              onClickCuenta={(cuentaKey) => {
+                if (sinDatosPeriodo || cuentaKey === '__OTROS__') return;
+                const grp = porGrupoMensual.find((g) => g.grupo === cuentaKey);
+                abrirExplorador({
+                  categoria: 'Todas',
+                  clasificacionOverride: 'opex-flota',
+                  tituloOrigen: `Flota · ${cuentaKey}`,
+                  montoOrigenEsperado: grp?.montoMes,
+                  incluirAjustes: true,
+                });
+              }}
+              onClickVoz={(voz, _secKey, totalUsd) =>
+                !sinDatosPeriodo &&
+                abrirExplorador({
+                  categoria: 'Todas',
+                  clasificacionOverride: 'opex-flota',
+                  tituloOrigen: `Flota · Voz: ${voz}`,
+                  montoOrigenEsperado: totalUsd,
+                  agruparPor: 'voz_gasto',
+                  incluirAjustes: true,
+                })
+              }
+            />
+          )}
         </div>
       )}
 
