@@ -1,4 +1,4 @@
-import { sipApiFetch } from '../../lib/sipStaticApi';
+import { sipApiFetch, clearSipLiveCache } from '../../lib/sipStaticApi';
 import { getActiveCostosUsername, pullCloudCorrecciones } from '../../services/costosCloudSync';
 import { ServiciosEjecutadosModule } from './ServiciosEjecutadosModule';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -1527,6 +1527,7 @@ export function MasterSipCore({
       });
       const data = await res.json();
       if (data.success) {
+        clearSipLiveCache();
         const salidasCount = data.sync?.salidas_obtenidas ?? data.consumos?.total ?? 0;
         const comprasCount = data.sync?.compras_obtenidas ?? data.compras?.total ?? 0;
         const dur = data.sync?.duracion_segundos ? ` en ${data.sync.duracion_segundos}s` : '';
