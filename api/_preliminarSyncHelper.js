@@ -1170,7 +1170,7 @@ export async function runPreliminarSync({
 
       const sipMesesPendientes = [];
       const globalAlerts = [];
-      const limitMes = Math.min(currentMonth, 11);
+      const limitMes = currentMaxYear > 2026 ? 12 : Math.min(currentMonth, 12);
 
       for (let mes = 7; mes <= Math.max(limitMes, 11); mes++) {
         const sipBatch = sipBatchesByMes.get(mes);

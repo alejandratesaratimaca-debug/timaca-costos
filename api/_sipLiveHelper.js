@@ -305,7 +305,8 @@ export async function syncLiveFromSip({
   proyectosMeta = [],
   requestedBy = 'Vercel En Vivo',
   append = false,
-  parte = null
+  parte = null,
+  directOrigin = ''
 }) {
   const sipUser = String(process.env.SIP_USER || '').trim();
   const sipPass = String(process.env.SIP_PASS || '').replace(/^[\s\u00a0]+|[\s\u00a0]+$/g, '');
@@ -317,7 +318,16 @@ export async function syncLiveFromSip({
     };
   }
 
-  const tunnel = await getActiveTunnel();
+  const explicitOrigin = String(directOrigin || process.env.SIP_DIRECT_URL || '').trim().replace(/\/+$/, '');
+  const tunnel = explicitOrigin
+    ? {
+        online: true,
+        tunnelUrl: explicitOrigin,
+        operatorName: requestedBy || 'SIP Directo',
+        sipOrigin: explicitOrigin,
+        candidates: [{ tunnel_url: explicitOrigin, operator_name: requestedBy || 'SIP Directo', sip_origin: explicitOrigin }]
+      }
+    : await getActiveTunnel();
   if (!tunnel.online) {
     return {
       success: false,
@@ -817,7 +827,7 @@ export async function syncLiveFromSip({
     method: 'POST',
     headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
     body: JSON.stringify(batchPayload),
-    signal: AbortSignal.timeout(append ? 28000 : 15000)
+    signal: AbortSignal.timeout(append ? 45000 : 35000)
   });
 
   if (normalizedCuentasSip.length > 0) {
