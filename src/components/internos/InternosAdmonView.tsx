@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Briefcase, Clock, Lock } from 'lucide-react';
+import { AlertTriangle, Briefcase, Clock, Lock, Search } from 'lucide-react';
 import { useFiltrosGlobales } from '../../context/FiltrosGlobalesContext';
 import { useExploradorDetalle } from '../../context/ExploradorDetalleContext';
 import {
@@ -11,16 +11,26 @@ import {
 } from '../../services/costosCentralService';
 import {
   PENDIENTE_DE_CARGA,
-  formatPorcentajeVE,
+  formatNumeroVE,
   formatUSDVE,
 } from '../../utils/formato';
-import { getCategoriaPrincipalMapa } from './internosUtils';
+import { calcVariacionPct } from './internosUtils';
 import {
   ModFlotaResultado,
   getModEcoPorModulo,
 } from '../../services/internosModFlotaService';
 import { InternosModPanel } from './InternosModPanel';
-import { SvgEvolutivoLineChart } from './InternosSuiteCharts';
+import {
+  SuiteVariacionChart,
+  SvgEvolutivoLineChart,
+} from './InternosSuiteCharts';
+import {
+  MESES_CORTOS_SUITE,
+  MESES_NOMBRES_SUITE,
+  SuiteKpiCard,
+  construirParetoVocesMatrix,
+} from './InternosSuiteShared';
+import TopVocesParetoTable, { ParetoSectionCutoffs } from '../daniela/TopVocesParetoTable';
 
 export const InternosAdmonView: React.FC = () => {
   const { filtros } = useFiltrosGlobales();
@@ -30,8 +40,14 @@ export const InternosAdmonView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [resPer, setResPer] = useState<ResultadoCostosCentral | null>(null);
   const [resAnio, setResAnio] = useState<ResultadoCostosCentral | null>(null);
-  const [voces, setVoces] = useState<ExploradorResultado | null>(null);
+  const [detalleTodas, setDetalleTodas] = useState<ExploradorResultado | null>(null);
   const [modAdmon, setModAdmon] = useState<ModFlotaResultado | null>(null);
+  const [busqueda, setBusqueda] = useState('');
+  const [soloConGastoMes, setSoloConGastoMes] = useState(false);
+  const [paretoCutoffs, setParetoCutoffs] = useState<ParetoSectionCutoffs>({
+    materiales: 90,
+    servicios: 90,
+  });
 
   const mesFin =
     filtros.tipoPeriodo === 'mes'
@@ -74,9 +90,9 @@ export const InternosAdmonView: React.FC = () => {
       }),
       getDetalleExplorador({
         filtros: pPer,
-        categoria: 'Materiales Directos',
+        categoria: 'Todas',
         agruparPor: 'voz_gasto',
-        incluirAjustes: false,
+        incluirAjustes: true,
       }),
       getModEcoPorModulo(filtros.anio, mesesConsultados, 'Admon'),
     ])
@@ -84,7 +100,7 @@ export const InternosAdmonView: React.FC = () => {
         if (!active) return;
         setResPer(rP);
         setResAnio(rA);
-        setVoces(vDet);
+        setDetalleTodas(vDet);
         setModAdmon(mA);
       })
       .catch((err) => {
@@ -105,11 +121,35 @@ export const InternosAdmonView: React.FC = () => {
   }, [filtros, mesFin]);
 
   const cuentas = useMemo(() => {
-    return [...(resPer?.porProyecto || [])].sort(
-      (a, b) => b.totalConAjusteUsd - a.totalConAjusteUsd
-    );
-  }, [resPer]);
+    if (!resAnio && !resPer) return [];
+    const mapPer = new Map(resPer?.porProyecto.map((p) => [p.cuentaAux, p]) || []);
+    const mapAnio = new Map(resAnio?.porProyecto.map((p) => [p.cuentaAux, p]) || []);
+    const keys = new Set<string>([...mapPer.keys(), ...mapAnio.keys()]);
+    const mesActual = filtros.tipoPeriodo === 'mes' ? filtros.mes : mesFin;
+    const mesAnt = mesActual > 1 ? mesActual - 1 : null;
 
+    return Array.from(keys)
+      .map((cta) => {
+        const pPer = mapPer.get(cta);
+        const pAnio = mapAnio.get(cta);
+        const ref = pPer || pAnio!;
+        const montoMes = pPer ? pPer.totalConAjusteUsd : 0;
+        const montoAnt = mesAnt && pAnio ? pAnio.porMes[mesAnt] || 0 : null;
+        return {
+          cuentaAux: cta,
+          nombre: ref.nombreCorto !== cta ? ref.nombreCorto : ref.nombre,
+          montoMes,
+          montoAnt,
+          diff: montoAnt !== null ? montoMes - montoAnt : 0,
+          varPct: calcVariacionPct(montoMes, montoAnt),
+          porMes: pAnio?.porMes || {},
+          totalAnio: pAnio?.totalConAjusteUsd || 0,
+        };
+      })
+      .sort((a, b) => b.montoMes - a.montoMes || b.totalAnio - a.totalAnio);
+  }, [resPer, resAnio, filtros.tipoPeriodo, filtros.mes, mesFin]);
+
+  const showDecimals = Boolean(filtros.mostrarDecimales);
   const sinDatosPeriodo =
     Math.abs(resPer?.totalGeneralUsd || 0) < 0.01 &&
     filtros.anio === 2026 &&
@@ -117,7 +157,57 @@ export const InternosAdmonView: React.FC = () => {
     filtros.mes >= 11;
 
   const serie = resAnio?.serieMensual || [];
-  const maxMes = Math.max(...serie.map((s) => s.totalConAjusteUsd), 1);
+  const mesActual = filtros.tipoPeriodo === 'mes' ? filtros.mes : mesFin;
+  const mesAnt = mesActual > 1 ? mesActual - 1 : null;
+  const currMesNombre = MESES_NOMBRES_SUITE[mesActual - 1] || `Mes ${mesActual}`;
+  const prevMesNombre = mesAnt ? MESES_NOMBRES_SUITE[mesAnt - 1] : null;
+
+  const totalPeriodo = resPer?.totalGeneralUsd || 0;
+  const totalAnio = resAnio?.totalGeneralUsd || 0;
+
+  const prevAdmonMes = useMemo(() => {
+    if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
+    const s = serie.find((x) => x.mes === mesAnt);
+    return s ? Math.round(s.totalConAjusteUsd * 100) / 100 : null;
+  }, [filtros.tipoPeriodo, mesAnt, serie]);
+
+  const admonPctVsPrev = calcVariacionPct(totalPeriodo, prevAdmonMes);
+
+  const cuentasFiltradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return cuentas.filter((c) => {
+      if (soloConGastoMes && Math.abs(c.montoMes) < 0.01) return false;
+      if (!q) return true;
+      return (
+        c.cuentaAux.toLowerCase().includes(q) ||
+        c.nombre.toLowerCase().includes(q)
+      );
+    });
+  }, [cuentas, busqueda, soloConGastoMes]);
+
+  const nombreCuentaMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of cuentas) m.set(c.cuentaAux, c.nombre);
+    return m;
+  }, [cuentas]);
+
+  const paretoAdmon = useMemo(() => {
+    const regs = detalleTodas?.registrosFuentePlanos || [];
+    return construirParetoVocesMatrix({
+      registros: regs,
+      titulo: 'TOP VOCES DE GASTO | GASTOS DE ADMINISTRACIÓN',
+      subtitulo: `Top cuentas administrativas + Otros · Cuadre oficial D33/D34 (${resPer?.periodoLabel || ''})`,
+      mesKey: String(mesActual),
+      mesNombre: resPer?.periodoLabel || currMesNombre,
+      ano: filtros.anio,
+      columnResolver: (r) => ({
+        key: r.cuentaAux,
+        label: r.cuentaAux,
+        sublabel: nombreCuentaMap.get(r.cuentaAux) || r.proyectoNombre,
+        fullLabel: `${r.cuentaAux} · ${nombreCuentaMap.get(r.cuentaAux) || r.proyectoNombre}`,
+      }),
+    });
+  }, [detalleTodas, resPer?.periodoLabel, mesActual, currMesNombre, filtros.anio, nombreCuentaMap]);
 
   return (
     <div className="space-y-5">
@@ -168,138 +258,333 @@ export const InternosAdmonView: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div
+      {/* 5 tarjetas KPI estilo Suite Anterior */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <SuiteKpiCard
+          variant="indigo"
+          title={`TOTAL ${resPer?.periodoLabel?.toUpperCase() || 'PERÍODO'}`}
+          mainValue={
+            loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(totalPeriodo, showDecimals)
+          }
+          pct={admonPctVsPrev}
+          prevText={prevAdmonMes !== null && prevMesNombre ? `vs ${prevMesNombre} (${formatUSDVE(prevAdmonMes, false)})` : null}
           onDoubleClick={() =>
             !sinDatosPeriodo &&
             abrirExplorador({
               categoria: 'Todas',
               clasificacionOverride: 'admon',
               tituloOrigen: `Administración · ${resPer?.periodoLabel || ''}`,
-              montoOrigenEsperado: resPer?.totalGeneralUsd || 0,
+              montoOrigenEsperado: totalPeriodo,
               incluirAjustes: true,
             })
           }
-          className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#002060] p-5 shadow-xs cursor-pointer hover:bg-slate-50/70"
-        >
-          <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Total {resPer?.periodoLabel || 'Período'}
-          </span>
-          <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading
+        />
+
+        <SuiteKpiCard
+          variant="indigo"
+          title={`TOTAL ACUMULADO ${filtros.anio}`}
+          mainValue={loading ? '...' : formatUSDVE(totalAnio, showDecimals)}
+          subtitle={`Ene – ${MESES_NOMBRES_SUITE[mesFin - 1] || ''} ${filtros.anio}`}
+        />
+
+        <SuiteKpiCard
+          variant="indigo"
+          title="CUENTA CON MAYOR GASTO"
+          mainValue={
+            loading
               ? '...'
               : sinDatosPeriodo
               ? PENDIENTE_DE_CARGA
-              : formatUSDVE(resPer?.totalGeneralUsd || 0, false)}
-          </div>
-        </div>
+              : cuentas[0]?.cuentaAux || '—'
+          }
+          subtitle={
+            cuentas[0]
+              ? `${cuentas[0].nombre} (${formatUSDVE(cuentas[0].montoMes, false)})`
+              : 'Sin movimientos'
+          }
+          onDoubleClick={() =>
+            cuentas[0] &&
+            !sinDatosPeriodo &&
+            abrirExplorador({
+              categoria: 'Todas',
+              clasificacionOverride: 'admon',
+              tituloOrigen: `${cuentas[0].cuentaAux} · ${cuentas[0].nombre}`,
+              montoOrigenEsperado: cuentas[0].montoMes,
+              filtroProyectoCuenta: cuentas[0].cuentaAux,
+              incluirAjustes: true,
+            })
+          }
+        />
 
-        <div className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-[#156082] p-5 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Total Acumulado {filtros.anio}
-          </span>
-          <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading ? '...' : formatUSDVE(resAnio?.totalGeneralUsd || 0, false)}
-          </div>
-        </div>
+        <SuiteKpiCard
+          variant="indigo"
+          title="HH ADMINISTRACIÓN"
+          mainValue={
+            loading
+              ? '...'
+              : modAdmon?.disponible
+              ? `${formatNumeroVE(modAdmon.totalHoras, 0)} Hrs`
+              : PENDIENTE_DE_CARGA
+          }
+          subtitle={
+            modAdmon?.disponible
+              ? `${formatNumeroVE(modAdmon.totalTrabajadores, 0)} trabajadores máx.`
+              : 'Sin registros ECO'
+          }
+        />
 
-        <div className="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-amber-500 p-5 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase">
-            Cuentas Activas
-          </span>
-          <div className="font-mono text-2xl font-black text-slate-900 mt-1">
-            {loading ? '...' : cuentas.length}
-          </div>
-        </div>
-      </div>
-
-      {/* Evolución mensual (Curva SVG Suite Anterior) */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-          Evolutivo Mensual {filtros.anio} · Gastos de Administración
-        </h3>
-        <SvgEvolutivoLineChart
-          labels={serie.map((s) => s.mesCorto)}
-          showDecimals={Boolean(filtros.mostrarDecimales)}
-          height={190}
-          series={[
-            {
-              key: 'admon',
-              label: 'Gastos de Administración',
-              color: '#6366f1',
-              values: serie.map((s) => s.totalConAjusteUsd),
-            },
-          ]}
+        <SuiteKpiCard
+          variant="indigo"
+          title="COSTO TOTAL MOD"
+          mainValue={
+            loading
+              ? '...'
+              : modAdmon?.disponible
+              ? formatUSDVE(modAdmon.totalCostoUsd, showDecimals)
+              : PENDIENTE_DE_CARGA
+          }
+          subtitle={modAdmon?.disponible ? 'Mano de obra directa oficial' : 'Sin estimar'}
+          onDoubleClick={() =>
+            modAdmon?.disponible &&
+            abrirExplorador({
+              categoria: 'Mano de Obra Directa',
+              clasificacionOverride: 'admon',
+              tituloOrigen: `MOD Administración · ${resPer?.periodoLabel || ''}`,
+              montoOrigenEsperado: modAdmon.totalCostoUsd,
+              incluirAjustes: true,
+            })
+          }
         />
       </div>
 
-      {/* Cuentas y conceptos */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2.5">
-          <h3 className="text-sm font-bold text-slate-900">
-            Cuentas de Administración
-          </h3>
-          {cuentas.map((c) => (
-            <div
-              key={c.cuentaAux}
-              onDoubleClick={() =>
-                !sinDatosPeriodo &&
-                abrirExplorador({
-                  categoria: 'Todas',
-                  clasificacionOverride: 'admon',
-                  tituloOrigen: `${c.cuentaAux} · Administración`,
-                  montoOrigenEsperado: c.totalConAjusteUsd,
-                  filtroProyectoCuenta: c.cuentaAux,
-                  incluirAjustes: true,
-                })
-              }
-              className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 hover:bg-blue-50/40 cursor-pointer text-xs"
-            >
-              <div className="min-w-0">
-                <span className="font-mono font-bold text-blue-700 mr-2">
-                  {c.cuentaAux}
-                </span>
-                <span className="font-semibold text-slate-800">
-                  {c.nombreCorto !== c.cuentaAux ? c.nombreCorto : c.nombre}
-                </span>
-              </div>
-              <span className="font-mono font-bold text-slate-900 shrink-0">
-                {sinDatosPeriodo
-                  ? PENDIENTE_DE_CARGA
-                  : formatUSDVE(c.totalConAjusteUsd, false)}
-              </span>
-            </div>
-          ))}
+      {/* 2 Gráficas: Evolutivo + Variación por Cuenta */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+              EVOLUTIVO GASTOS DE ADMINISTRACIÓN ({filtros.anio})
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              Ene – {MESES_CORTOS_SUITE[mesFin - 1] || ''}
+            </span>
+          </div>
+          <SvgEvolutivoLineChart
+            labels={serie.map((s) => s.mesCorto)}
+            showDecimals={showDecimals}
+            height={195}
+            showPointValues
+            areaGradientColor="#4f46e5"
+            activeIndex={mesFin - 1}
+            series={[
+              {
+                key: 'admon',
+                label: 'Gastos de Administración',
+                color: '#4f46e5',
+                values: serie.map((s) => s.totalConAjusteUsd),
+              },
+            ]}
+          />
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-2.5">
-          <h3 className="text-sm font-bold text-slate-900">
-            Principales Conceptos (Materiales Directos · Administración)
-          </h3>
-          {(voces?.nodos || []).slice(0, 10).map((n) => (
-            <div
-              key={n.id}
-              onDoubleClick={() =>
-                abrirExplorador({
-                  categoria: 'Materiales Directos',
-                  clasificacionOverride: 'admon',
-                  tituloOrigen: `Administración · ${n.titulo}`,
-                  montoOrigenEsperado: n.totalUsd,
-                  agruparPor: 'voz_gasto',
-                })
-              }
-              className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 hover:bg-blue-50/40 cursor-pointer text-xs"
-            >
-              <span className="font-semibold text-slate-800 truncate">
-                {n.titulo}
-              </span>
-              <span className="font-mono font-bold text-slate-900 shrink-0">
-                {formatUSDVE(n.totalUsd, false)} ({formatPorcentajeVE(n.porcentaje, 1)})
-              </span>
-            </div>
-          ))}
+        <div className="lg:col-span-6">
+          <SuiteVariacionChart
+            title={`Variación por Cuenta – ${prevMesNombre ? `${prevMesNombre} vs ${currMesNombre}` : currMesNombre}`}
+            subtitle="Top departamentos / cuentas · Doble clic abre el Explorador"
+            currMesLabel={currMesNombre}
+            prevMesLabel={prevMesNombre}
+            showDecimals={showDecimals}
+            items={cuentas.map((c) => ({
+              cuentaAux: c.cuentaAux,
+              nombre: c.nombre,
+              currUsd: c.montoMes,
+              prevUsd: c.montoAnt || 0,
+              pct: c.varPct,
+            }))}
+            onItemDoubleClick={(it) =>
+              !sinDatosPeriodo &&
+              abrirExplorador({
+                categoria: 'Todas',
+                clasificacionOverride: 'admon',
+                tituloOrigen: `${it.cuentaAux} · ${it.nombre}`,
+                montoOrigenEsperado: it.currUsd,
+                filtroProyectoCuenta: it.cuentaAux,
+                incluirAjustes: true,
+              })
+            }
+          />
         </div>
       </div>
+
+      {/* Matriz de Cuentas Administrativas (Ene..Mes + Total) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Matriz de Cuentas Administrativas ({cuentasFiltradas.length} Cuentas)
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Evolutivo mensual consolidado · Doble clic en cualquier cuenta abre el Explorador de Detalle
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar cuenta o departamento..."
+                className="pl-7 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-700 w-52"
+              />
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setSoloConGastoMes(true)}
+                className={`px-2.5 py-1 rounded-md font-bold cursor-pointer ${
+                  soloConGastoMes ? 'bg-[#0f2952] text-white' : 'text-slate-600'
+                }`}
+              >
+                Solo con gasto en {currMesNombre}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSoloConGastoMes(false)}
+                className={`px-2.5 py-1 rounded-md font-bold cursor-pointer ${
+                  !soloConGastoMes ? 'bg-[#0f2952] text-white' : 'text-slate-600'
+                }`}
+              >
+                Ver {mesFin} meses
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="overflow-x-auto max-h-[520px]">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead className="sticky top-0 z-10 bg-[#0f2952] text-white text-[11px] uppercase">
+              <tr>
+                <th className="py-2.5 px-3 whitespace-nowrap">CUENTA</th>
+                <th className="py-2.5 px-3 min-w-[210px]">DEPARTAMENTO / ÁREA</th>
+                {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => (
+                  <th
+                    key={m}
+                    className={`py-2.5 px-2.5 text-right whitespace-nowrap ${
+                      m === mesActual ? 'bg-indigo-700 text-white' : ''
+                    }`}
+                  >
+                    {MESES_CORTOS_SUITE[m - 1].toUpperCase()}
+                  </th>
+                ))}
+                <th className="py-2.5 px-3 text-right bg-[#091b38] whitespace-nowrap">
+                  TOTAL
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {cuentasFiltradas.map((c) => (
+                <tr
+                  key={c.cuentaAux}
+                  onDoubleClick={() =>
+                    !sinDatosPeriodo &&
+                    abrirExplorador({
+                      categoria: 'Todas',
+                      clasificacionOverride: 'admon',
+                      tituloOrigen: `${c.cuentaAux} · ${c.nombre}`,
+                      montoOrigenEsperado: c.montoMes,
+                      filtroProyectoCuenta: c.cuentaAux,
+                      incluirAjustes: true,
+                    })
+                  }
+                  title="Doble clic abre el Explorador de Detalle"
+                  className="hover:bg-indigo-50/40 cursor-pointer"
+                >
+                  <td className="py-2 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                    {c.cuentaAux}
+                  </td>
+                  <td className="py-2 px-3 text-slate-700 truncate max-w-[250px]" title={c.nombre}>
+                    {c.nombre}
+                  </td>
+                  {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => {
+                    const val = c.porMes[m] || 0;
+                    return (
+                      <td
+                        key={m}
+                        className={`py-2 px-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                          m === mesActual ? 'bg-indigo-50/50 font-bold text-slate-900' : 'text-slate-600'
+                        }`}
+                      >
+                        {Math.abs(val) >= 0.01 ? formatUSDVE(val, showDecimals) : '-'}
+                      </td>
+                    );
+                  })}
+                  <td className="py-2 px-3 text-right font-mono font-bold tabular-nums bg-slate-50 text-[#0f2952] whitespace-nowrap">
+                    {formatUSDVE(c.totalAnio, showDecimals)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-[#0f2952] text-white font-bold text-xs">
+              <tr>
+                <td className="py-2.5 px-3 font-mono">TOTALES</td>
+                <td className="py-2.5 px-3">
+                  {cuentasFiltradas.length} Cuentas
+                </td>
+                {Array.from({ length: mesFin }, (_, i) => i + 1).map((m) => {
+                  const totM = cuentasFiltradas.reduce((s, c) => s + (c.porMes[m] || 0), 0);
+                  return (
+                    <td
+                      key={m}
+                      className={`py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                        m === mesActual ? 'bg-indigo-700' : ''
+                      }`}
+                    >
+                      {formatUSDVE(totM, showDecimals)}
+                    </td>
+                  );
+                })}
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums bg-[#091b38] whitespace-nowrap">
+                  {formatUSDVE(
+                    cuentasFiltradas.reduce((s, c) => s + c.totalAnio, 0),
+                    showDecimals
+                  )}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* TOP VOCES DE GASTO | GASTOS DE ADMINISTRACIÓN */}
+      {paretoAdmon && (
+        <TopVocesParetoTable
+          matrix={paretoAdmon}
+          cutoffs={paretoCutoffs}
+          onChangeCutoffs={setParetoCutoffs}
+          onClickCuenta={(cuentaKey) => {
+            if (sinDatosPeriodo || cuentaKey === '__OTROS__') return;
+            const c = cuentas.find((x) => x.cuentaAux === cuentaKey);
+            abrirExplorador({
+              categoria: 'Todas',
+              clasificacionOverride: 'admon',
+              tituloOrigen: `${cuentaKey} · ${c?.nombre || 'Administración'}`,
+              montoOrigenEsperado: c?.montoMes,
+              filtroProyectoCuenta: cuentaKey,
+              incluirAjustes: true,
+            });
+          }}
+          onClickVoz={(voz, _secKey, totalUsd) =>
+            !sinDatosPeriodo &&
+            abrirExplorador({
+              categoria: 'Todas',
+              clasificacionOverride: 'admon',
+              tituloOrigen: `Administración · Voz: ${voz}`,
+              montoOrigenEsperado: totalUsd,
+              agruparPor: 'voz_gasto',
+              incluirAjustes: true,
+            })
+          }
+        />
+      )}
 
       {/* Horas Hombre y MOD (ECO) */}
       <InternosModPanel
