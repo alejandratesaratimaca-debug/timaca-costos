@@ -615,3 +615,13 @@ Solo se agregan entradas al final; nunca se borra nada. Formato:
 - Qué cambió: `src/components/internos/InternosCapexView.tsx` separado en **Parte 1 · Proyectos Internos (cuentas propias)** y **Parte 2 · Activos Productivos (reclasificación NIC 16)** igual que `CapexModule.tsx` de la Suite Anterior, manteniendo la fuente oficial D33/D34 y doble clic al `ExploradorDetalle`.
 - Archivos: `src/components/internos/InternosCapexView.tsx`, `docs/sigma/BITACORA.md`.
 - Diferencias vs. línea base: `0,00` (solo separa visualmente las dos partes de CAPEX sin alterar el total).
+
+## 2026-12-16 · Etapa 13 · Daniela
+- Qué cambió:
+  1. `src/services/costosCloudSync.ts`: se amplió `fetchLiveSipBatches` para consultar lotes vivos de `costos_sip_live_batches` (incluyendo `compras_items` y caché corta en memoria con `clearLiveSipBatchesCache()`). Se corrigió `mergeMasterWithLiveSipBatches` para agrupar lotes partidos (`-p2`, `-p3`...) por mes sin sobrescribirse entre sí, y se agregaron `mergeComprasWithLiveSipBatches` y `mergeServiciosEjecutadosWithLiveSipBatches` normalizando sus esquemas.
+  2. `src/lib/sipStaticApi.ts`: se conectaron `/api/unificada` (Sábana Master), `/api/consumos` (Monitor SIP / Despachos), `/api/compras` (Solicitud contra Compras) y `/api/servicios-ejecutados` a los lotes en vivo de Supabase (`costos_sip_live_batches`) fusionados sobre los JSON estáticos y Drive; `/api/status` ahora consulta primero el endpoint vivo `/api/status` y toma el `synced_at` más reciente como respaldo.
+  3. `src/components/sip/MasterSipCore.tsx`: `handleSyncSIP` limpia la caché en memoria (`clearSipLiveCache()`) tras una sincronización exitosa antes de recargar las vistas.
+- Archivos: `src/services/costosCloudSync.ts`, `src/lib/sipStaticApi.ts`, `src/components/sip/MasterSipCore.tsx`, `docs/sigma/PLAN.md`, `docs/sigma/BITACORA.md`.
+- Cómo probar: en el Preview de `etapa-13-sip-tiempo-real`, abrir `SIP · Uso interno → Sábana Master` (y pestañas `Consumos`, `Compras` y `Servicios Ejecutados`), verificar que el indicador `lastSync` y los registros posteriores al 7 de diciembre aparecen desde `costos_sip_live_batches`, y probar **Sincronizar SIP en Vivo** con el túnel activo.
+- Diferencias vs. línea base: ninguna; no se modificaron `src/data/` ni los servicios oficiales de Externos/Internos.
+- Pendientes: revisión y fusión del PR hacia `reestructuracion-sigma` (nunca `main`).

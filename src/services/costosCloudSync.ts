@@ -1103,6 +1103,8 @@ export interface LiveSipBatchRow {
   synced_by?: string;
   via_operator?: string;
   master_items: any[];
+  consumos_items?: any[];
+  compras_items?: any[];
   stats?: Record<string, any>;
 }
 
@@ -1146,26 +1148,43 @@ export async function fetchLiveSipTunnelStatus(): Promise<LiveSipTunnelInfo> {
   }
 }
 
+const LIVE_SIP_CACHE_TTL_MS = 60 * 1000;
+const liveSipCache = new Map<string, { ts: number; data: LiveSipBatchRow[] }>();
+
+/** Limpia la caché en memoria de lotes SIP en vivo (llamar tras sincronizar). */
+export function clearLiveSipBatchesCache(): void {
+  liveSipCache.clear();
+}
+
 /**
  * Descarga lotes mensuales sincronizados en vivo desde SIP y guardados en Supabase.
  */
-export async function fetchLiveSipBatches(mesKey?: string, ano = 2026): Promise<LiveSipBatchRow[]> {
+export async function fetchLiveSipBatches(mesKey?: string, ano = 2026, forceRefresh = false): Promise<LiveSipBatchRow[]> {
   if (!supabase) return [];
+  const cleanMes = (mesKey || '').trim().toLowerCase();
+  const cacheKey = `${ano}|${cleanMes || 'todos'}`;
+  if (!forceRefresh) {
+    const cached = liveSipCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < LIVE_SIP_CACHE_TTL_MS) {
+      return cached.data;
+    }
+  }
   try {
     let query = supabase
       .from('costos_sip_live_batches')
-      .select('batch_key, ano, mes, desde, hasta, synced_at, synced_by, via_operator, master_items, stats')
+      .select('batch_key, ano, mes, desde, hasta, synced_at, synced_by, via_operator, master_items, compras_items, stats')
       .eq('ano', ano)
       .order('synced_at', { ascending: false });
 
-    const cleanMes = (mesKey || '').trim().toLowerCase();
     if (cleanMes && cleanMes !== 'todos') {
       query = query.eq('mes', cleanMes);
     }
 
     const { data, error } = await query;
     if (error) return [];
-    return Array.isArray(data) ? (data as LiveSipBatchRow[]) : [];
+    const rows = Array.isArray(data) ? (data as LiveSipBatchRow[]) : [];
+    liveSipCache.set(cacheKey, { ts: Date.now(), data: rows });
+    return rows;
   } catch {
     return [];
   }
@@ -1179,19 +1198,42 @@ export function mergeMasterWithLiveSipBatches(staticItems: any[], batches: LiveS
   let merged = Array.isArray(staticItems) ? [...staticItems] : [];
   let changed = false;
 
+  // Agrupar por mes para soportar lotes partidos (-p2, -p3) sin sobrescribirse entre sí
+  const byMes = new Map<string, LiveSipBatchRow[]>();
   for (const batch of batches) {
-    const liveItems = Array.isArray(batch.master_items) ? batch.master_items : [];
+    const m = String(batch.mes || '').toLowerCase();
+    if (!m || m === 'catalogo') continue;
+    const list = byMes.get(m) || [];
+    list.push(batch);
+    byMes.set(m, list);
+  }
+
+  for (const [targetMes, mesBatches] of byMes.entries()) {
+    const liveItems: any[] = [];
+    const seenLive = new Set<string>();
+    let minDesde = '';
+    let maxHasta = '';
+
+    for (const batch of mesBatches) {
+      const items = Array.isArray(batch.master_items) ? batch.master_items : [];
+      if (items.length === 0) continue;
+      if (batch.desde && (!minDesde || batch.desde < minDesde)) minDesde = batch.desde;
+      if (batch.hasta && (!maxHasta || batch.hasta > maxHasta)) maxHasta = batch.hasta;
+      for (const it of items) {
+        const k = `${it.tipo || ''}|${it.fecha || ''}|${it.numero || ''}|${it.pedido || ''}|${it.codigo || ''}|${it.cantidad || ''}|${it.total_usd || ''}`;
+        if (seenLive.has(k)) continue;
+        seenLive.add(k);
+        liveItems.push(it);
+      }
+    }
+
     if (liveItems.length === 0) continue;
     changed = true;
-
-    const targetMes = String(batch.mes || '').toLowerCase();
-    const d = batch.desde || '';
-    const h = batch.hasta || '';
 
     const liveServKeys = new Set(
       liveItems
         .filter((x: any) => x.tipo === 'Servicios')
-        .map((x: any) => `${String(x.sc || '').toUpperCase()}|${String(x.oc || '').toUpperCase()}|${String(x.codigo || '').toUpperCase()}`)
+        .map((x: any) => `${String(x.sc || x.numero || '').toUpperCase()}|${String(x.oc || x.pedido || '').toUpperCase()}|${String(x.codigo || '').toUpperCase()}`)
     );
 
     merged = merged.filter((row: any) => {
@@ -1202,23 +1244,194 @@ export function mergeMasterWithLiveSipBatches(staticItems: any[], batches: LiveS
       if (ajuste.toLowerCase().includes('normaliz')) return true;
 
       const tipo = String(row.tipo || '');
-      const isSipMaterial = tipo === 'Materiales Directos' || tipo === 'Materiales Directos (Consumo)' || !tipo;
+      const isSipMaterial = tipo === 'Materiales Directos' || tipo === 'Materiales Directos (Consumo)' || tipo === 'Consumos' || tipo === 'Consumos SIP' || !tipo;
       const isSipServ = tipo === 'Servicios';
       if (!isSipMaterial && !isSipServ) return true; // Preservar MDO, Horas Máquina, CIF
 
       const f = String(row.fecha || '');
       if (isSipMaterial) {
-        if ((!d || f >= d) && (!h || f <= h)) return false;
+        if ((!minDesde || f >= minDesde) && (!maxHasta || f <= maxHasta)) return false;
         return true;
       }
 
-      // Para Servicios: reemplazar únicamente si coincide clave SC|OC|codigo para conservar SCs de meses previos recepcionadas este mes
-      const sk = `${String(row.sc || '').toUpperCase()}|${String(row.oc || '').toUpperCase()}|${String(row.codigo || '').toUpperCase()}`;
+      // Para Servicios: reemplazar si coincide clave SC|OC|codigo o cae dentro del rango sincronizado
+      const sk = `${String(row.sc || row.numero || '').toUpperCase()}|${String(row.oc || row.pedido || '').toUpperCase()}|${String(row.codigo || '').toUpperCase()}`;
       if (liveServKeys.has(sk)) return false;
+      if ((!minDesde || f >= minDesde) && (!maxHasta || f <= maxHasta)) return false;
       return true;
     });
 
     merged = [...liveItems, ...merged];
+  }
+
+  if (changed) {
+    merged.sort((a: any, b: any) =>
+      String(b.fecha || '').localeCompare(String(a.fecha || '')) || (Number(b.id) || 0) - (Number(a.id) || 0)
+    );
+  }
+  return merged;
+}
+
+/** Normaliza una fila de `compras_items` (lote vivo SIP) al esquema snake_case de `compras.json`. */
+function normalizeLiveCompraRow(it: any, anoFallback: number, mesFallback: string): any {
+  const sc = String(it.solicitudCompra || it.sc || '').trim();
+  const oc = String(it.ordenCompra || it.oc || '').trim();
+  const cantSc = Number(it.cantidadSolicitada ?? it.cantidad_solicitada ?? 0);
+  const cantOc = Number(it.cantidadOC ?? it.cantidad_oc ?? 0);
+  const cantRec = Number(it.cantidadRecepcionada ?? it.cantidad_recibida ?? 0);
+  const cantPend = Math.max(0, (cantOc || cantSc) - cantRec);
+  const fecha = String(it.fecha || it.fechaOC || it.fechaSolicitud || '').slice(0, 10);
+  const ano = Number(it.ano || (fecha ? fecha.slice(0, 4) : anoFallback) || anoFallback);
+  return {
+    id: it.id,
+    almacen: String(it.almacen || ''),
+    sc,
+    oc,
+    fecha_solicitud: String(it.fechaSolicitud || it.fecha_solicitud || ''),
+    fecha_oc: String(it.fechaOC || it.fecha_oc || ''),
+    fecha,
+    ano,
+    nombre_mes: String(it.nombre_mes || mesFallback || '').toLowerCase(),
+    codigo: String(it.codigo || ''),
+    descripcion: String(it.descripcion || ''),
+    motivo: String(it.motivo || ''),
+    categoria: String(it.categoria || ''),
+    tipo: String(it.tipo || 'Compras / Materiales'),
+    cantidad_solicitada: cantSc,
+    cantidad_oc: cantOc,
+    cantidad_recibida: cantRec,
+    cantidad_pendiente: cantPend,
+    unidad: String(it.unidad || 'UND'),
+    cuenta_aux: String(it.cuentaAuxiliar || it.cuenta_aux || ''),
+    proveedor: String(it.proveedor || ''),
+    comprador: String(it.comprador || ''),
+    solicitante: String(it.solicitante || ''),
+    precio_unitario: Number(it.precioUnitario ?? it.precio_unitario ?? 0),
+    total_usd: Number(it.totalUSD ?? it.total_usd ?? 0),
+    estatus_sc: String(it.estatusSC || it.estatus_sc || ''),
+    estatus_oc: String(it.estatusOC || it.estatus_oc || ''),
+    recepcion: String(it.recepcion || ''),
+    fecha_recepcion: String(it.fechaRecepcion || it.fecha_recepcion || ''),
+    datos_descripcion: String(it.datos_descripcion || ''),
+    datos_tipo_costo: String(it.datos_tipo_costo || ''),
+    clasificacion: String(it.clasificacion || it.datos_tipo_costo || 'Sin Clasificar'),
+    condicion: String(it.condicion || ''),
+    administracion: String(it.administracion || ''),
+    ajuste: it.esReclasificado ? 'CORREGIDO' : String(it.ajuste || ''),
+  };
+}
+
+/**
+ * Fusiona `compras.json` con los lotes vivos `compras_items` de Supabase.
+ */
+export function mergeComprasWithLiveSipBatches(staticItems: any[], batches: LiveSipBatchRow[]): any[] {
+  if (!Array.isArray(batches) || batches.length === 0) return staticItems;
+  let merged = Array.isArray(staticItems) ? [...staticItems] : [];
+  let changed = false;
+
+  for (const batch of batches) {
+    const rawCompras = Array.isArray(batch.compras_items) ? batch.compras_items : [];
+    if (rawCompras.length === 0) continue;
+    changed = true;
+
+    const targetMes = String(batch.mes || '').toLowerCase();
+    const d = batch.desde || '';
+    const h = batch.hasta || '';
+    const normalized = rawCompras.map((it: any) => normalizeLiveCompraRow(it, Number(batch.ano || 2026), targetMes));
+
+    const liveKeys = new Set(
+      normalized.map((x: any) => `${String(x.sc || '').toUpperCase()}|${String(x.oc || '').toUpperCase()}|${String(x.codigo || '').toUpperCase()}`)
+    );
+
+    merged = merged.filter((row: any) => {
+      const rowMes = String(row.nombre_mes || '').toLowerCase();
+      if (targetMes && rowMes !== targetMes) return true;
+      const sk = `${String(row.sc || '').toUpperCase()}|${String(row.oc || '').toUpperCase()}|${String(row.codigo || '').toUpperCase()}`;
+      if (liveKeys.has(sk)) return false;
+      const f = String(row.fecha || '');
+      if (d && h && f >= d && f <= h) return false;
+      return true;
+    });
+
+    merged = [...normalized, ...merged];
+  }
+
+  if (changed) {
+    merged.sort((a: any, b: any) =>
+      String(b.fecha || '').localeCompare(String(a.fecha || '')) || (Number(b.id) || 0) - (Number(a.id) || 0)
+    );
+  }
+  return merged;
+}
+
+/**
+ * Fusiona `servicios_ejecutados.json` con los servicios de `master_items` en `costos_sip_live_batches`.
+ */
+export function mergeServiciosEjecutadosWithLiveSipBatches(staticItems: any[], batches: LiveSipBatchRow[]): any[] {
+  if (!Array.isArray(batches) || batches.length === 0) return staticItems;
+  let merged = Array.isArray(staticItems) ? [...staticItems] : [];
+  let changed = false;
+
+  for (const batch of batches) {
+    const master = Array.isArray(batch.master_items) ? batch.master_items : [];
+    const servRows = master.filter((it: any) => String(it.tipo || '').trim() === 'Servicios');
+    if (servRows.length === 0) continue;
+    changed = true;
+
+    const targetMes = String(batch.mes || '').toLowerCase();
+    const d = batch.desde || '';
+    const h = batch.hasta || '';
+
+    const normalized = servRows.map((it: any) => {
+      const fechaIso = String(it.fecha || '').slice(0, 10);
+      const parts = fechaIso.split('-');
+      const fechaSip = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : fechaIso;
+      return {
+        id: it.id,
+        almacen: String(it.almacen || 'ALMSE'),
+        fecha: fechaIso,
+        fecha_sip: fechaSip,
+        ano: Number(it.ano || batch.ano || 2026),
+        nombre_mes: String(it.nombre_mes || targetMes || '').toLowerCase(),
+        nroSol: String(it.sc || it.numero || ''),
+        orden: String(it.oc || it.pedido || ''),
+        cuenta: String(it.cuenta_aux || ''),
+        datos_descripcion: String(it.datos_descripcion || ''),
+        datos_tipo_costo: String(it.datos_tipo_costo || ''),
+        clasificacion: String(it.datos_tipo_costo || it.clasificacion || 'Sin Clasificar'),
+        ceco: String(it.ceco || ''),
+        codigo: String(it.codigo || ''),
+        descripcion: String(it.descripcion || ''),
+        cantEjecutada: Number(it.cantidad ?? 1),
+        unidad: String(it.unidad || 'USE'),
+        solicitado: String(it.solicitante || ''),
+        motivo: String(it.motivo || ''),
+        costoBs: Number(it.costo_bs ?? 0),
+        costoUsd: Number(it.total_usd || it.precio_final || it.precio_dolar || 0),
+        estatus: 'EJECUTADO',
+        odt: String(it.odt || ''),
+        precioOC: Number(it.precio_final || it.precio_dolar || it.total_usd || 0),
+        porcEjec: 100,
+        porcAcum: 100,
+        proveedor: String(it.proveedor || ''),
+      };
+    });
+
+    const liveKeys = new Set(
+      normalized.map((x: any) => `${String(x.nroSol || '').toUpperCase()}|${String(x.orden || '').toUpperCase()}|${String(x.codigo || '').toUpperCase()}`)
+    );
+
+    merged = merged.filter((row: any) => {
+      const rowMes = String(row.nombre_mes || '').toLowerCase();
+      if (targetMes && rowMes !== targetMes) return true;
+      const sk = `${String(row.nroSol || '').toUpperCase()}|${String(row.orden || '').toUpperCase()}|${String(row.codigo || '').toUpperCase()}`;
+      if (liveKeys.has(sk)) return false;
+      const f = String(row.fecha || '');
+      if (d && h && f >= d && f <= h) return false;
+      return true;
+    });
+
+    merged = [...normalized, ...merged];
   }
 
   if (changed) {

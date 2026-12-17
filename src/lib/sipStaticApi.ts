@@ -4,7 +4,16 @@ import {
   getActiveCostosUsername,
   upsertCloudRecepcionesManuales,
   revertCloudRecepcionesManuales,
+  fetchLiveSipBatches,
+  mergeMasterWithLiveSipBatches,
+  mergeComprasWithLiveSipBatches,
+  mergeServiciosEjecutadosWithLiveSipBatches,
+  clearLiveSipBatchesCache,
 } from '../services/costosCloudSync';
+
+export function clearSipLiveCache(): void {
+  clearLiveSipBatchesCache();
+}
 
 const MESES_ORDER = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -193,7 +202,7 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
   const load2026 = !anoParam || anoParam === 'todos' || anoParam === '2026';
   const load2025 = anoParam === '2025' || anoParam === 'todos';
 
-  const [loaded2026, loaded2025, driveData] = await Promise.all([
+  const [loaded2026, loaded2025, driveData, liveBatches] = await Promise.all([
     load2026
       ? Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] }))))
       : Promise.resolve([]),
@@ -201,6 +210,7 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
       ? Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_2025_${m}.json`).catch(() => ({ items: [] }))))
       : Promise.resolve([]),
     load2026 ? loadDriveCostosAll(monthsToLoad) : Promise.resolve({ sabanaRows: [] }),
+    load2026 ? fetchLiveSipBatches(mesList.length === 1 ? mesList[0] : 'todos', 2026).catch(() => []) : Promise.resolve([]),
   ]);
 
   const driveRowsRaw = Array.isArray(driveData?.sabanaRows) ? driveData.sabanaRows : [];
@@ -225,6 +235,15 @@ async function handleUnificada(params: URLSearchParams, isExport = false): Promi
         if (!driveTypeMonthKeys.has(key)) items.push(r);
       }
     }
+  }
+  if (load2026 && liveBatches.length > 0) {
+    items = mergeMasterWithLiveSipBatches(items, liveBatches).filter((r: any) => {
+      const mesName = String(r.nombre_mes || '').toLowerCase();
+      if (mesList.length > 0 && mesName && !monthsToLoad.includes(mesName)) return false;
+      const rAno = String(r.ano || '2026');
+      if (anoParam && anoParam !== 'todos' && rAno !== anoParam) return false;
+      return true;
+    });
   }
   items.push(...driveRowsFiltered);
 
@@ -421,12 +440,16 @@ function isComprasServ(r: any): boolean {
 }
 
 async function handleCompras(params: URLSearchParams): Promise<Response> {
-  const raw = await loadStaticJson('compras.json');
+  const mesList = splitCsvParams(params.getAll('mes')).map((m) => m.toLowerCase());
+  const [raw, liveBatches] = await Promise.all([
+    loadStaticJson('compras.json'),
+    fetchLiveSipBatches(mesList.length === 1 ? mesList[0] : 'todos', 2026).catch(() => []),
+  ]);
+  const baseCompras = mergeComprasWithLiveSipBatches(Array.isArray(raw?.items) ? raw.items : [], liveBatches);
   let items: any[] = applyRecepcionOverrides(
-    applyPagoOverrides(Array.isArray(raw?.items) ? raw.items : [])
+    applyPagoOverrides(baseCompras)
   ).filter((r) => !String(r.comprador || '').toUpperCase().includes('PROCESO ANULADO'));
 
-  const mesList = splitCsvParams(params.getAll('mes')).map((m) => m.toLowerCase());
   const fechaDesde = (params.get('fecha_desde') || '').trim();
   const fechaHasta = (params.get('fecha_hasta') || '').trim();
   const clasifList = splitCsvParams(params.getAll('clasificacion')).map((c) => c.toLowerCase());
@@ -723,9 +746,10 @@ async function handleConsumos(params: URLSearchParams): Promise<Response> {
   const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
   const monthsToLoad = mesList.length > 0 ? mesList.filter((m) => MESES_ORDER.includes(m)) : MESES_ORDER;
 
-  const loaded = await Promise.all(
-    monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))
-  );
+  const [loaded, liveBatches] = await Promise.all([
+    Promise.all(monthsToLoad.map((m) => loadStaticJson(`unificada_${m}.json`).catch(() => ({ items: [] })))),
+    fetchLiveSipBatches(mesList.length === 1 ? mesList[0] : 'todos', 2026).catch(() => []),
+  ]);
   let items: any[] = [];
   for (const d of loaded) {
     if (Array.isArray(d?.items)) {
@@ -736,6 +760,14 @@ async function handleConsumos(params: URLSearchParams): Promise<Response> {
         }
       }
     }
+  }
+  if (liveBatches.length > 0) {
+    items = mergeMasterWithLiveSipBatches(items, liveBatches).filter((r: any) => {
+      const t = String(r.tipo || '');
+      const mesName = String(r.nombre_mes || '').toLowerCase();
+      if (mesList.length > 0 && mesName && !monthsToLoad.includes(mesName)) return false;
+      return t === 'Materiales Directos' || t === 'Consumos' || t === 'Consumos SIP';
+    });
   }
 
   const catList = splitCsvParam(params.get('categoria'));
@@ -983,9 +1015,18 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
     }
 
     if (path === '/api/servicios-ejecutados') {
-      const raw = await loadStaticJson('servicios_ejecutados.json');
-      let items: any[] = Array.isArray(raw?.items) ? raw.items : [];
       const mesList = splitCsvParam(params.get('mes')).map((m) => m.toLowerCase());
+      const [raw, liveBatches] = await Promise.all([
+        loadStaticJson('servicios_ejecutados.json'),
+        fetchLiveSipBatches(mesList.length === 1 ? mesList[0] : 'todos', 2026).catch(() => []),
+      ]);
+      let items: any[] = mergeServiciosEjecutadosWithLiveSipBatches(Array.isArray(raw?.items) ? raw.items : [], liveBatches);
+      let hastaMax = raw?.hasta || '07/12/2026';
+      const maxIso = items.reduce((mx, r) => (r?.fecha && String(r.fecha) > mx ? String(r.fecha).slice(0, 10) : mx), '');
+      if (maxIso && /^\d{4}-\d{2}-\d{2}$/.test(maxIso)) {
+        const [yy, mm, dd] = maxIso.split('-');
+        hastaMax = `${dd}/${mm}/${yy}`;
+      }
       const clasifList = splitCsvParam(params.get('clasificacion')).map((c) => c.toLowerCase());
       const fechaDesde = (params.get('fecha_desde') || '').trim();
       const fechaHasta = (params.get('fecha_hasta') || '').trim();
@@ -1030,7 +1071,7 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       return jsonResponse({
         success: true,
         desde: raw?.desde || '01/01/2026',
-        hasta: raw?.hasta || '07/12/2026',
+        hasta: hastaMax,
         totales: {
           total_count: sorted.length,
           total_usd: Math.round(totalUsd * 100) / 100,
@@ -1072,7 +1113,23 @@ export async function sipApiFetch(input: RequestInfo | URL, init?: RequestInit):
       }
       return jsonResponse({ ...f26, anos: [2026, 2025] });
     }
-    if (path === '/api/status') return jsonResponse(await loadStaticJson('status.json'));
+    if (path === '/api/status') {
+      try {
+        const liveRes = await fetch(urlStr, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        if (liveRes.ok) {
+          const liveJson = await liveRes.json();
+          if (liveJson && liveJson.lastSync) return jsonResponse(liveJson);
+        }
+      } catch {
+        // Fallback a status.json + último lote vivo en Supabase
+      }
+      const [statusData, liveBatches] = await Promise.all([
+        loadStaticJson('status.json'),
+        fetchLiveSipBatches('todos', 2026).catch(() => []),
+      ]);
+      const latestSync = liveBatches.reduce((mx, b) => (b?.synced_at && b.synced_at > mx ? b.synced_at : mx), statusData?.lastSync || '');
+      return jsonResponse({ ...statusData, lastSync: latestSync || statusData?.lastSync });
+    }
     if (path === '/api/cuentas-auxiliares-definiciones') {
       try {
         const liveRes = await fetch(urlStr, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
