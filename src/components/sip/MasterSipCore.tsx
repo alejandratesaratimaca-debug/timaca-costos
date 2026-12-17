@@ -1550,7 +1550,7 @@ export function MasterSipCore({
       setSyncMessage(`Error de red: ${e.message}`);
     } finally {
       setIsSyncing(false);
-      setTimeout(() => setSyncMessage(null), 6000);
+      setTimeout(() => setSyncMessage(null), 12000);
     }
   };
 
@@ -3342,6 +3342,21 @@ export function MasterSipCore({
 
                 {/* Acciones Rápidas */}
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncSIP()}
+                    disabled={isSyncing}
+                    title="Conecta al SIP en vivo (túnel) y descarga los movimientos del mes seleccionado"
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer ${
+                      isSyncing
+                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                        : 'bg-[#0f2952] hover:bg-[#1a3a6e] text-white'
+                    }`}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                    {isSyncing ? 'Sincronizando SIP...' : 'Sincronizar SIP en Vivo'}
+                  </button>
+
                   <button
                     onClick={() => clearMasterFilters(true)}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all"
