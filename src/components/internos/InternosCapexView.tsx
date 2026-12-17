@@ -302,11 +302,16 @@ export const InternosCapexView: React.FC = () => {
     return s ? round2(s.totalConAjusteUsd) : null;
   }, [filtros.tipoPeriodo, mesAnt, seriePropios]);
 
+  const propiosMesCorte = useMemo(() => {
+    const s = seriePropios.find((x) => x.mes === mesFin);
+    return s ? round2(s.propiosUsd) : propiosMesUsd;
+  }, [seriePropios, mesFin, propiosMesUsd]);
+
   const prevPropiosMes = useMemo(() => {
-    if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
+    if (!mesAnt) return null;
     const s = seriePropios.find((x) => x.mes === mesAnt);
     return s ? round2(s.propiosUsd) : null;
-  }, [filtros.tipoPeriodo, mesAnt, seriePropios]);
+  }, [mesAnt, seriePropios]);
 
   const prevActivosMes = useMemo(() => {
     if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
@@ -315,7 +320,7 @@ export const InternosCapexView: React.FC = () => {
   }, [filtros.tipoPeriodo, mesAnt, seriePropios]);
 
   const capexPctVsPrev = calcVariacionPct(totalCapexGlobal, prevCapexGlobal);
-  const propiosPctVsPrev = calcVariacionPct(propiosMesUsd, prevPropiosMes);
+  const propiosPctVsPrev = calcVariacionPct(propiosMesCorte, prevPropiosMes);
   const activosPctVsPrev = calcVariacionPct(activosMesUsd, prevActivosMes);
 
   const mayorProyecto = proyectosInternos[0] || null;
@@ -539,8 +544,8 @@ export const InternosCapexView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <SuiteKpiCard
               variant="capex"
-              title={`TOTAL ${(resPer?.periodoLabel || 'PERÍODO').toUpperCase()}`}
-              mainValue={loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(propiosMesUsd, showDecimals)}
+              title={`TOTAL ${currMesNombre.toUpperCase()} ${filtros.anio}`}
+              mainValue={loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(propiosMesCorte, showDecimals)}
               pct={propiosPctVsPrev}
               prevText={formatPrevText(prevPropiosMes, prevMesNombre, showDecimals)}
               subtitle={`${proyectosInternos.length} cuentas propias`}
