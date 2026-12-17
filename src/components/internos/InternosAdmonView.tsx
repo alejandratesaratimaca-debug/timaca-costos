@@ -165,13 +165,18 @@ export const InternosAdmonView: React.FC = () => {
   const totalPeriodo = resPer?.totalGeneralUsd || 0;
   const totalAnio = resAnio?.totalGeneralUsd || 0;
 
+  const admonMesCorte = useMemo(() => {
+    const s = serie.find((x) => x.mes === mesFin);
+    return s ? Math.round(s.totalConAjusteUsd * 100) / 100 : totalPeriodo;
+  }, [serie, mesFin, totalPeriodo]);
+
   const prevAdmonMes = useMemo(() => {
-    if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
+    if (!mesAnt) return null;
     const s = serie.find((x) => x.mes === mesAnt);
     return s ? Math.round(s.totalConAjusteUsd * 100) / 100 : null;
-  }, [filtros.tipoPeriodo, mesAnt, serie]);
+  }, [mesAnt, serie]);
 
-  const admonPctVsPrev = calcVariacionPct(totalPeriodo, prevAdmonMes);
+  const admonPctVsPrev = calcVariacionPct(admonMesCorte, prevAdmonMes);
 
   const cuentasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -262,9 +267,9 @@ export const InternosAdmonView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <SuiteKpiCard
           variant="indigo"
-          title={`TOTAL ${resPer?.periodoLabel?.toUpperCase() || 'PERÍODO'}`}
+          title={`TOTAL ${currMesNombre.toUpperCase()} ${filtros.anio}`}
           mainValue={
-            loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(totalPeriodo, showDecimals)
+            loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(admonMesCorte, showDecimals)
           }
           pct={admonPctVsPrev}
           prevText={prevAdmonMes !== null && prevMesNombre ? `vs ${prevMesNombre} (${formatUSDVE(prevAdmonMes, false)})` : null}

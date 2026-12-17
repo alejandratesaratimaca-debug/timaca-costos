@@ -325,13 +325,18 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
   const currMesNombre = MESES_NOMBRES_SUITE[mesActual - 1] || `Mes ${mesActual}`;
   const prevMesNombre = mesAnt ? MESES_NOMBRES_SUITE[mesAnt - 1] : null;
 
+  const flotaMesCorte = useMemo(() => {
+    const s = serie.find((x) => x.mes === mesFin);
+    return s ? Math.round(s.totalConAjusteUsd * 100) / 100 : flotaNeto;
+  }, [serie, mesFin, flotaNeto]);
+
   const prevFlotaMes = useMemo(() => {
-    if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
+    if (!mesAnt) return null;
     const s = serie.find((x) => x.mes === mesAnt);
     return s ? Math.round(s.totalConAjusteUsd * 100) / 100 : null;
-  }, [filtros.tipoPeriodo, mesAnt, serie]);
+  }, [mesAnt, serie]);
 
-  const flotaPctVsPrev = calcVariacionPct(flotaNeto, prevFlotaMes);
+  const flotaPctVsPrev = calcVariacionPct(flotaMesCorte, prevFlotaMes);
 
   const flotaAnioNeto = Math.round((resAnio?.totalGeneralUsd || 0) * 100) / 100;
   const reclasifAnioUsd = Math.round((resAnio?.reclasificacionNic16Usd || 0) * 100) / 100;
@@ -435,13 +440,18 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
     [modFlota]
   );
 
+  const gruasMesCorte = useMemo(() => {
+    const s = serieGruasVsOtros.find((x) => x.mes === mesFin);
+    return s ? s.gruas : totalGruasMes;
+  }, [serieGruasVsOtros, mesFin, totalGruasMes]);
+
   const gruasPrevMes = useMemo(() => {
-    if (filtros.tipoPeriodo !== 'mes' || !mesAnt) return null;
+    if (!mesAnt) return null;
     const s = serieGruasVsOtros.find((x) => x.mes === mesAnt);
     return s ? s.gruas : null;
-  }, [filtros.tipoPeriodo, mesAnt, serieGruasVsOtros]);
+  }, [mesAnt, serieGruasVsOtros]);
 
-  const gruasPctVsPrev = calcVariacionPct(totalGruasMes, gruasPrevMes);
+  const gruasPctVsPrev = calcVariacionPct(gruasMesCorte, gruasPrevMes);
 
   const gruasListaTabla = useMemo(() => {
     const q = gruasBusqueda.trim().toLowerCase();
@@ -568,9 +578,9 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <SuiteKpiCard
           variant="navy"
-          title={`TOTAL ${resPer?.periodoLabel?.toUpperCase() || 'PERÍODO'}`}
+          title={`TOTAL ${currMesNombre.toUpperCase()} ${filtros.anio}`}
           mainValue={
-            loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(flotaNeto, showDecimals)
+            loading ? '...' : sinDatosPeriodo ? PENDIENTE_DE_CARGA : formatUSDVE(flotaMesCorte, showDecimals)
           }
           pct={flotaPctVsPrev}
           prevText={prevFlotaMes !== null && prevMesNombre ? `vs ${prevMesNombre} (${formatUSDVE(prevFlotaMes, false)})` : null}
@@ -1078,13 +1088,13 @@ export const InternosFlotaView: React.FC<InternosFlotaViewProps> = ({
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             <SuiteKpiCard
               variant="gruas"
-              title={`TOTAL ${resPer?.periodoLabel?.toUpperCase() || 'GRÚAS'}`}
+              title={`TOTAL ${currMesNombre.toUpperCase()} ${filtros.anio}`}
               mainValue={
                 loading
                   ? '...'
                   : sinDatosPeriodo
                   ? PENDIENTE_DE_CARGA
-                  : formatUSDVE(totalGruasMes, showDecimals)
+                  : formatUSDVE(gruasMesCorte, showDecimals)
               }
               pct={gruasPctVsPrev}
               prevText={
