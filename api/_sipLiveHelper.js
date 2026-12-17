@@ -319,13 +319,18 @@ export async function syncLiveFromSip({
 
   const tunnel = await getActiveTunnel();
   if (!tunnel.online) {
+    const detalle = tunnel.error
+      ? ` (${tunnel.error})`
+      : tunnel.lastSeen
+      ? ` (último latido: ${tunnel.lastSeen})`
+      : '';
     return {
       success: false,
       tunnelOffline: true,
       tableMissing: Boolean(tunnel.tableMissing),
       error: tunnel.tableMissing
         ? 'Falta ejecutar el SQL de costos_sip_tunnel en Supabase.'
-        : 'El conector de Jessica/Alejandra no está encendido en este momento.'
+        : `No hay ningún conector SIP encendido en este momento${detalle}.`
     };
   }
 

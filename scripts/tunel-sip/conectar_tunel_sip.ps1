@@ -9,6 +9,21 @@ $ErrorActionPreference = "Stop"
 
 $SupabaseUrl = "https://apwohxxbenrizyuibmst.supabase.co"
 $SupabaseKey = "sb_publishable_rYUYypBWwijf6TI_bkjf6g_xAbfvx_k"
+$SupabaseTargets = @(
+    @{ Url = $SupabaseUrl; Key = $SupabaseKey }
+)
+$envLocalPath = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) ".env.local"
+if (Test-Path $envLocalPath) {
+    $envLines = Get-Content $envLocalPath -ErrorAction SilentlyContinue
+    $envUrl = ($envLines | Where-Object { $_ -match '^VITE_SUPABASE_URL=' } | Select-Object -First 1) -replace '^VITE_SUPABASE_URL=', ''
+    $envKey = ($envLines | Where-Object { $_ -match '^VITE_SUPABASE_ANON_KEY=' } | Select-Object -First 1) -replace '^VITE_SUPABASE_ANON_KEY=', ''
+    if (-not [string]::IsNullOrWhiteSpace($envUrl) -and -not [string]::IsNullOrWhiteSpace($envKey)) {
+        $cleanUrl = $envUrl.Trim().TrimEnd('/')
+        if ($cleanUrl -ne $SupabaseUrl) {
+            $SupabaseTargets += @{ Url = $cleanUrl; Key = $envKey.Trim() }
+        }
+    }
+}
 $CloudflaredDownloadUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 $RelayPort = 18923
 
@@ -275,14 +290,26 @@ function Send-SupabaseTunnelStatus {
         updated_at     = $nowIso
     }
     $jsonBody = $bodyObj | ConvertTo-Json -Compress
-    $headers = @{
-        "apikey"        = $SupabaseKey
-        "Authorization" = "Bearer $SupabaseKey"
-        "Content-Type"  = "application/json"
-        "Prefer"        = "resolution=merge-duplicates,return=minimal"
+    $okCount = 0
+    $lastErr = $null
+    foreach ($tgt in $SupabaseTargets) {
+        try {
+            $headers = @{
+                "apikey"        = $tgt.Key
+                "Authorization" = "Bearer $($tgt.Key)"
+                "Content-Type"  = "application/json"
+                "Prefer"        = "resolution=merge-duplicates,return=minimal"
+            }
+            $endpoint = "$($tgt.Url)/rest/v1/costos_sip_tunnel?on_conflict=id"
+            Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -Body $jsonBody -TimeoutSec 10 | Out-Null
+            $okCount++
+        } catch {
+            $lastErr = $_
+        }
     }
-    $endpoint = "$SupabaseUrl/rest/v1/costos_sip_tunnel?on_conflict=id"
-    Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -Body $jsonBody -TimeoutSec 10 | Out-Null
+    if ($okCount -eq 0 -and $lastErr) {
+        throw $lastErr
+    }
 }
 
 function Wait-TunnelReachable {
